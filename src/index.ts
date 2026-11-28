@@ -13,6 +13,11 @@ import {
 import { printLargeContextOverheadWarning } from "./tokens.ts";
 import { initStdin, initStdout } from "./commands.ts";
 import { actions, getState } from "./state.ts";
+import {
+  deleteSession,
+  registerSession,
+  startSessionHeartbeat,
+} from "./sessions.ts";
 import { getMessageFromError } from "./utils.ts";
 import {
   fencePrint,
@@ -32,6 +37,13 @@ async function main() {
   printMissingConfigWarnings();
   printLargeContextOverheadWarning();
   actions.terminal.setIsInitializing(false);
+
+  registerSession();
+  const stopHeartbeat = startSessionHeartbeat();
+  process.once("exit", () => {
+    stopHeartbeat();
+    deleteSession();
+  });
 
   let isFirstInput = true;
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition

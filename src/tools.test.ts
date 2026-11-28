@@ -18,6 +18,7 @@ import {
   loadSkillTool,
   createToolCallDiffer,
 } from "./tools.ts";
+import { registerSession } from "./sessions.ts";
 import { print, toolPrint } from "./printing.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
@@ -25,6 +26,7 @@ import { getSubagentPrompt } from "./prompts.ts";
 import { stringify } from "./utils.ts";
 import { childProcessDeps, fsDeps, processDeps } from "./deps.ts";
 import {
+  mockFailingDatabase,
   BLUE,
   BOLD,
   BOLD_RESET,
@@ -925,8 +927,35 @@ describe("tools", () => {
         "read_image",
         "mcp_list_resources",
         "mcp_read_resource",
+        "list_sessions",
         "create_subagent",
       ]);
+    });
+  });
+
+  describe("list_sessions", () => {
+    it("returns an error result when sessions cannot be listed", async () => {
+      mockFailingDatabase();
+
+      const result = await harnessTools.list_sessions.execute({}, {} as never);
+
+      assert.deepStrictEqual(result, {
+        content: "Failed to list sessions",
+        isError: true,
+      });
+    });
+
+    it("returns the listed sessions as compact json", async () => {
+      mock.method(Date, "now", () => 1_000);
+      registerSession();
+
+      const result = await harnessTools.list_sessions.execute({}, {} as never);
+
+      assert.deepStrictEqual(result, {
+        content:
+          '[{"sessionId":"test-uuid","cwd":"/test-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true}]',
+        isError: false,
+      });
     });
   });
 

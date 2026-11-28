@@ -1,6 +1,7 @@
 # Session registry
 
 Type: task
+Status: resolved
 Blocked by: 11
 
 ## Goal

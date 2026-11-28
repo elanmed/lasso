@@ -866,6 +866,22 @@ export function setupKeypressTests() {
   return { rl, writes, emitKey, flush, cleanup };
 }
 
+export function mockFailingDatabase(message = "database is locked") {
+  closeDatabase();
+  mock.method(dbDeps, "open", () => {
+    const failingDatabase = {
+      close: () => undefined,
+      exec: () => {
+        throw new Error(message);
+      },
+      prepare: () => {
+        throw new Error(message);
+      },
+    };
+    return failingDatabase as unknown as DatabaseSync;
+  });
+}
+
 export function mockSetInterval() {
   const callbacks: (() => void)[] = [];
   mock.method(globalThis, "setInterval", (cb: () => void) => {

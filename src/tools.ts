@@ -15,6 +15,7 @@ import {
   normalizeNewline,
 } from "./utils.ts";
 import { getSubagentPrompt } from "./prompts.ts";
+import { listSessions } from "./sessions.ts";
 import {
   createFencePrint,
   print,
@@ -854,6 +855,18 @@ const subagentSafeTools = createSubagentSafeTools({
 });
 
 const baseAgentTools = {
+  list_sessions: tool({
+    description:
+      "List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive",
+    inputSchema: z.object({}),
+    execute: () => {
+      const sessions = listSessions();
+      if (sessions === null) {
+        return { content: "Failed to list sessions", isError: true };
+      }
+      return { content: stringify(sessions, { space: 0 }), isError: false };
+    },
+  }),
   create_subagent: tool({
     description:
       "Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.",

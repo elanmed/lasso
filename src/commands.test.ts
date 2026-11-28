@@ -1319,9 +1319,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2039,
+        value: 2111,
         stale: true,
-        charLength: 6121,
+        charLength: 6336,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1343,10 +1343,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,051 (1.605% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,123 (1.66% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,106
+- Harness and MCP tools: 1,178
 - Base system prompt: 930
 - Skill descriptions: 1
 `,
@@ -1363,11 +1363,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
+        `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 8
 - Context files: 2
-- Harness and MCP tools: 807
-- Base system prompt: 679
+- Harness and MCP tools: 831
+- Base system prompt: 656
 - Skill descriptions: 0
 `,
         "\n",
@@ -1380,10 +1380,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,051 (20.54% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,123 (21.25% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,106
+- Harness and MCP tools: 1,178
 - Base system prompt: 930
 - Skill descriptions: 1
 `,
@@ -2749,6 +2749,7 @@ editor input
 - **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
+- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 
 `,
@@ -2788,6 +2789,7 @@ editor input
 - **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
+- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 - **[first mcp] mcp_tool** _(22 tokens)_: [no description available]
 - **[first mcp] described_tool** _(35 tokens)_: A described MCP tool
@@ -2829,6 +2831,7 @@ editor input
 - **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
+- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 - **[second mcp] mcp_tool** _(22 tokens)_: [no description available]
 
@@ -3907,6 +3910,7 @@ editor input
 - **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
+- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 
 `,
