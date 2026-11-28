@@ -29,6 +29,7 @@ Spec: [spec.md](spec.md)
 - [16](issues/16-launch-worker.md): `launch_worker` and the coordination instruction.
 - [17](issues/17-subagent-spawn-rewrite.md): `create_subagent` rewrite on the supervisor.
 - [18](issues/18-wait-for-messages-loop.md): `--wait-for-messages` loop.
+- [19](issues/19-human-facing-slash-commands.md): live `/sessions`, saved list under `/resume`, printed `/processes`.
 
 ## Not yet specified
 
