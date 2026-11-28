@@ -936,7 +936,7 @@ describe("tools", () => {
 
   describe("send_message", () => {
     it("returns the id of each sent message", async () => {
-      registerSession();
+      registerSession("test-uuid");
 
       const first = await harnessTools.send_message.execute(
         { recipients: ["other-session"], body: "hello" },
@@ -980,7 +980,7 @@ describe("tools", () => {
 
     it("returns the listed sessions as compact json", async () => {
       mock.method(Date, "now", () => 1_000);
-      registerSession();
+      registerSession("test-uuid");
 
       const result = await harnessTools.list_sessions.execute({}, {} as never);
 

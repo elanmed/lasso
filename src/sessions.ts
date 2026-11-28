@@ -15,7 +15,7 @@ export interface SessionSummary {
   isAlive: boolean;
 }
 
-export function registerSession(sessionId = getState().session.sessionId) {
+export function registerSession(sessionId: string) {
   const result = tryCatch(() => {
     getDatabase()
       .prepare(
@@ -74,9 +74,9 @@ export function listSessions(): SessionSummary[] | null {
   }));
 }
 
-export function startSessionHeartbeat() {
+export function startSessionHeartbeat(sessionId: string) {
   const timer = setInterval(() => {
-    if (touchSession()) return;
+    if (touchSession(sessionId)) return;
 
     clearInterval(timer);
   }, HEARTBEAT_INTERVAL_MS);
@@ -86,11 +86,11 @@ export function startSessionHeartbeat() {
   };
 }
 
-export function deleteSession() {
+export function deleteSession(sessionId: string) {
   const result = tryCatch(() => {
     getDatabase()
       .prepare("DELETE FROM sessions WHERE session_id = ?")
-      .run(getState().session.sessionId);
+      .run(sessionId);
   });
 
   if (!result.ok) {
@@ -103,11 +103,11 @@ export function deleteSession() {
   return true;
 }
 
-export function touchSession() {
+export function touchSession(sessionId: string) {
   const result = tryCatch(() => {
     getDatabase()
       .prepare("UPDATE sessions SET last_alive_at = ? WHERE session_id = ?")
-      .run(Date.now(), getState().session.sessionId);
+      .run(Date.now(), sessionId);
   });
 
   if (!result.ok) {

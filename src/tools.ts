@@ -869,7 +869,11 @@ const baseAgentTools = {
       "Send a message to one or more Lasso sessions, which read it when they are next idle",
     inputSchema: sendMessageToolSchema,
     execute: ({ recipients, body }) => {
-      const id = sendMessage({ recipients, body });
+      const id = sendMessage({
+        senderSessionId: getState().session.sessionId,
+        recipients,
+        body,
+      });
       if (id === null) {
         return { content: "Failed to send the message", isError: true };
       }

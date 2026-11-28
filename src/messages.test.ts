@@ -20,7 +20,7 @@ describe("messages", () => {
   beforeEach(() => {
     setupTestContext();
     mock.method(Date, "now", () => 1_000);
-    registerSession();
+    registerSession("test-uuid");
   });
 
   afterEach(() => {
@@ -33,7 +33,11 @@ describe("messages", () => {
       const getWrites = mockStdoutWrites();
 
       assert.strictEqual(
-        sendMessage({ recipients: ["other-session"], body: "hello" }),
+        sendMessage({
+          senderSessionId: "test-uuid",
+          recipients: ["other-session"],
+          body: "hello",
+        }),
         null,
       );
       assert.deepStrictEqual(getWrites(), [
@@ -45,7 +49,7 @@ describe("messages", () => {
       mockFailingDatabase();
       const getWrites = mockStdoutWrites();
 
-      assert.strictEqual(readNewMessages(), null);
+      assert.strictEqual(readNewMessages("test-uuid"), null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to read the message cursor. Error: database is locked${RESET}\n`,
       ]);
@@ -55,7 +59,7 @@ describe("messages", () => {
       mockFailingDatabase();
       const getWrites = mockStdoutWrites();
 
-      assert.strictEqual(advanceCursorTo(1), false);
+      assert.strictEqual(advanceCursorTo(1, "test-uuid"), false);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to advance the message cursor. Error: database is locked${RESET}\n`,
       ]);
@@ -65,11 +69,19 @@ describe("messages", () => {
   describe("sendMessage", () => {
     it("returns the id of the message it records", () => {
       assert.strictEqual(
-        sendMessage({ recipients: ["other-session"], body: "hello" }),
+        sendMessage({
+          senderSessionId: "test-uuid",
+          recipients: ["other-session"],
+          body: "hello",
+        }),
         1,
       );
       assert.strictEqual(
-        sendMessage({ recipients: ["other-session"], body: "again" }),
+        sendMessage({
+          senderSessionId: "test-uuid",
+          recipients: ["other-session"],
+          body: "again",
+        }),
         2,
       );
     });
@@ -77,9 +89,13 @@ describe("messages", () => {
 
   describe("readNewMessages", () => {
     it("returns messages addressed to the session", () => {
-      sendMessage({ recipients: ["test-uuid"], body: "hello" });
+      sendMessage({
+        senderSessionId: "test-uuid",
+        recipients: ["test-uuid"],
+        body: "hello",
+      });
 
-      assert.deepStrictEqual(readNewMessages(), [
+      assert.deepStrictEqual(readNewMessages("test-uuid"), [
         {
           id: 1,
           senderSessionId: "test-uuid",
@@ -90,9 +106,13 @@ describe("messages", () => {
     });
 
     it("returns a fanned out message once", () => {
-      sendMessage({ recipients: ["test-uuid", "other-session"], body: "both" });
+      sendMessage({
+        senderSessionId: "test-uuid",
+        recipients: ["test-uuid", "other-session"],
+        body: "both",
+      });
 
-      assert.deepStrictEqual(readNewMessages(), [
+      assert.deepStrictEqual(readNewMessages("test-uuid"), [
         {
           id: 1,
           senderSessionId: "test-uuid",
@@ -103,17 +123,29 @@ describe("messages", () => {
     });
 
     it("skips messages addressed to other sessions only", () => {
-      sendMessage({ recipients: ["other-session"], body: "not for me" });
+      sendMessage({
+        senderSessionId: "test-uuid",
+        recipients: ["other-session"],
+        body: "not for me",
+      });
 
-      assert.deepStrictEqual(readNewMessages(), []);
+      assert.deepStrictEqual(readNewMessages("test-uuid"), []);
     });
 
     it("skips messages at or before the cursor", () => {
-      sendMessage({ recipients: ["test-uuid"], body: "first" });
-      sendMessage({ recipients: ["test-uuid"], body: "second" });
-      advanceCursorTo(1);
+      sendMessage({
+        senderSessionId: "test-uuid",
+        recipients: ["test-uuid"],
+        body: "first",
+      });
+      sendMessage({
+        senderSessionId: "test-uuid",
+        recipients: ["test-uuid"],
+        body: "second",
+      });
+      advanceCursorTo(1, "test-uuid");
 
-      assert.deepStrictEqual(readNewMessages(), [
+      assert.deepStrictEqual(readNewMessages("test-uuid"), [
         {
           id: 2,
           senderSessionId: "test-uuid",
@@ -129,7 +161,7 @@ describe("removeSessionRecipients", () => {
   beforeEach(() => {
     setupTestContext();
     mock.method(Date, "now", () => 1_000);
-    registerSession();
+    registerSession("test-uuid");
     registerSession("other-session");
   });
 
@@ -138,9 +170,13 @@ describe("removeSessionRecipients", () => {
   });
 
   it("keeps a fanned out message readable by the remaining recipients", () => {
-    sendMessage({ recipients: ["test-uuid", "other-session"], body: "both" });
+    sendMessage({
+      senderSessionId: "test-uuid",
+      recipients: ["test-uuid", "other-session"],
+      body: "both",
+    });
 
-    removeSessionRecipients();
+    removeSessionRecipients("test-uuid");
 
     assert.deepStrictEqual(readNewMessages("other-session"), [
       {
@@ -150,22 +186,26 @@ describe("removeSessionRecipients", () => {
         createdAt: 1_000,
       },
     ]);
-    assert.deepStrictEqual(readNewMessages(), []);
+    assert.deepStrictEqual(readNewMessages("test-uuid"), []);
   });
 
   it("removes a message addressed only to the exiting session", () => {
-    sendMessage({ recipients: ["test-uuid"], body: "only me" });
+    sendMessage({
+      senderSessionId: "test-uuid",
+      recipients: ["test-uuid"],
+      body: "only me",
+    });
 
-    removeSessionRecipients();
+    removeSessionRecipients("test-uuid");
 
-    assert.deepStrictEqual(readNewMessages(), []);
+    assert.deepStrictEqual(readNewMessages("test-uuid"), []);
   });
 });
 
 describe("purgeExpiredMessages", () => {
   beforeEach(() => {
     setupTestContext();
-    registerSession();
+    registerSession("test-uuid");
   });
 
   afterEach(() => {
@@ -174,14 +214,22 @@ describe("purgeExpiredMessages", () => {
 
   it("deletes messages older than seven days", () => {
     mock.method(Date, "now", () => 1_000);
-    sendMessage({ recipients: ["test-uuid"], body: "expired" });
+    sendMessage({
+      senderSessionId: "test-uuid",
+      recipients: ["test-uuid"],
+      body: "expired",
+    });
 
     mock.method(Date, "now", () => 1_000 + 1_000 * 60 * 60 * 24 * 7 + 1);
-    sendMessage({ recipients: ["test-uuid"], body: "recent" });
+    sendMessage({
+      senderSessionId: "test-uuid",
+      recipients: ["test-uuid"],
+      body: "recent",
+    });
 
     purgeExpiredMessages();
 
-    assert.deepStrictEqual(readNewMessages(), [
+    assert.deepStrictEqual(readNewMessages("test-uuid"), [
       {
         id: 2,
         senderSessionId: "test-uuid",

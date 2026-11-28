@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { getDatabase } from "./db.ts";
-import { getState } from "./state.ts";
 import { getMessageFromError, tryCatch } from "./utils.ts";
 import { print } from "./printing.ts";
 
@@ -14,9 +13,11 @@ export interface Message {
 }
 
 export function sendMessage({
+  senderSessionId,
   recipients,
   body,
 }: {
+  senderSessionId: string;
   recipients: string[];
   body: string;
 }) {
@@ -26,12 +27,7 @@ export function sendMessage({
         `INSERT INTO messages (sender_session_id, recipients, body, created_at)
          VALUES (?, ?, ?, ?)`,
       )
-      .run(
-        getState().session.sessionId,
-        JSON.stringify(recipients),
-        body,
-        Date.now(),
-      ),
+      .run(senderSessionId, JSON.stringify(recipients), body, Date.now()),
   );
 
   if (!result.ok) {
@@ -44,7 +40,7 @@ export function sendMessage({
   return Number(result.value.lastInsertRowid);
 }
 
-export function readNewMessages(sessionId = getState().session.sessionId) {
+export function readNewMessages(sessionId: string) {
   const cursor = getCursorOrZero(sessionId);
   if (cursor === null) return null;
 
@@ -77,10 +73,7 @@ export function readNewMessages(sessionId = getState().session.sessionId) {
   }));
 }
 
-export function advanceCursorTo(
-  id: number,
-  sessionId = getState().session.sessionId,
-) {
+export function advanceCursorTo(id: number, sessionId: string) {
   const result = tryCatch(() => {
     getDatabase()
       .prepare("UPDATE sessions SET last_read_id = ? WHERE session_id = ?")
@@ -116,9 +109,7 @@ function getCursorOrZero(sessionId: string) {
   return Number(row["last_read_id"]);
 }
 
-export function removeSessionRecipients(
-  sessionId = getState().session.sessionId,
-) {
+export function removeSessionRecipients(sessionId: string) {
   const databaseResult = tryCatch(() => getDatabase());
   if (!databaseResult.ok) {
     print.error(

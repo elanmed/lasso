@@ -29,7 +29,7 @@ describe("sessions", () => {
     it("adds the running session to the registry", () => {
       mock.method(Date, "now", () => 1_000);
 
-      registerSession();
+      registerSession("test-uuid");
 
       assert.deepStrictEqual(listSessions(), [
         {
@@ -46,7 +46,7 @@ describe("sessions", () => {
       mockFailingDatabase();
       const getWrites = mockStdoutWrites();
 
-      registerSession();
+      registerSession("test-uuid");
 
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to register the session. Error: database is locked${RESET}\n`,
@@ -59,7 +59,7 @@ describe("sessions", () => {
       mock.method(Date, "now", () => 1_000);
       testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
 
-      registerSession();
+      registerSession("test-uuid");
 
       assert.deepStrictEqual(listSessions(), [
         {
@@ -74,7 +74,7 @@ describe("sessions", () => {
 
     it("reports a session as not alive once its last activity is over 60 seconds old", () => {
       mock.method(Date, "now", () => 1_000);
-      registerSession();
+      registerSession("test-uuid");
 
       mock.method(Date, "now", () => 61_001);
 
@@ -103,9 +103,9 @@ describe("sessions", () => {
   describe("startSessionHeartbeat", () => {
     it("refreshes last activity on each tick", () => {
       mock.method(Date, "now", () => 1_000);
-      registerSession();
+      registerSession("test-uuid");
       const callbacks = mockSetInterval();
-      const stopHeartbeat = startSessionHeartbeat();
+      const stopHeartbeat = startSessionHeartbeat("test-uuid");
 
       mock.method(Date, "now", () => 20_000);
       callbacks[0]?.();
@@ -130,7 +130,7 @@ describe("sessions", () => {
         cleared.push(timer);
       });
       const callbacks = mockSetInterval();
-      const stopHeartbeat = startSessionHeartbeat();
+      const stopHeartbeat = startSessionHeartbeat("test-uuid");
 
       callbacks[0]?.();
 
@@ -145,9 +145,9 @@ describe("sessions", () => {
   describe("deleteSession", () => {
     it("removes the session row", () => {
       mock.method(Date, "now", () => 1_000);
-      registerSession();
+      registerSession("test-uuid");
 
-      deleteSession();
+      deleteSession("test-uuid");
 
       assert.deepStrictEqual(listSessions(), []);
     });
@@ -156,7 +156,7 @@ describe("sessions", () => {
       mockFailingDatabase();
       const getWrites = mockStdoutWrites();
 
-      deleteSession();
+      deleteSession("test-uuid");
 
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to delete the session. Error: database is locked${RESET}\n`,

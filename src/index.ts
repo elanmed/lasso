@@ -38,11 +38,12 @@ async function main() {
   printLargeContextOverheadWarning();
   actions.terminal.setIsInitializing(false);
 
-  registerSession();
-  const stopHeartbeat = startSessionHeartbeat();
+  const { sessionId } = getState().session;
+  registerSession(sessionId);
+  const stopHeartbeat = startSessionHeartbeat(sessionId);
   process.once("exit", () => {
     stopHeartbeat();
-    deleteSession();
+    deleteSession(sessionId);
   });
 
   let isFirstInput = true;
