@@ -20,6 +20,9 @@ _Avoid_: Process, instance
 The machine-wide record of live **Sessions**, where one **Session** finds another to send **Mail** to or to delegate to. A session that stops heartbeating drops out of it.
 _Avoid_: Process table, session store
 
+**Headless session**:
+A **Session** that runs one task and exits rather than waiting for input: the task arrives on stdin and only the answer is written to stdout.
+
 **Resume**:
 Starting a new **Session** seeded with a prior **Session**'s **Conversation**, **Transcript**, and summaries; the new session has its own session ID.
 _Avoid_: Restore, reopen

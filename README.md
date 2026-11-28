@@ -16,13 +16,14 @@ _A minimal agent harness to rein in your llm_
     - Executing `/steer` skips the prompt and triggers the next LLM call using the editor's current content
   - Prefix an input with `!` to execute it directly as bash
   - Record non-blocking audio transcriptions with `/record`
-- **Tools**: 8 built-in tools, plus tools exposed by configured MCP servers
+- **Tools**: 10 built-in tools, plus tools exposed by configured MCP servers
   - The agent is given instructions on how to perform filesystem operations via the bash tool
   - File edits made through the bash tool are shown as diffs, rendered with `delta` when available
 - **Multiple providers**: Anthropic, OpenAI, Google, or OpenAI-compatible APIs
 - **MCP support**: Connect HTTP, SSE, and stdio servers
 - **AGENTS.md support**: The root file is included in context, nested files are internally represented as skills
 - **Slash commands**: Observe agent state and execute reusable prompts
+- **Headless mode**: Run one task non-interactively with `--headless`; the answer goes to stdout and diagnostics to stderr
 - **Token usage tracking**: Track spending per model within a configurable time window
 - **Context compaction**: Conversations are compacted near 95% of the context window
 - **Session history**: Transcripts are persisted per session and past sessions can be resumed with `/resume`
@@ -399,6 +400,31 @@ Set a custom delimiter in `settings.yaml` (must end with a newline, so it occupi
 messageQueueDelimiter: "ll\n"
 ```
 
+## Headless Mode
+
+`--headless` runs one turn non-interactively: the task arrives on stdin, and the process exits when that turn ends.
+
+```sh
+echo "summarise README.md" | lasso --headless
+```
+
+| Flag              | Description                                                                     |
+| ----------------- | ------------------------------------------------------------------------------- |
+| `--headless`      | Run one turn and exit, reading the task from stdin                              |
+| `--model <name>`  | Model to run, overriding the configured one                                     |
+| `--read-only`     | Narrow the tool set: `bash` may only read, and `create_subagent` is not offered |
+| `--wait-for-mail` | Implies `--headless`                                                            |
+
+Flags are long-form only. An unrecognised flag or a positional argument exits `1` with the reason on stderr.
+
+stdout carries the final answer and nothing else — not even a trailing newline, so a redirected file ends exactly where the answer does — and it can be redirected:
+
+```sh
+echo "list the TODO comments" | lasso --headless > todos.txt
+```
+
+stderr carries warnings and errors only; tool prints, diffs, and loading states are suppressed. Note that `pnpm run` echoes the command it runs to stderr, so use `pnpm run --silent` or call `node src/index.ts --headless` when you want stderr to contain only lasso's own diagnostics. The exit code is `0` when the turn produced an answer and `1` when it did not, such as when the API call fails.
+
 ## AGENTS.md Context
 
 `AGENTS.md` files provide project context to the agent. The root `AGENTS.md` files are always included in the system prompt, while nested `AGENTS.md` files are progressively disclosed as skills.
@@ -480,6 +506,8 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 - `web_fetch_html` — fetch a webpage and convert it to Markdown, saving large pages to a local file
 - `web_fetch_json` — fetch a JSON API endpoint and return parsed data
 - `load_skill` — load a skill to get specialized instructions
+- `send_mail` — send mail to one or more sessions on this machine
+- `list_sessions` — list sessions on this machine with their working directory and liveness
 - `create_subagent` — launch parallel subagents for independent investigation or implementation
 - `mcp_list_resources` — list resources exposed by an MCP server
 - `mcp_read_resource` — read an MCP resource
