@@ -39,6 +39,17 @@ describe("applyCliOptions", () => {
     assert.strictEqual(getState().terminal.isHeadless, true);
   });
 
+  it("marks the session read-only when asked", () => {
+    applyCliOptions({
+      headless: true,
+      model: null,
+      readOnly: true,
+      waitForMail: false,
+    });
+
+    assert.strictEqual(getState().terminal.isReadOnly, true);
+  });
+
   it("sets the model when one is given", () => {
     applyCliOptions({
       headless: true,

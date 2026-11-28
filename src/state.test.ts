@@ -63,6 +63,8 @@ describe("state", () => {
         false,
       );
       assert.strictEqual(getState().terminal.isExecutingUserInput, false);
+      assert.strictEqual(getState().terminal.isHeadless, false);
+      assert.strictEqual(getState().terminal.isReadOnly, false);
       assert.strictEqual(getState().terminal.isRecording, false);
       assert.strictEqual(getState().terminal.isSteering, false);
       assert.strictEqual(getState().terminal.stdoutTail, "");
@@ -373,6 +375,26 @@ describe("state", () => {
       actions.terminal.appendBufferedStdoutWhileEditorOpen("abc");
       actions.terminal.resetBufferedStdoutWhileEditorOpen();
       assert.equal(getState().terminal.bufferedStdoutWhileEditorOpen, "");
+    });
+  });
+
+  describe("headless state", () => {
+    it("set-is-headless", () => {
+      assert.equal(getState().terminal.isHeadless, false);
+      actions.terminal.setIsHeadless(true);
+      assert.equal(getState().terminal.isHeadless, true);
+      actions.terminal.setIsHeadless(false);
+      assert.equal(getState().terminal.isHeadless, false);
+    });
+  });
+
+  describe("read-only state", () => {
+    it("set-is-read-only", () => {
+      assert.equal(getState().terminal.isReadOnly, false);
+      actions.terminal.setIsReadOnly(true);
+      assert.equal(getState().terminal.isReadOnly, true);
+      actions.terminal.setIsReadOnly(false);
+      assert.equal(getState().terminal.isReadOnly, false);
     });
   });
 

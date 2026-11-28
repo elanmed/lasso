@@ -118,6 +118,7 @@ interface TerminalState {
   isExecutingUserInput: boolean;
   isHeadless: boolean;
   isInitializing: boolean;
+  isReadOnly: boolean;
   isRecording: boolean;
   isSteering: boolean;
   bufferedStdoutWhileEditorOpen: string;
@@ -205,6 +206,7 @@ const createInitialState = (): State => ({
     isExecutingUserInput: false,
     isHeadless: false,
     isInitializing: false,
+    isReadOnly: false,
     isRecording: false,
     isSteering: false,
     stdoutTail: "",
@@ -398,6 +400,9 @@ export const actions = {
     },
     setIsExecutingUserInput(isExecutingUserInput: boolean) {
       state.terminal.isExecutingUserInput = isExecutingUserInput;
+    },
+    setIsReadOnly(isReadOnly: boolean) {
+      state.terminal.isReadOnly = isReadOnly;
     },
     setIsHeadless(isHeadless: boolean) {
       state.terminal.isHeadless = isHeadless;

@@ -5,6 +5,7 @@ import { initState, resolveApiCall } from "./app.ts";
 
 export function applyCliOptions(options: CliOptions) {
   actions.terminal.setIsHeadless(true);
+  actions.terminal.setIsReadOnly(options.readOnly);
   if (options.model !== null) actions.config.setModel(options.model);
 }
 

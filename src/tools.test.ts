@@ -10,6 +10,7 @@ import {
   timeoutSettings,
   bashToolInputSchema,
   executeBashTool,
+  getBaseAgentTools,
   executeMcpListResourcesTool,
   executeMcpReadResourceTool,
   executeReadImageTool,
@@ -931,6 +932,61 @@ describe("tools", () => {
         "list_sessions",
         "create_subagent",
       ]);
+    });
+
+    it("drops create_subagent in read-only mode", () => {
+      actions.terminal.setIsReadOnly(true);
+
+      assert.deepStrictEqual(Object.keys(getBaseAgentTools()), [
+        "web_fetch_html",
+        "web_fetch_json",
+        "load_skill",
+        "bash",
+        "read_image",
+        "mcp_list_resources",
+        "mcp_read_resource",
+        "send_mail",
+        "list_sessions",
+      ]);
+    });
+  });
+
+  describe("bash in read-only mode", () => {
+    it("refuses a write command", async () => {
+      actions.terminal.setIsReadOnly(true);
+
+      const result = await harnessTools.bash.execute(
+        {
+          command: "rm file.txt",
+          fileSystemAccessType: "create-update-delete",
+          filePaths: ["/test-cwd/file.txt"],
+        },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        isError: true,
+        content: "bash only runs read commands in read-only mode",
+      });
+    });
+
+    it("runs a read command", async () => {
+      actions.terminal.setIsReadOnly(true);
+      const bashPromise = Object.assign(
+        Promise.resolve({ stdout: "ok", stderr: "" }),
+        { child: { stdin: { end: () => undefined } } },
+      );
+      mock.method(childProcessDeps, "exec", () => bashPromise);
+
+      const result = await harnessTools.bash.execute(
+        { command: "cat file.txt", fileSystemAccessType: "read" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        content: '{"stdout":"ok","stderr":""}',
+      });
     });
   });
 

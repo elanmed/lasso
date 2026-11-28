@@ -542,7 +542,18 @@ export function createSubagentSafeTools(output: ToolOutput) {
     bash: tool({
       description: "Execute a bash command and return its output.",
       inputSchema: bashToolInputSchema,
-      execute: (args, opts) => executeBashTool(args, opts.abortSignal),
+      execute: (args, opts) => {
+        if (
+          getState().terminal.isReadOnly &&
+          args.fileSystemAccessType === "create-update-delete"
+        ) {
+          return {
+            content: "bash only runs read commands in read-only mode",
+            isError: true,
+          };
+        }
+        return executeBashTool(args, opts.abortSignal);
+      },
     }),
     read_image: tool({
       description: "Read an image file from disk so you can look at it",
@@ -863,7 +874,7 @@ export const sendMailToolSchema = z.object({
   body: z.string().describe("The mail text"),
 });
 
-const baseAgentTools = {
+const mailAndSessionTools = {
   send_mail: tool({
     description:
       "Send mail to one or more Lasso sessions, which read it when they are next idle",
@@ -892,6 +903,9 @@ const baseAgentTools = {
       return { content: stringify(sessions, { space: 0 }), isError: false };
     },
   }),
+};
+
+const createSubagentTools = {
   create_subagent: tool({
     description:
       "Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.",
@@ -900,14 +914,20 @@ const baseAgentTools = {
   }),
 };
 
-export const harnessTools = {
+const baseAgentTools = {
   ...subagentSafeTools,
   ...mcpResourceTools,
+  ...mailAndSessionTools,
+};
+
+export const harnessTools = {
   ...baseAgentTools,
+  ...createSubagentTools,
 };
 
 export function getBaseAgentTools() {
-  return { ...harnessTools, ...getState().mcp.tools };
+  const tools = getState().terminal.isReadOnly ? baseAgentTools : harnessTools;
+  return { ...tools, ...getState().mcp.tools };
 }
 
 export function stringifyTools() {
