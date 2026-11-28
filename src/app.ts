@@ -332,7 +332,7 @@ export async function initStateFromFs({
 }: {
   performanceLogger: ParallelPerformanceLogger;
 }) {
-  await syncInitialModelUsageForLimitWindow();
+  syncInitialModelUsageForLimitWindow();
   await deleteExpiredSessionFiles();
   actions.session.setFiles(await listSessionFiles());
 
@@ -546,7 +546,7 @@ export async function resolveApiCall(userInput: string) {
         }
       },
       onStepEnd: async ({ usage, text, response }) => {
-        await appendModelUsage(usage);
+        appendModelUsage(usage);
 
         const transcriptEntry =
           text === ""
@@ -700,7 +700,7 @@ export async function getMergedSummaries({
   }
 
   const { usage, text } = generateTextResult.value;
-  await appendModelUsage(usage);
+  appendModelUsage(usage);
 
   const mergedSummary: ModelSummary = {
     compacted: text,
@@ -746,7 +746,7 @@ export async function getConversationSummary({
   }
 
   const { usage, text } = generateTextResult.value;
-  await appendModelUsage(usage);
+  appendModelUsage(usage);
 
   const summary: ModelSummary = {
     compacted: text,

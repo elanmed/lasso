@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { dirname } from "node:path";
+import { type LanguageModelUsage } from "ai";
 import {
   getHeaders,
   getLanguageModel,
@@ -33,11 +33,11 @@ import { getToolsContentStr } from "./tokens.ts";
 import {
   getGlobalContextDir,
   getGlobalConfigPath,
-  getUsageLogPath,
   getLocalConfigPath,
 } from "./paths.ts";
 import { DefaultedConfigSchema, defaultConfig, MISSING } from "./schemas.ts";
 import { initState } from "./app.ts";
+import { appendModelUsage } from "./usage.ts";
 import { fsDeps } from "./deps.ts";
 
 describe("model", () => {
@@ -2072,26 +2072,7 @@ hello
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
     });
 
-    it("loads recent model usages from the usage log", async () => {
-      const recent = {
-        inputTokens: 10,
-        outputTokens: 5,
-        cacheReadTokens: 1,
-        cacheWriteTokens: 0,
-        date: 500_000,
-      };
-      const expired = {
-        inputTokens: 5,
-        outputTokens: 2,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        date: 300_000,
-      };
-      testFs._dirs.add(dirname(getUsageLogPath()));
-      testFs._files.set(
-        getUsageLogPath(),
-        JSON.stringify({ "gpt-4": [recent, expired] }),
-      );
+    it("loads recent model usages from the database", async () => {
       testFs._files.set(
         getGlobalConfigPath(),
         JSON.stringify({
@@ -2107,12 +2088,38 @@ hello
           },
         }),
       );
-      mock.method(Date, "now", () => 4_000_000);
+      actions.config.setModel("claude-sonnet-4-6");
+      actions.config.setPricingPerModel({
+        "claude-sonnet-4-6": {
+          inputPerMillion: 3,
+          outputPerMillion: 15,
+          cacheReadPerMillion: 0.75,
+          cacheWritePerMillion: 3.75,
+        },
+      });
+      actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
 
+      mock.method(Date, "now", () => 500_000);
+      appendModelUsage({
+        inputTokens: 10,
+        outputTokens: 5,
+        inputTokenDetails: { cacheReadTokens: 1, cacheWriteTokens: 0 },
+      } as LanguageModelUsage);
+
+      mock.method(Date, "now", () => 4_000_000);
+      actions.resetState();
       await initState();
 
       assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {
-        "gpt-4": [recent],
+        "claude-sonnet-4-6": [
+          {
+            inputTokens: 10,
+            outputTokens: 5,
+            cacheReadTokens: 1,
+            cacheWriteTokens: 0,
+            date: 500_000,
+          },
+        ],
       });
     });
   });

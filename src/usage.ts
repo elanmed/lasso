@@ -1,21 +1,15 @@
-import { dirname } from "node:path";
 import { z } from "zod";
 import { type LanguageModelUsage } from "ai";
 import {
   assertAtBuildtime,
-  tryCatchAsync,
   getMessageFromError,
   tryCatch,
-  createLockUtils,
-  getLockQueue,
   getPrettyMoney,
-  stringify,
 } from "./utils.ts";
 import { actions, getState } from "./state.ts";
-import { fsDeps } from "./deps.ts";
-import { getUsageLogLockPath, getUsageLogPath } from "./paths.ts";
 import { print } from "./printing.ts";
 import { type ModelPricing, type ModelUsage } from "./schemas.ts";
+import { getDatabase } from "./db.ts";
 
 export type { ModelUsage };
 
@@ -32,18 +26,6 @@ export interface TokenUsage {
   outputTokens: number;
   cacheReadTokens: number;
   cacheWriteTokens: number;
-}
-
-export function filterExpiredModelUsage(
-  map: Record<string, ModelUsage[]>,
-  expiredTime: number,
-) {
-  const filtered: Record<string, ModelUsage[]> = {};
-  for (const [model, modelUsage] of Object.entries(map)) {
-    const kept = modelUsage.filter((usage) => usage.date >= expiredTime);
-    if (kept.length > 0) filtered[model] = kept;
-  }
-  return filtered;
 }
 
 const DOLLARS_PER_MILLION = 1_000_000;
@@ -92,9 +74,7 @@ export function sumUsageTokens(modelUsage: ModelUsage[]): TokenUsage {
   );
 }
 
-const ModelUsageMapSchema = z.record(z.string(), z.array(ModelUsageSchema));
-
-export async function appendModelUsage(
+export function appendModelUsage(
   usage: LanguageModelUsage,
   model = getState().config.model,
 ) {
@@ -108,8 +88,32 @@ export async function appendModelUsage(
     date: now,
   };
 
-  await syncNewModelUsageForLimitWindow(model, defaultedUsage);
+  syncNewModelUsageForLimitWindow(model, defaultedUsage);
   actions.usage.appendToModelUsageForSession(defaultedUsage, model);
+}
+
+function readModelUsageInWindow() {
+  const rows = getDatabase()
+    .prepare(
+      `SELECT model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, created_at
+       FROM usage
+       ORDER BY id`,
+    )
+    .all();
+
+  const map: Record<string, ModelUsage[]> = {};
+  for (const row of rows) {
+    const modelUsage = map[String(row["model"])] ?? [];
+    modelUsage.push({
+      inputTokens: Number(row["input_tokens"]),
+      outputTokens: Number(row["output_tokens"]),
+      cacheReadTokens: Number(row["cache_read_tokens"]),
+      cacheWriteTokens: Number(row["cache_write_tokens"]),
+      date: Number(row["created_at"]),
+    });
+    map[String(row["model"])] = modelUsage;
+  }
+  return map;
 }
 
 export function isUsageLimitDisabled(model = getState().config.model) {
@@ -139,152 +143,55 @@ export function getExpiredTime() {
   return expiredTime;
 }
 
-export async function syncInitialModelUsageForLimitWindow() {
+export function syncInitialModelUsageForLimitWindow() {
   if (isUsageLimitDisabled()) return;
 
-  const { usageLimit } = getState().config;
-  assertAtBuildtime(usageLimit !== undefined);
   const expiredTime = getExpiredTime();
 
-  const path = getUsageLogPath();
-  const dir = dirname(path);
-  const dirExistsResult = tryCatch(() => fsDeps.existsSync(dir));
-  if (!dirExistsResult.ok) {
+  const deleteResult = tryCatch(() => {
+    getDatabase()
+      .prepare("DELETE FROM usage WHERE created_at < ?")
+      .run(expiredTime);
+  });
+  if (!deleteResult.ok) {
     print.error(
-      `Failed to check if ${dir} exists. Error: ${getMessageFromError(dirExistsResult.error)}`,
+      `Failed to delete expired usage. Error: ${getMessageFromError(deleteResult.error)}`,
     );
     return;
   }
-  if (!dirExistsResult.value) return;
 
-  await getLockQueue(getUsageLogLockPath()).enqueue(async () => {
-    const lockUtils = createLockUtils(getUsageLogLockPath());
-    const created = await lockUtils.createLock();
-    if (!created) {
-      return print.error(
-        `Failed to acquire a lock for ${getUsageLogLockPath()}`,
-      );
-    }
-
-    const pathExistsResult = tryCatch(() => fsDeps.existsSync(path));
-    if (!pathExistsResult.ok) {
-      print.error(
-        `Failed to check if ${path} exists. Error: ${getMessageFromError(pathExistsResult.error)}`,
-      );
-      await lockUtils.deleteLock();
-      return;
-    }
-    if (!pathExistsResult.value) {
-      await tryCatchAsync(fsDeps.writeFile(path, stringify({}, { space: 0 })));
-      await lockUtils.deleteLock();
-      return;
-    }
-
-    const readResult = await tryCatchAsync(fsDeps.readFile(path, "utf8"));
-    if (!readResult.ok) {
-      print.error(
-        `Failed to read the usage log at ${path}. Error: ${getMessageFromError(readResult.error)}`,
-      );
-      await tryCatchAsync(fsDeps.writeFile(path, stringify({}, { space: 0 })));
-      await lockUtils.deleteLock();
-      return;
-    }
-
-    const parseResult = tryCatch(() =>
-      ModelUsageMapSchema.parse(JSON.parse(readResult.value)),
-    );
-    if (!parseResult.ok) {
-      print.error(
-        `Failed to parse the usage log at ${path}. Error: ${getMessageFromError(parseResult.error)}`,
-      );
-      await tryCatchAsync(fsDeps.writeFile(path, stringify({}, { space: 0 })));
-      await lockUtils.deleteLock();
-      return;
-    }
-    const filtered = filterExpiredModelUsage(parseResult.value, expiredTime);
-
-    await tryCatchAsync(
-      fsDeps.writeFile(path, stringify(filtered, { space: 0 })),
-    );
-
-    await lockUtils.deleteLock();
-    actions.usage.setModelUsageForLimitWindow(filtered);
-  });
+  actions.usage.setModelUsageForLimitWindow(readModelUsageInWindow());
 }
 
-export async function syncNewModelUsageForLimitWindow(
+export function syncNewModelUsageForLimitWindow(
   model: string,
   usage: ModelUsage,
 ) {
   if (isUsageLimitDisabled(model)) return;
 
-  const expiredTime = getExpiredTime();
-
-  const path = getUsageLogPath();
-  const dir = dirname(path);
-  const dirExistsResult = tryCatch(() => fsDeps.existsSync(dir));
-  if (!dirExistsResult.ok) {
+  const insertResult = tryCatch(() => {
+    getDatabase()
+      .prepare(
+        `INSERT INTO usage (model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        model,
+        usage.inputTokens,
+        usage.outputTokens,
+        usage.cacheReadTokens,
+        usage.cacheWriteTokens,
+        usage.date,
+      );
+  });
+  if (!insertResult.ok) {
     print.error(
-      `Failed to check if ${dir} exists. Error: ${getMessageFromError(dirExistsResult.error)}`,
+      `Failed to write usage. Error: ${getMessageFromError(insertResult.error)}`,
     );
     return;
   }
-  if (!dirExistsResult.value) {
-    const mkDirResult = await tryCatchAsync(
-      fsDeps.mkdir(dir, { recursive: true }),
-    );
-    if (!mkDirResult.ok) {
-      print.error(`Failed to create the directory: ${dir}`);
-      return;
-    }
-  }
 
-  await getLockQueue(getUsageLogLockPath()).enqueue(async () => {
-    const lockUtils = createLockUtils(getUsageLogLockPath());
-    const created = await lockUtils.createLock();
-    if (!created) {
-      return print.error(
-        `Failed to acquire a lock for ${getUsageLogLockPath()}`,
-      );
-    }
-
-    const loggedModelUsage = await (async () => {
-      const pathExistsResult = tryCatch(() => fsDeps.existsSync(path));
-      if (!pathExistsResult.ok) {
-        print.error(
-          `Failed to check if ${path} exists. Error: ${getMessageFromError(pathExistsResult.error)}`,
-        );
-        return {};
-      }
-      if (!pathExistsResult.value) return {};
-
-      const readResult = await tryCatchAsync(fsDeps.readFile(path, "utf8"));
-      if (!readResult.ok) {
-        print.error(
-          `Failed to read the usage log at ${path}. Error: ${getMessageFromError(readResult.error)}`,
-        );
-        return {};
-      }
-      const parseResult = tryCatch(() =>
-        ModelUsageMapSchema.parse(JSON.parse(readResult.value)),
-      );
-      if (parseResult.ok) return parseResult.value;
-      print.error(
-        `Failed to parse the usage log at ${path}. Error: ${getMessageFromError(parseResult.error)}`,
-      );
-      return {};
-    })();
-    (loggedModelUsage[model] ??= []).push(usage);
-
-    const filtered = filterExpiredModelUsage(loggedModelUsage, expiredTime);
-
-    await tryCatchAsync(
-      fsDeps.writeFile(path, stringify(filtered, { space: 0 })),
-    );
-    await lockUtils.deleteLock();
-
-    actions.usage.setModelUsageForLimitWindow(filtered);
-  });
+  actions.usage.setModelUsageForLimitWindow(readModelUsageInWindow());
 }
 
 export function getPrettyTokenUsage() {

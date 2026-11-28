@@ -217,68 +217,6 @@ export function getMaxColLength() {
   return Math.max(processDeps.stdout.getColumns() ?? 80, 1);
 }
 
-export function createLockUtils(lockPath: string) {
-  async function writeLockFile() {
-    return await tryCatchAsync(
-      fsDeps.writeFile(lockPath, String(process.pid), { flag: "wx" }),
-    );
-  }
-
-  async function overwriteLockFile(expectedContent: string | null) {
-    const readResult = await tryCatchAsync(fsDeps.readFile(lockPath, "utf8"));
-    const currentContent = readResult.ok ? readResult.value : null;
-    if (currentContent !== expectedContent) return false;
-
-    const unlinkResult = await tryCatchAsync(fsDeps.unlink(lockPath));
-    if (!unlinkResult.ok) return false;
-    return (await writeLockFile()).ok;
-  }
-
-  async function writeLock() {
-    const writeLockResult = await writeLockFile();
-    if (writeLockResult.ok) return true;
-
-    const readLockResult = await tryCatchAsync(
-      fsDeps.readFile(lockPath, "utf8"),
-    );
-    if (!readLockResult.ok) {
-      return overwriteLockFile(null);
-    }
-
-    const lockContentPid = Number(readLockResult.value);
-    if (Number.isNaN(lockContentPid)) {
-      return overwriteLockFile(readLockResult.value);
-    }
-
-    const killResult = tryCatch(() => processDeps.kill(lockContentPid, 0));
-    if (killResult.ok) return false;
-    if ((killResult.error as NodeJS.ErrnoException).code === "EPERM") {
-      return false;
-    }
-
-    return await overwriteLockFile(readLockResult.value);
-  }
-
-  return {
-    async createLock() {
-      let iter = 0;
-      const maxIter = 10;
-
-      let pendingWrite = !(await writeLock());
-      while (pendingWrite && iter < maxIter) {
-        await sleep(25);
-        pendingWrite = !(await writeLock());
-        iter++;
-      }
-
-      return !pendingWrite;
-    },
-    async deleteLock() {
-      await tryCatchAsync(fsDeps.unlink(lockPath));
-    },
-  };
-}
-
 export function sleep(ms: number) {
   return new Promise<void>((resolve) => {
     setTimeout(() => {
@@ -395,17 +333,6 @@ export function parseFrontMatter(content: string) {
   // start slice on the char after the \n---
   const body = content.slice(closeIndex + 5);
   return { data: parseResult.value, body };
-}
-
-const lockQueues = new Map<string, ReturnType<typeof createQueue>>();
-
-export function getLockQueue(lockPath: string) {
-  let queue = lockQueues.get(lockPath);
-  if (queue === undefined) {
-    queue = createQueue();
-    lockQueues.set(lockPath, queue);
-  }
-  return queue;
 }
 
 export function getPrettyMoney(money: number) {

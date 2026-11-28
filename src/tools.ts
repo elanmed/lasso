@@ -809,7 +809,7 @@ export async function createSubagentTool(
       }
 
       const { usage, text } = generateTextResult.value;
-      await appendModelUsage(usage, model);
+      appendModelUsage(usage, model);
       await toolCallDiffer.cleanupAllTempFiles();
 
       return {

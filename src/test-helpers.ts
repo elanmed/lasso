@@ -6,6 +6,7 @@ import readline from "node:readline/promises";
 import { EventEmitter } from "node:events";
 import { type ChildProcess } from "node:child_process";
 import { stdin } from "node:process";
+import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { type ModelMessage, type ToolSet } from "ai";
 import { type MCPClient } from "@ai-sdk/mcp";
@@ -18,10 +19,12 @@ import { getMcpLogIdToLabel } from "./mcp.ts";
 import {
   aiDeps,
   childProcessDeps,
+  dbDeps,
   fsDeps,
   mcpDeps,
   processDeps,
 } from "./deps.ts";
+import { closeDatabase } from "./db.ts";
 import { initKeypress, maybeCompact } from "./app.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
 import {
@@ -301,6 +304,11 @@ export function resetTestState() {
   });
 }
 
+export function setupFakeDatabase() {
+  closeDatabase();
+  mock.method(dbDeps, "open", () => new DatabaseSync(":memory:"));
+}
+
 export function setupTestContext({
   now = 0,
   apiKey = "api-key",
@@ -313,6 +321,7 @@ export function setupTestContext({
   model?: string | null;
 } = {}) {
   process.env["TZ"] = "UTC";
+  setupFakeDatabase();
   testFs._restore();
   for (const key of Object.keys(testFs)) {
     if (!EXCLUDED_KEYS.includes(key)) {

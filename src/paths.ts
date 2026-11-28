@@ -96,10 +96,6 @@ export function getDebugLogDir() {
   return join(getStateDir(), "debug");
 }
 
-export function getUsageLogPath() {
-  return join(getDataDir(), "usage.json");
-}
-
-export function getUsageLogLockPath() {
-  return join(getDataDir(), "usage.lock");
+export function getDatabasePath() {
+  return join(getStateDir(), "lasso.db");
 }

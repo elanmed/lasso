@@ -9,8 +9,7 @@ import {
   getGlobalContextDir,
   getSessionDir,
   getStateDir,
-  getUsageLogLockPath,
-  getUsageLogPath,
+  getDatabasePath,
 } from "./paths.ts";
 import { setupTestContext, testProcessEnv } from "./test-helpers.ts";
 
@@ -53,6 +52,7 @@ describe("paths", () => {
       assert.equal(getStateDir(), join("/xdg-state", "lasso"));
       assert.equal(getSessionDir(), join("/xdg-state", "lasso", "sessions"));
       assert.equal(getDebugLogDir(), join("/xdg-state", "lasso", "debug"));
+      assert.equal(getDatabasePath(), join("/xdg-state", "lasso", "lasso.db"));
     });
   });
 
@@ -67,11 +67,6 @@ describe("paths", () => {
     it("uses XDG_DATA_HOME for the data dir when set", () => {
       testProcessEnv._set("XDG_DATA_HOME", "/xdg-data");
       assert.equal(getDataDir(), join("/xdg-data", "lasso"));
-      assert.equal(getUsageLogPath(), join("/xdg-data", "lasso", "usage.json"));
-      assert.equal(
-        getUsageLogLockPath(),
-        join("/xdg-data", "lasso", "usage.lock"),
-      );
     });
   });
 });

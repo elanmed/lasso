@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~7,900 lines of source code, ~19,400 lines of tests
+- **Minimal**: ~7,800 lines of source code, ~18,700 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -581,13 +581,3 @@ vim.g.clipboard = {
   }
 }
 ```
-
-## TODO (now)
-
-- [ ] Look into reversing pagers, or reversing readline stdout
-
-## TODO (later)
-
-- [ ] Support codemode
-- [ ] Non-interactive flag
-- [ ] Initial query flag
