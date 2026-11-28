@@ -6,7 +6,7 @@ Blocked by: 02
 
 ## Goal
 
-Allow any two Lasso sessions on the same machine to exchange durable messages, with no channel abstraction, so a main Agent and its Workers can coordinate.
+Allow any two Lasso sessions on the same machine to exchange durable messages, with no channel abstraction, so a main Agent and its non-blocking subagents can coordinate.
 
 ## Behavior
 

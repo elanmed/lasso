@@ -16,7 +16,7 @@ A headless process that finishes its task stays alive to serve its inbox.
 
 ## Acceptance criteria
 
-- A headless worker with `--wait-for-messages` runs its task, then answers a message it receives afterwards, with only the answers on stdout.
+- A headless non-blocking subagent with `--wait-for-messages` runs its task, then answers a message it receives afterwards, with only the answers on stdout.
 - Each batch produces exactly one turn.
 - SIGTERM during idle exits cleanly and removes the session row.
-- A worker never exits on its own after finishing its task.
+- A non-blocking subagent never exits on its own after finishing its task.

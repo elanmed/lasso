@@ -10,10 +10,11 @@ The AI model Lasso runs to respond to the user; it receives instructions and can
 **Harness**:
 The software around an **Agent** that connects it to the user and supplies instructions and tool access. Lasso is the harness.
 
-## Conversation history
+## Sessions and conversation history
 
 **Session**:
-A durable record of one conversation between a user and Lasso. Resuming its history starts a new session with that history as its starting point.
+One run of Lasso, identified by a session ID. A live session appears in the session registry with its working directory, start time, parent, and last activity, counts as gone once it stops heartbeating, and persists its **Conversation** and **Transcript** so a later **Session** can resume from them.
+_Avoid_: Process, instance
 
 **Resume**:
 Starting a new **Session** seeded with a prior **Session**'s **Conversation**, **Transcript**, and summaries; the new session has its own session ID.
@@ -60,10 +61,8 @@ Focused agent guidance the agent can load when relevant. Some directory-scoped *
 A capability the model can invoke during a response to perform an action or retrieve information.
 
 **Subagent**:
-A separate **Agent** run for delegated work, with a defined task and access scope. Its blocking **Tool** call waits for results; multiple subagents may run in parallel.
-
-**Worker**:
-An independently operating delegate of a main **Agent**, responsible for ongoing or asynchronous work and able to exchange messages with other **Sessions**.
+A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. A blocking subagent's **Tool** call waits for its result, and several may run in parallel; a non-blocking subagent returns immediately from its launch, outlives its first turn by waiting for messages, and reports back by messaging.
+_Avoid_: Worker
 
 **MCP server**:
 An external service or process Lasso connects to through MCP, providing tools and resources that Lasso makes available to the agent.

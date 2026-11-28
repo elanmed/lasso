@@ -1,6 +1,6 @@
 # Agent factories
 
-One Lasso process can launch, supervise, and talk to other Lasso processes. A Worker is a headless Lasso process that runs a task and then waits for messages; a subagent is the same thing launched to completion and read back through its tool result. Both ride one background process supervisor, and messaging plus usage accounting ride one SQLite database.
+One Lasso process can launch, supervise, and talk to other Lasso processes. A subagent is a headless Lasso process launched by a parent session: a blocking subagent runs to completion and is read back through its tool result, while a non-blocking subagent runs its task and then waits for messages. Both ride one background process supervisor, and messaging plus usage accounting ride one SQLite database.
 
 ## Decisions
 
@@ -60,13 +60,13 @@ stdout carries the final answer only; stderr carries warnings and errors only. T
 
 One supervisor, four tools: `run_in_background({ command })`, `read_process_output({ id })`, `stop_process({ id })`, `list_processes()`. Output lives in a per-stream in-memory ring buffer capped at the last 1 MB, drained continuously so a chatty child cannot block on a full pipe; `read_process_output` returns the whole buffer plus running state and exit code. Stopping is SIGTERM to the process group then SIGKILL after a grace period, and every supervised process is killed on parent exit by that same path.
 
-## Workers
+## Non-blocking subagents
 
-`launch_worker({ prompt, model, readOnly? })` constructs `process.execPath`, plus `src/index.ts` when running from source rather than as a compiled binary, then `--headless --wait-for-messages`, `--model`, and `--read-only` when applicable; the prompt goes on stdin. It prepends a standing coordination instruction: announce intended file changes to the parent before making them, and read the inbox before touching a file another worker announced.
+`launch_subagent({ prompt, model, readOnly? })` constructs `process.execPath`, plus `src/index.ts` when running from source rather than as a compiled binary, then `--headless --wait-for-messages`, `--model`, and `--read-only` when applicable; the prompt goes on stdin. It prepends a standing coordination instruction: announce intended file changes to the parent before making them, and read the inbox before touching a file another non-blocking subagent announced.
 
-Launch returns the supervisor's process ID. Worker identity lives in `sessions` via `pid` and `parent_session_id`. Status is passive at both levels, with no exit notification and no retries. Shared-workspace coordination is social only: no locks, no worktrees, and overlapping edits are an accepted, undetected risk.
+Launch returns the supervisor's process ID. Non-blocking subagent identity lives in `sessions` via `pid` and `parent_session_id`. Status is passive at both levels, with no exit notification and no retries. Shared-workspace coordination is social only: no locks, no worktrees, and overlapping edits are an accepted, undetected risk.
 
-## Subagents
+## Blocking subagents
 
 `create_subagent` keeps its schema — a task list, each with `model` and `access` — and becomes a thin wrapper: one headless child per task, stdout collected as that task's result, per-task errors preserved. The in-process `generateText` and `toolCallDiffer` machinery behind it is deleted. Children record their own usage rows.
 
@@ -79,7 +79,7 @@ Known costs, accepted: process startup (config, MCP connections), token spend cr
 3. Messaging tools and the idle-poll inbox.
 4. Headless CLI and its stdout/stderr contract.
 5. Process supervisor and its four tools.
-6. `launch_worker` and the coordination instruction.
+6. `launch_subagent` and the coordination instruction.
 7. `create_subagent` rewrite on top of the supervisor.
 8. `--wait-for-messages` loop in the headless entry point.
 

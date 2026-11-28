@@ -5,7 +5,7 @@ Status: resolved
 
 ## Question
 
-Given one durable shared channel per effort and explicit read/post operations for the main Agent and Workers, what message semantics should it provide? Resolve message identity, authorship, ordering, how participants read new or prior messages, and how the channel conveys failures.
+Given one durable shared channel per effort and explicit read/post operations for the main Agent and non-blocking subagents, what message semantics should it provide? Resolve message identity, authorship, ordering, how participants read new or prior messages, and how the channel conveys failures.
 
 ## Answer
 
@@ -14,7 +14,7 @@ There is no channel. Messaging is direct, between **Sessions**, over one SQLite 
 **Storage.** SQLite at `getStateDir()/lasso.db`, opened through `node:sqlite` (bundled SQLite 3.54.1, no native dependency). Two tables:
 
 - `messages(id INTEGER PRIMARY KEY AUTOINCREMENT, sender_session_id TEXT NOT NULL, recipients TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL)`, where `recipients` is a JSON array of session IDs.
-- `sessions(session_id TEXT PRIMARY KEY, cwd TEXT NOT NULL, started_at INTEGER NOT NULL, last_alive_at INTEGER NOT NULL, last_read_id INTEGER NOT NULL DEFAULT 0, pid INTEGER, parent_session_id TEXT)`, where `pid` and `parent_session_id` let a launcher map a worker process to its session row and list its own workers.
+- `sessions(session_id TEXT PRIMARY KEY, cwd TEXT NOT NULL, started_at INTEGER NOT NULL, last_alive_at INTEGER NOT NULL, last_read_id INTEGER NOT NULL DEFAULT 0, pid INTEGER, parent_session_id TEXT)`, where `pid` and `parent_session_id` let a launcher map a non-blocking subagent process to its session row and list its own non-blocking subagents.
 
 Fan-out is one message row addressed to many sessions, so posting is a single `INSERT`. Closing a session removes its ID from every `recipients` array it appears in and deletes rows left with an empty array; the message row therefore survives for peers when it was addressed to more than one session.
 

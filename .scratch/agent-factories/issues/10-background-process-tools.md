@@ -20,4 +20,4 @@ Output is held in memory, not on disk, which matches the rule that background pr
 
 Every background process is killed on parent exit, through the same process-group kill path as `stop_process`, so there is one shutdown behaviour rather than three.
 
-`launch_worker` ([03](03-worker-launch-contract.md)) is sugar over `run_in_background` and adds nothing else.
+`launch_subagent` ([03](03-subagent-launch-contract.md)) is sugar over `run_in_background` and adds nothing else.
