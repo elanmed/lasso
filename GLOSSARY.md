@@ -13,11 +13,11 @@ The software around an **Agent** that connects it to the user and supplies instr
 ## Sessions and conversation history
 
 **Session**:
-One run of Lasso, identified by a session ID. A live session appears in the **Session registry** with its working directory, start time, parent, and last heartbeat, counts as gone once it stops heartbeating, and persists its **Conversation** and **Transcript** so a later **Session** can resume from them.
+One run of Lasso. A running session is listed in the **Session registry** and reachable by **Mail**; its **Conversation** and **Transcript** persist, so a later **Session** can resume from them.
 _Avoid_: Process, instance
 
 **Session registry**:
-The machine-wide record of live **Sessions**, holding each one's working directory, start time, parent, process ID, last heartbeat, and **Mail** read position. A session counts as gone once its last heartbeat is more than 60 seconds old. It is how one **Session** finds another to send **Mail** to, or to delegate to.
+The machine-wide record of live **Sessions**, where one **Session** finds another to send **Mail** to or to delegate to. A session that stops heartbeating drops out of it.
 _Avoid_: Process table, session store
 
 **Resume**:
@@ -77,7 +77,7 @@ A piece of information exposed by an **MCP server** for the agent to discover an
 ## Coordination between sessions
 
 **Mail**:
-A note from one **Session** to one or more **Sessions**, addressed by session ID, stamped with its sender and written to the shared database; distinct from the messages inside a **Conversation**. An idle recipient collects the mail it has not read as a single turn, its read position advances only once delivery succeeds, and mail older than 7 days is discarded.
+A note one **Session** sends to one or more **Sessions**, kept until its recipient has read it, and distinct from the messages inside a **Conversation**.
 _Avoid_: Notification, channel, DM
 
 **Usage limits**

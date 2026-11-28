@@ -14,6 +14,7 @@ A human can see what the factory is doing without spending a model turn, using t
 - `/resume <index>` and `/resume <timestamp>` keep their current meaning.
 - `/processes` prints the supervisor's list: process ID, command line, running state, and exit code for finished processes. It prints rather than paging, and it lists non-blocking subagents alongside background commands.
 - README gains a row for `/processes` and updates the `/resume` row; the `/sessions` row describes the live list.
+- The agent-facing `list_sessions` description says `last heartbeat` rather than `last activity`, matching the glossary; its exact token and character expectations move with it.
 
 ## Acceptance criteria
 
@@ -22,6 +23,7 @@ A human can see what the factory is doing without spending a model turn, using t
 - Bare `/resume` pages the saved sessions and leaves the current conversation untouched.
 - `/resume 0` and `/resume <timestamp>` resume exactly what they resume today.
 - `/processes` prints a running background command as running and a finished one with its exit code.
+- `list_sessions` describes a session's `last heartbeat`, and the tool-listing expectations match its new text.
 - No command in this ticket sends mail, stops a process, or reads a process's output; those stay agent-only.
 
 ## Out of scope
@@ -30,7 +32,3 @@ A human can see what the factory is doing without spending a model turn, using t
 - `/id` and `/workers`: the current-session marker and the parent field cover both.
 - A human door to `read_process_output`; the list does not show captured output.
 - Interactively picking a session to resume, and any argument to `/sessions`.
-
-## Note
-
-The saved list leaving `/sessions` leaves `GLOSSARY.md`'s **Session** entry describing the conversation record while this ticket's `/sessions` shows registry rows. Either the entry covers both or the live rows need their own term before this lands.
