@@ -207,6 +207,14 @@ export function mockStdoutWrites(
   return () => writes;
 }
 
+export function mockStderrWrites() {
+  const writes: string[] = [];
+  mock.method(processDeps.stderr, "write", (out: string) => {
+    writes.push(out);
+  });
+  return () => writes;
+}
+
 function makeFakeProcessEnv() {
   const map = new Map<string, string>();
 

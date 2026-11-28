@@ -73,7 +73,11 @@ export const print = {
   doing: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint(getUnicodeChar("⚗"))(text, "purple", opts),
   error: (text: string, opts: PrintOpts = {}) =>
-    buildColorPrint(getUnicodeChar("‼"))(text, "red", opts),
+    buildColorPrint(getUnicodeChar("‼"), { isDiagnostic: true })(
+      text,
+      "red",
+      opts,
+    ),
   info: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint()(text, "blue", opts),
   tool: (text: string, opts: PrintOpts = {}) =>
@@ -81,12 +85,19 @@ export const print = {
   infoSubtle: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint()(text, "grey", opts),
   warning: (text: string, opts: PrintOpts = {}) =>
-    buildColorPrint(getUnicodeChar("▲"))(text, "yellow", opts),
+    buildColorPrint(getUnicodeChar("▲"), { isDiagnostic: true })(
+      text,
+      "yellow",
+      opts,
+    ),
   plain: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint()(text, "none", opts),
 };
 
-export function buildColorPrint(prefix = "") {
+export function buildColorPrint(
+  prefix = "",
+  { isDiagnostic = false }: { isDiagnostic?: boolean } = {},
+) {
   return function colorPrint(text: string, color: Color, opts: PrintOpts = {}) {
     const resolvedPrefix = (() => {
       if (opts.skipPrefix === true) return "";
@@ -101,6 +112,13 @@ export function buildColorPrint(prefix = "") {
       }
       return `${wrapInColor(`${resolvedPrefix}${text}`, color)}${suffix}`;
     })();
+
+    if (getState().terminal.isHeadless) {
+      if (isDiagnostic) {
+        processDeps.stderr.write(out);
+      }
+      return;
+    }
 
     if (opts.whileBuffering === true) {
       processDeps.stdout.write(out);
@@ -220,6 +238,7 @@ export function errorWithSpacing(cb: () => void) {
 }
 
 export function startLoadingState() {
+  if (getState().terminal.isHeadless) return;
   if (getState().terminal.isNonBlockingProcessOngoing) return;
   if (getState().terminal.loadingStateTimeout !== null) return;
 

@@ -116,6 +116,7 @@ interface TerminalState {
   pendingInboxMailId: number | null;
   isNonBlockingProcessOngoing: boolean;
   isExecutingUserInput: boolean;
+  isHeadless: boolean;
   isInitializing: boolean;
   isRecording: boolean;
   isSteering: boolean;
@@ -202,6 +203,7 @@ const createInitialState = (): State => ({
     editorInputValue: null,
     isNonBlockingProcessOngoing: false,
     isExecutingUserInput: false,
+    isHeadless: false,
     isInitializing: false,
     isRecording: false,
     isSteering: false,
@@ -396,6 +398,9 @@ export const actions = {
     },
     setIsExecutingUserInput(isExecutingUserInput: boolean) {
       state.terminal.isExecutingUserInput = isExecutingUserInput;
+    },
+    setIsHeadless(isHeadless: boolean) {
+      state.terminal.isHeadless = isHeadless;
     },
     setIsInitializing(isInitializing: boolean) {
       state.terminal.isInitializing = isInitializing;

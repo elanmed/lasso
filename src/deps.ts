@@ -93,6 +93,16 @@ export const processDeps = {
   env: {
     get: (key: string) => process.env[key],
   },
+  stdin: {
+    readAll: () =>
+      new Promise<string>((resolve, reject) => {
+        const chunks: string[] = [];
+        process.stdin.setEncoding("utf8");
+        process.stdin.on("data", (chunk: string) => chunks.push(chunk));
+        process.stdin.on("end", () => resolve(chunks.join("")));
+        process.stdin.on("error", reject);
+      }),
+  },
   stdout: {
     getColumns: (): number | undefined => process.stdout.columns,
     write: (out: string | Buffer) => {

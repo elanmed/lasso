@@ -26,8 +26,10 @@ import {
   initReadline,
   pollUntilNonBlockingProcessClosed,
 } from "./app.ts";
+import { getCliOptionsOrExit } from "./cli.ts";
+import { runHeadlessAndExit } from "./headless.ts";
 
-async function main() {
+async function runInteractive() {
   actions.terminal.setIsInitializing(true);
   initStdin();
   initStdout();
@@ -70,6 +72,14 @@ async function main() {
     executeBat(text);
     printNewline();
   }
+}
+
+async function main() {
+  const options = getCliOptionsOrExit(process.argv.slice(2));
+  if (options.headless) {
+    await runHeadlessAndExit(options);
+  }
+  await runInteractive();
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

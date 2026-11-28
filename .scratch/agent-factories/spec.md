@@ -72,6 +72,13 @@ Launch returns the supervisor's process ID. Non-blocking subagent identity lives
 
 Known costs, accepted: process startup (config, MCP connections), token spend crossing a process boundary before reaching the cap, and no diffs in the parent's UI for subagent edits.
 
+## Human-facing commands
+
+- `/sessions` lists live **Sessions** from the registry — ID, working directory, last heartbeat, liveness, and parent, with the running one marked — paged, ordered by start time, and warning `No live sessions` when the registry is empty.
+- The saved-conversation list moves to bare `/resume`, which pages it and resumes nothing; `/resume <index>` and `/resume <timestamp>` keep their meaning.
+- `/processes` prints the supervisor's list — process ID, command line, running state, exit code — without paging.
+- The human surface is read-only: sending **Mail**, stopping a process, and reading a process's output stay Tool-only.
+
 ## Build order
 
 1. SQLite foundation and the usage migration, deleting the lockfile infrastructure.
@@ -82,6 +89,7 @@ Known costs, accepted: process startup (config, MCP connections), token spend cr
 6. `launch_subagent` and the coordination instruction.
 7. `create_subagent` rewrite on top of the supervisor.
 8. `--wait-for-mail` loop in the headless entry point.
+9. `/sessions`, the `/resume` list, and `/processes`.
 
 ## Out of scope
 

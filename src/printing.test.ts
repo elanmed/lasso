@@ -26,6 +26,7 @@ import {
   setupTestContext,
   testFs,
   mockStdoutWrites,
+  mockStderrWrites,
   BLUE,
   RESET,
   YELLOW,
@@ -1253,5 +1254,69 @@ describe("terminal formatting", () => {
         ]);
       });
     });
+  });
+});
+
+describe("headless output", () => {
+  beforeEach(() => {
+    setupTestContext();
+    actions.terminal.setIsHeadless(true);
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("suppresses every informative print on stdout", () => {
+    const getWrites = mockStdoutWrites();
+
+    print.info("hidden");
+    print.plain("hidden");
+    print.doing("hidden");
+    print.infoSubtle("hidden");
+    print.tool("hidden");
+
+    assert.deepStrictEqual(getWrites(), []);
+  });
+
+  it("writes warnings and errors to stderr", () => {
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
+
+    print.warning("careful");
+    print.error("broken");
+
+    assert.deepStrictEqual(getWrites(), []);
+    assert.deepStrictEqual(getStderrWrites(), [
+      `${YELLOW}▲ careful${RESET}\n`,
+      `${RED}‼ broken${RESET}\n`,
+    ]);
+  });
+
+  it("routes a diagnostic print to stderr whatever its colour", () => {
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
+    const diagnosticPrint = buildColorPrint(">!", { isDiagnostic: true });
+
+    diagnosticPrint("careful", "blue");
+
+    assert.deepStrictEqual(getWrites(), []);
+    assert.deepStrictEqual(getStderrWrites(), [`${BLUE}>! careful${RESET}\n`]);
+  });
+
+  it("suppresses a red print that is not diagnostic", () => {
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
+
+    buildColorPrint()("hidden", "red");
+
+    assert.deepStrictEqual(getWrites(), []);
+    assert.deepStrictEqual(getStderrWrites(), []);
+  });
+
+  it("does not start a loading state", () => {
+    startLoadingState();
+
+    assert.strictEqual(getState().terminal.loadingStateTimeout, null);
   });
 });
