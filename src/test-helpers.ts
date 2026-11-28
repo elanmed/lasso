@@ -8,7 +8,7 @@ import { type ChildProcess } from "node:child_process";
 import { stdin } from "node:process";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { type ModelMessage, type ToolSet } from "ai";
+import { type LanguageModelUsage, type ModelMessage, type ToolSet } from "ai";
 import { type MCPClient } from "@ai-sdk/mcp";
 import {
   createParallelPerformanceLogger,
@@ -39,6 +39,26 @@ export const testConfig = {
   model: "claude-sonnet-4-6",
   baseURL: "https://api.example.com",
 };
+
+export function makeLanguageModelUsage({
+  inputTokens,
+  outputTokens,
+  cacheReadTokens,
+  cacheWriteTokens,
+}: {
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens?: number;
+  cacheWriteTokens?: number;
+}): LanguageModelUsage {
+  return {
+    inputTokens,
+    outputTokens,
+    totalTokens: inputTokens + outputTokens,
+    inputTokenDetails: { cacheReadTokens, cacheWriteTokens },
+    outputTokenDetails: { textTokens: outputTokens, reasoningTokens: 0 },
+  } as LanguageModelUsage;
+}
 
 export function makeMcpTool() {
   return {

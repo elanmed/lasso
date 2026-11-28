@@ -1,6 +1,5 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { type LanguageModelUsage } from "ai";
 import {
   getHeaders,
   getLanguageModel,
@@ -27,6 +26,7 @@ import {
   makeErrnoError,
   first,
   testConfig,
+  makeLanguageModelUsage,
 } from "./test-helpers.ts";
 import { stringifyTools } from "./tools.ts";
 import { getToolsContentStr } from "./tokens.ts";
@@ -2100,11 +2100,14 @@ hello
       actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
 
       mock.method(Date, "now", () => 500_000);
-      appendModelUsage({
-        inputTokens: 10,
-        outputTokens: 5,
-        inputTokenDetails: { cacheReadTokens: 1, cacheWriteTokens: 0 },
-      } as LanguageModelUsage);
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 10,
+          outputTokens: 5,
+          cacheReadTokens: 1,
+          cacheWriteTokens: 0,
+        }),
+      );
 
       mock.method(Date, "now", () => 4_000_000);
       actions.resetState();

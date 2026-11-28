@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import type { LanguageModelUsage } from "ai";
 import {
   ModelUsageSchema,
   getUsageMoneyForModel,
@@ -13,7 +12,11 @@ import {
   getPrettyTokenUsage,
 } from "./usage.ts";
 import { actions, getState } from "./state.ts";
-import { setupTestContext, setupFakeDatabase } from "./test-helpers.ts";
+import {
+  setupTestContext,
+  setupFakeDatabase,
+  makeLanguageModelUsage,
+} from "./test-helpers.ts";
 import { dbDeps } from "./deps.ts";
 import { closeDatabase } from "./db.ts";
 
@@ -166,14 +169,14 @@ describe("usage", () => {
     it("appends the full usage on the first call", () => {
       mock.method(Date, "now", () => 1_000);
 
-      appendModelUsage({
-        inputTokens: 100,
-        outputTokens: 50,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 100,
+          outputTokens: 50,
           cacheReadTokens: 10,
           cacheWriteTokens: 5,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
 
       const expectedUsage = {
         "gpt-4": [
@@ -200,24 +203,24 @@ describe("usage", () => {
       let now = 1_000;
       mock.method(Date, "now", () => now);
 
-      appendModelUsage({
-        inputTokens: 100,
-        outputTokens: 50,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 100,
+          outputTokens: 50,
           cacheReadTokens: 10,
           cacheWriteTokens: 5,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
 
       now = 2_000;
-      appendModelUsage({
-        inputTokens: 150,
-        outputTokens: 80,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 150,
+          outputTokens: 80,
           cacheReadTokens: 20,
           cacheWriteTokens: 10,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
 
       const expectedUsage = {
         "gpt-4": [
@@ -251,25 +254,25 @@ describe("usage", () => {
       let now = 1_000;
       mock.method(Date, "now", () => now);
 
-      appendModelUsage({
-        inputTokens: 100,
-        outputTokens: 50,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 100,
+          outputTokens: 50,
           cacheReadTokens: 10,
           cacheWriteTokens: 5,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
 
       now = 2_000;
       actions.config.setModel("claude");
-      appendModelUsage({
-        inputTokens: 30,
-        outputTokens: 15,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 30,
+          outputTokens: 15,
           cacheReadTokens: 3,
           cacheWriteTokens: 1,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
 
       const expectedUsage = {
         "gpt-4": [
@@ -305,14 +308,12 @@ describe("usage", () => {
       mock.method(Date, "now", () => 1_000);
 
       appendModelUsage(
-        {
+        makeLanguageModelUsage({
           inputTokens: 30,
           outputTokens: 15,
-          inputTokenDetails: {
-            cacheReadTokens: 3,
-            cacheWriteTokens: 1,
-          },
-        } as LanguageModelUsage,
+          cacheReadTokens: 3,
+          cacheWriteTokens: 1,
+        }),
         "unpriced",
       );
 
@@ -334,14 +335,12 @@ describe("usage", () => {
       mock.method(Date, "now", () => 1_000);
 
       appendModelUsage(
-        {
+        makeLanguageModelUsage({
           inputTokens: 30,
           outputTokens: 15,
-          inputTokenDetails: {
-            cacheReadTokens: 3,
-            cacheWriteTokens: 1,
-          },
-        } as LanguageModelUsage,
+          cacheReadTokens: 3,
+          cacheWriteTokens: 1,
+        }),
         "claude",
       );
 
@@ -369,14 +368,9 @@ describe("usage", () => {
     it("defaults missing token detail values to 0", () => {
       mock.method(Date, "now", () => 1_000);
 
-      appendModelUsage({
-        inputTokens: 100,
-        outputTokens: 50,
-        inputTokenDetails: {
-          cacheReadTokens: undefined,
-          cacheWriteTokens: undefined,
-        },
-      } as LanguageModelUsage);
+      appendModelUsage(
+        makeLanguageModelUsage({ inputTokens: 100, outputTokens: 50 }),
+      );
 
       const expectedUsage = {
         "gpt-4": [
@@ -404,14 +398,14 @@ describe("usage", () => {
       actions.config.setPricingPerModel({});
       actions.config.setUsageLimit(undefined);
 
-      appendModelUsage({
-        inputTokens: 100,
-        outputTokens: 50,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 100,
+          outputTokens: 50,
           cacheReadTokens: 10,
           cacheWriteTokens: 5,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
 
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {
         "gpt-4": [
@@ -550,14 +544,14 @@ describe("usage-format", () => {
         // haiku: input=$1/M, 2_000_000 prompt = $2.0000
         actions.config.setModel("claude-haiku-4-5");
 
-        appendModelUsage({
-          inputTokens: 2_000_000,
-          outputTokens: 0,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 2_000_000,
+            outputTokens: 0,
             cacheReadTokens: 0,
             cacheWriteTokens: 0,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$2.000 in session, $2.000 of $10 limit");
       });
@@ -565,14 +559,14 @@ describe("usage-format", () => {
       it("calculates completion token costs correctly", () => {
         // haiku: output=$5/M, 600_000 completion = $3.0000
         actions.config.setModel("claude-haiku-4-5");
-        appendModelUsage({
-          inputTokens: 0,
-          outputTokens: 600_000,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 0,
+            outputTokens: 600_000,
             cacheReadTokens: 0,
             cacheWriteTokens: 0,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$3.000 in session, $3.000 of $10 limit");
       });
@@ -581,14 +575,14 @@ describe("usage-format", () => {
         // haiku: cacheRead=$0.25/M
         // 1_000_000 input tokens, all cache reads = $0.25
         actions.config.setModel("claude-haiku-4-5");
-        appendModelUsage({
-          inputTokens: 1_000_000,
-          outputTokens: 0,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 1_000_000,
+            outputTokens: 0,
             cacheReadTokens: 1_000_000,
             cacheWriteTokens: 0,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$0.250 in session, $0.250 of $10 limit");
       });
@@ -597,14 +591,14 @@ describe("usage-format", () => {
         // haiku: cacheWrite=$1.25/M
         // 1_000_000 input tokens, all cache writes = $1.25
         actions.config.setModel("claude-haiku-4-5");
-        appendModelUsage({
-          inputTokens: 1_000_000,
-          outputTokens: 0,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 1_000_000,
+            outputTokens: 0,
             cacheReadTokens: 0,
             cacheWriteTokens: 1_000_000,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$1.250 in session, $1.250 of $10 limit");
       });
@@ -614,14 +608,14 @@ describe("usage-format", () => {
         // 900_000 input (500_000 uncached + 300_000 cacheRead + 100_000 cacheWrite) + 200_000 output
         // = $0.50 + $1.00 + $0.075 + $0.125 = $1.70
         actions.config.setModel("claude-haiku-4-5");
-        appendModelUsage({
-          inputTokens: 900_000,
-          outputTokens: 200_000,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 900_000,
+            outputTokens: 200_000,
             cacheReadTokens: 300_000,
             cacheWriteTokens: 100_000,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$1.700 in session, $1.700 of $10 limit");
       });
@@ -631,28 +625,28 @@ describe("usage-format", () => {
       it("shows cost against the dollar limit when configured", () => {
         actions.config.setModel("claude-haiku-4-5");
         actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
-        appendModelUsage({
-          inputTokens: 900_000,
-          outputTokens: 200_000,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 900_000,
+            outputTokens: 200_000,
             cacheReadTokens: 300_000,
             cacheWriteTokens: 100_000,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$1.700 in session, $1.700 of $10 limit");
       });
 
       it("shows session and limit window costs separately when they differ", () => {
         actions.config.setModel("claude-haiku-4-5");
-        appendModelUsage({
-          inputTokens: 900_000,
-          outputTokens: 200_000,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 900_000,
+            outputTokens: 200_000,
             cacheReadTokens: 300_000,
             cacheWriteTokens: 100_000,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         actions.usage.setModelUsageForLimitWindow({
           "claude-haiku-4-5": [
             {
@@ -671,14 +665,14 @@ describe("usage-format", () => {
       it("shows only session cost when the usage limit is disabled", () => {
         actions.config.setModel("claude-haiku-4-5");
         actions.config.setUsageLimit(undefined);
-        appendModelUsage({
-          inputTokens: 900_000,
-          outputTokens: 200_000,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 900_000,
+            outputTokens: 200_000,
             cacheReadTokens: 300_000,
             cacheWriteTokens: 100_000,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$1.700 in session");
       });
@@ -693,22 +687,22 @@ describe("usage-format", () => {
         //   = $0.50 + $1.00 + $0.125 + $0.75 = $2.375
         // total = $3.425
         actions.config.setModel("claude-haiku-4-5");
-        appendModelUsage({
-          inputTokens: 800_000,
-          outputTokens: 100_000,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 800_000,
+            outputTokens: 100_000,
             cacheReadTokens: 400_000,
             cacheWriteTokens: 200_000,
-          },
-        } as LanguageModelUsage);
-        appendModelUsage({
-          inputTokens: 1_600_000,
-          outputTokens: 200_000,
-          inputTokenDetails: {
+          }),
+        );
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 1_600_000,
+            outputTokens: 200_000,
             cacheReadTokens: 500_000,
             cacheWriteTokens: 600_000,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$3.425 in session, $3.425 of $10 limit");
       });
@@ -721,14 +715,14 @@ describe("usage-format", () => {
           },
         });
         actions.config.setModel("test-model");
-        appendModelUsage({
-          inputTokens: 2_000_000,
-          outputTokens: 0,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 2_000_000,
+            outputTokens: 0,
             cacheReadTokens: 1_000_000,
             cacheWriteTokens: 500_000,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$4.000 in session, $4.000 of $10 limit");
       });
@@ -737,14 +731,14 @@ describe("usage-format", () => {
         // opus: input=$5/M
         // 200_000_000 input tokens = (200_000_000 * 5) / 1_000_000 = $1,000.0000
         actions.config.setModel("claude-opus-4-6");
-        appendModelUsage({
-          inputTokens: 200_000_000,
-          outputTokens: 0,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 200_000_000,
+            outputTokens: 0,
             cacheReadTokens: 0,
             cacheWriteTokens: 0,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$1,000.000 in session, $1,000.000 of $10 limit");
       });
@@ -755,22 +749,22 @@ describe("usage-format", () => {
         // usage2: 400_000_000 input + 120_000_000 output = $2,000 + $3,000 = $5,000
         // total = $7,500.000
         actions.config.setModel("claude-opus-4-6");
-        appendModelUsage({
-          inputTokens: 300_000_000,
-          outputTokens: 40_000_000,
-          inputTokenDetails: {
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 300_000_000,
+            outputTokens: 40_000_000,
             cacheReadTokens: 0,
             cacheWriteTokens: 0,
-          },
-        } as LanguageModelUsage);
-        appendModelUsage({
-          inputTokens: 400_000_000,
-          outputTokens: 120_000_000,
-          inputTokenDetails: {
+          }),
+        );
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 400_000_000,
+            outputTokens: 120_000_000,
             cacheReadTokens: 0,
             cacheWriteTokens: 0,
-          },
-        } as LanguageModelUsage);
+          }),
+        );
         const result = getPrettyTokenUsage();
         assert.equal(result, "$7,500.000 in session, $7,500.000 of $10 limit");
       });
@@ -790,64 +784,64 @@ describe("usage-format", () => {
 
     it("returns token counts for modelUsage with no pricing configured", () => {
       actions.config.setModel("unknown-model");
-      appendModelUsage({
-        inputTokens: 100,
-        outputTokens: 50,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 100,
+          outputTokens: 50,
           cacheReadTokens: 25,
           cacheWriteTokens: 10,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
       const result = getPrettyTokenUsage();
       assert.equal(result, "150 tokens in session");
     });
 
     it("formats token counts with commas for numbers above 999", () => {
       actions.config.setModel("unknown-model");
-      appendModelUsage({
-        inputTokens: 1_500,
-        outputTokens: 2_500,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 1_500,
+          outputTokens: 2_500,
           cacheReadTokens: 0,
           cacheWriteTokens: 0,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
       const result = getPrettyTokenUsage();
       assert.equal(result, "4,000 tokens in session");
     });
 
     it("formats token counts with commas for very large numbers", () => {
       actions.config.setModel("unknown-model");
-      appendModelUsage({
-        inputTokens: 1_234_567,
-        outputTokens: 9_876_543,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 1_234_567,
+          outputTokens: 9_876_543,
           cacheReadTokens: 0,
           cacheWriteTokens: 0,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
       const result = getPrettyTokenUsage();
       assert.equal(result, "11,111,110 tokens in session");
     });
 
     it("accumulates token counts across multiple modelUsage and formats with commas", () => {
       actions.config.setModel("unknown-model");
-      appendModelUsage({
-        inputTokens: 50_000,
-        outputTokens: 10_000,
-        inputTokenDetails: {
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 50_000,
+          outputTokens: 10_000,
           cacheReadTokens: 0,
           cacheWriteTokens: 0,
-        },
-      } as LanguageModelUsage);
-      appendModelUsage({
-        inputTokens: 125_000,
-        outputTokens: 25_000,
-        inputTokenDetails: {
+        }),
+      );
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 125_000,
+          outputTokens: 25_000,
           cacheReadTokens: 0,
           cacheWriteTokens: 0,
-        },
-      } as LanguageModelUsage);
+        }),
+      );
       const result = getPrettyTokenUsage();
       assert.equal(result, "210,000 tokens in session");
     });
@@ -879,11 +873,14 @@ describe("usage persistence", () => {
   it("records a call so a later startup sees it", () => {
     mock.method(Date, "now", () => 1_000);
 
-    appendModelUsage({
-      inputTokens: 100,
-      outputTokens: 50,
-      inputTokenDetails: { cacheReadTokens: 10, cacheWriteTokens: 5 },
-    } as LanguageModelUsage);
+    appendModelUsage(
+      makeLanguageModelUsage({
+        inputTokens: 100,
+        outputTokens: 50,
+        cacheReadTokens: 10,
+        cacheWriteTokens: 5,
+      }),
+    );
 
     actions.usage.setModelUsageForLimitWindow({});
     syncInitialModelUsageForLimitWindow();
@@ -905,18 +902,24 @@ describe("usage persistence", () => {
     let now = 1_000;
     mock.method(Date, "now", () => now);
 
-    appendModelUsage({
-      inputTokens: 10,
-      outputTokens: 0,
-      inputTokenDetails: { cacheReadTokens: 0, cacheWriteTokens: 0 },
-    } as LanguageModelUsage);
+    appendModelUsage(
+      makeLanguageModelUsage({
+        inputTokens: 10,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      }),
+    );
 
     now = 3_600_000 + 2_000;
-    appendModelUsage({
-      inputTokens: 20,
-      outputTokens: 0,
-      inputTokenDetails: { cacheReadTokens: 0, cacheWriteTokens: 0 },
-    } as LanguageModelUsage);
+    appendModelUsage(
+      makeLanguageModelUsage({
+        inputTokens: 20,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      }),
+    );
 
     actions.usage.setModelUsageForLimitWindow({});
     syncInitialModelUsageForLimitWindow();
@@ -957,18 +960,24 @@ describe("usage persistence", () => {
       actions.config.setUsageLimit({ duration, dollarAmount: 10 });
 
       mock.method(Date, "now", () => 2_000_000_000 - windowMs - 1);
-      appendModelUsage({
-        inputTokens: 5,
-        outputTokens: 0,
-        inputTokenDetails: { cacheReadTokens: 0, cacheWriteTokens: 0 },
-      } as LanguageModelUsage);
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 5,
+          outputTokens: 0,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+        }),
+      );
 
       mock.method(Date, "now", () => 2_000_000_000 - windowMs + 1);
-      appendModelUsage({
-        inputTokens: 7,
-        outputTokens: 0,
-        inputTokenDetails: { cacheReadTokens: 0, cacheWriteTokens: 0 },
-      } as LanguageModelUsage);
+      appendModelUsage(
+        makeLanguageModelUsage({
+          inputTokens: 7,
+          outputTokens: 0,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+        }),
+      );
 
       mock.method(Date, "now", () => 2_000_000_000);
 
@@ -992,11 +1001,14 @@ describe("usage persistence", () => {
   it("keeps a record exactly at the window boundary", () => {
     mock.method(Date, "now", () => 2_000_000_000 - 3_600_000);
 
-    appendModelUsage({
-      inputTokens: 10,
-      outputTokens: 0,
-      inputTokenDetails: { cacheReadTokens: 0, cacheWriteTokens: 0 },
-    } as LanguageModelUsage);
+    appendModelUsage(
+      makeLanguageModelUsage({
+        inputTokens: 10,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      }),
+    );
 
     mock.method(Date, "now", () => 2_000_000_000);
 
@@ -1020,11 +1032,14 @@ describe("usage persistence", () => {
     mock.method(Date, "now", () => 1_000);
     actions.config.setPricingPerModel({});
 
-    appendModelUsage({
-      inputTokens: 10,
-      outputTokens: 0,
-      inputTokenDetails: { cacheReadTokens: 0, cacheWriteTokens: 0 },
-    } as LanguageModelUsage);
+    appendModelUsage(
+      makeLanguageModelUsage({
+        inputTokens: 10,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      }),
+    );
 
     actions.config.setPricingPerModel({
       "gpt-4": {
@@ -1044,11 +1059,14 @@ describe("usage persistence", () => {
     mock.method(Date, "now", () => 1_000);
     actions.config.setUsageLimit(undefined);
 
-    appendModelUsage({
-      inputTokens: 10,
-      outputTokens: 0,
-      inputTokenDetails: { cacheReadTokens: 0, cacheWriteTokens: 0 },
-    } as LanguageModelUsage);
+    appendModelUsage(
+      makeLanguageModelUsage({
+        inputTokens: 10,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      }),
+    );
 
     actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
     actions.usage.setModelUsageForLimitWindow({});
