@@ -1,6 +1,6 @@
 ## Destination
 
-A working, local Lasso capability where a main Agent launches and supervises asynchronous bash-script Workers that run headless Lasso in separate sessions. Workers can coordinate through a durable shared channel; the parent can inspect status, stop Workers, and clean them up on exit.
+A working, local Lasso capability where a main Agent launches and supervises asynchronous bash-script Workers that run headless Lasso in separate sessions. Workers can coordinate by exchanging messages with other sessions; the parent can inspect status, stop Workers, and clean them up on exit.
 
 ## Notes
 
@@ -8,15 +8,33 @@ Domain: Lasso. Consult `codebase-design` for module boundaries and `domain-model
 
 ## Decisions so far
 
-- [Headless Lasso invocation contract](issues/01-headless-lasso-invocation-contract.md): Workers run a persistent headless Lasso session, polling until explicitly stopped or cleaned up with the parent.
+- [Headless Lasso invocation contract](issues/01-headless-lasso-invocation-contract.md): a Worker is one long-lived headless Lasso process that runs its task, then waits for messages.
+- [Headless CLI contract](issues/08-headless-cli-contract.md): four flags, silent stdout/stderr split, `create_subagent` reduced to a spawn wrapper.
+- [Usage storage in SQLite](issues/09-usage-storage-in-sqlite.md): usage joins the messaging database, WAL, startup pruning; the lockfile infrastructure is deleted.
+- [Background process tools](issues/10-background-process-tools.md): one supervisor behind `run_in_background`, `read_process_output`, `stop_process`, and `list_processes`.
+- [Worker launch contract](issues/03-worker-launch-contract.md): `launch_worker` builds the headless command and hands it to the same supervisor; worker identity lives in the `sessions` table.
+- [Worker status and shutdown contract](issues/04-worker-status-and-shutdown-contract.md): status is passive at process and session level; no exit notification, no retries; graceful-then-forceful stop.
+- [Shared-workspace coordination](issues/06-shared-workspace-coordination.md): coordination is social — no locks or worktrees; the convention is injected into each worker's task.
+- [Session messaging contract](issues/02-session-messaging-contract.md): no channels; session-addressed messages in one machine-wide SQLite database, with fan-out, an idle-poll inbox, and inferred liveness. Ticket 05 is obsolete because SQLite replaces the file layout and locking.
+
+## Implementation
+
+Spec: [spec.md](spec.md)
+
+- [11](issues/11-sqlite-foundation.md): SQLite foundation, usage migration, lockfile removal.
+- [12](issues/12-session-registry.md): session registry, heartbeat, liveness.
+- [13](issues/13-messaging-tools-and-inbox.md): messaging tools and the idle-poll inbox.
+- [14](issues/14-headless-cli.md): headless CLI and its stdout/stderr contract.
+- [15](issues/15-process-supervisor.md): process supervisor and its four tools.
+- [16](issues/16-launch-worker.md): `launch_worker` and the coordination instruction.
+- [17](issues/17-subagent-spawn-rewrite.md): `create_subagent` rewrite on the supervisor.
+- [18](issues/18-wait-for-messages-loop.md): `--wait-for-messages` loop.
 
 ## Not yet specified
 
-- Channel message identity, ordering, reading/cursors, and error behavior.
-- Process-tree supervision and recovery details; resource limits and retention for Worker output and channel history.
-- How parallel Workers coordinate changes in their shared working directory.
-- The implementation sequence and acceptance criteria after the remaining decisions are settled.
+- Incremental reads of background process output keyed on a byte cursor, deferred from 10.
 
 ## Out of scope
 
 - Jenkins-specific polling or integration; it was only an example workload.
+- Channels; messaging addresses sessions directly.

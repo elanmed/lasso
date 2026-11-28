@@ -15,6 +15,10 @@ The software around an **Agent** that connects it to the user and supplies instr
 **Session**:
 A durable record of one conversation between a user and Lasso. Resuming its history starts a new session with that history as its starting point.
 
+**Resume**:
+Starting a new **Session** seeded with a prior **Session**'s **Conversation**, **Transcript**, and summaries; the new session has its own session ID.
+_Avoid_: Restore, reopen
+
 **Conversation**:
 The active model-facing message history for a **Session**, including tool calls and results; older messages may be compacted into summaries.
 
@@ -25,6 +29,10 @@ A chronological, timestamped record of user inputs and assistant replies, kept f
 A process used near the context-window limit to summarize older **Conversation** messages with a separate LLM call while keeping recent messages.
 
 ## User input and control
+
+**Reload**:
+Re-reading configuration and **Context** into the running process without replacing the **Session**.
+_Avoid_: Restart, refresh
 
 **Slash command**:
 A user-triggered instruction prefixed with `/`; it resolves to a built-in action, custom prompt, or **Skill**.
@@ -55,7 +63,7 @@ A capability the model can invoke during a response to perform an action or retr
 A separate **Agent** run for delegated work, with a defined task and access scope. Its blocking **Tool** call waits for results; multiple subagents may run in parallel.
 
 **Worker**:
-A separate **Agent** run launched by another **Agent** that runs asynchronously under the launching Lasso process; launching it does not wait for its completion, and it is cleaned up when that process exits.
+An independently operating delegate of a main **Agent**, responsible for ongoing or asynchronous work and able to exchange messages with other **Sessions**.
 
 **MCP server**:
 An external service or process Lasso connects to through MCP, providing tools and resources that Lasso makes available to the agent.
