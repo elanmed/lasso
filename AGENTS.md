@@ -48,6 +48,7 @@ The README states approximate source and test line counts. Run `./agent-pnpm-run
 - It is fine to interpolate shared ANSI escape sequence constants (e.g. `BLUE`, `UP_1`, `CR`) in test expectations instead of writing the escapes out literally
 - Never use `assert.ok(result.includes(...))` — assert on the whole string with `assert.equal` or `assert.strictEqual`
 - Only use `===` and `!==`; never use `==`, `!=`, or truthy/falsy coercions like `if (obj)` or `if (!obj)`. Use `!` only on boolean expressions
+- Functions that touch the database catch their errors, print them, and return `value | null` when they produce a value or `true | false` when they perform an action
 - For string assertions with newlines: use template literals when the string contains any newline that is not a single trailing one. If it's just a single trailing newline, use `"...\n"` instead
 - For fs, import `fsDeps` directly from `deps.ts`. In tests, use `setupFakeDeps()` from `test-helpers.ts` to mock all fs methods, `processEnv`, and `processStdout` globally. Use `testFs._files` / `testFs._dirs` / `testFs._globResults` to set up fixture state. Import `testFs` and `setupFakeDeps` from `./test-helpers.ts`.
 - `processEnv.get` and `processStdout.write` are also in `deps.ts` and mocked by `setupFakeDeps()`. Use `testProcessEnv._set(key, value)` for env vars. Override `processStdout.write` with an additional `mock.method(processStdout, "write", ...)` if you need to capture output.
