@@ -1319,4 +1319,29 @@ describe("headless output", () => {
 
     assert.strictEqual(getState().terminal.loadingStateTimeout, null);
   });
+
+  it("writes nothing from the performance logger", () => {
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+    const logger = createPerformanceLogger({ logDuration: true });
+
+    logger.start("Reading context files: ");
+    logger.end();
+
+    assert.deepStrictEqual(getWrites(), []);
+  });
+
+  it("writes nothing from the parallel performance logger", () => {
+    mock.method(process.hrtime, "bigint", () => BigInt(1_000_000_000));
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+    const logger = createParallelPerformanceLogger({
+      logDuration: true,
+      logIdToLabel: [["context", "Reading context files: "]],
+    });
+
+    logger.printAllLabels();
+    logger.start("context");
+    logger.end("context");
+
+    assert.deepStrictEqual(getWrites(), []);
+  });
 });

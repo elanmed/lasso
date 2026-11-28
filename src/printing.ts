@@ -147,16 +147,17 @@ export function createPerformanceLogger({
 }: {
   logDuration: boolean;
 }) {
+  const enabled = logDuration && !getState().terminal.isHeadless;
   let startTime: bigint | null = null;
   function start(label: string) {
-    if (!logDuration) return;
+    if (!enabled) return;
     assertAtRuntime(startTime === null);
     startTime = process.hrtime.bigint();
     print.info(label, { appendNewline: false });
   }
 
   function end() {
-    if (!logDuration) return;
+    if (!enabled) return;
     assertAtRuntime(startTime !== null);
     const endTime = process.hrtime.bigint();
     const duration = getPrettyDuration(startTime, endTime, {
@@ -182,23 +183,24 @@ export function createParallelPerformanceLogger({
   logDuration: boolean;
   logIdToLabel: LogIdToLabel;
 }) {
+  const enabled = logDuration && !getState().terminal.isHeadless;
   const startTimeByLogId = new Map<string, bigint>();
   const labels = logIdToLabel.map(([, label]) => label);
 
   function printAllLabels() {
-    if (!logDuration) return;
+    if (!enabled) return;
     for (const labelContent of labels) {
       print.info(labelContent);
     }
   }
 
   function start(logId: string) {
-    if (!logDuration) return;
+    if (!enabled) return;
     startTimeByLogId.set(logId, process.hrtime.bigint());
   }
 
   function end(logId: string) {
-    if (!logDuration) return;
+    if (!enabled) return;
     const startTime = startTimeByLogId.get(logId);
     assertAtRuntime(startTime !== undefined);
     const endTime = process.hrtime.bigint();
