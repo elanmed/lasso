@@ -469,7 +469,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 49,
           stale: false,
-          charLength: 6449,
+          charLength: 6852,
         });
       });
 
@@ -536,7 +536,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 6441,
+          charLength: 6844,
         });
       });
 
@@ -571,7 +571,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 55,
           stale: false,
-          charLength: 6443,
+          charLength: 6846,
         });
       });
 
@@ -596,7 +596,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 6406,
+          charLength: 6809,
         });
       });
 
@@ -620,7 +620,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 54,
           stale: false,
-          charLength: 6406,
+          charLength: 6809,
         });
       });
     });
@@ -1102,9 +1102,9 @@ describe("api", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_125,
+          value: 27_259,
           stale: false,
-          charLength: 6394,
+          charLength: 6797,
         });
       });
 
@@ -1326,9 +1326,9 @@ describe("api", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_152,
+          value: 27_286,
           stale: false,
-          charLength: 6474,
+          charLength: 6877,
         });
         assert.strictEqual(withMcpTools > withoutMcpTools, true);
       });
@@ -1470,9 +1470,9 @@ describe("api", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_125,
+          value: 27_259,
           stale: false,
-          charLength: 6394,
+          charLength: 6797,
         });
         assert.deepStrictEqual(getState().usage.modelUsageForSession, {
           "claude-sonnet-4-20250514": [
@@ -1518,9 +1518,9 @@ describe("api", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_125,
+          value: 27_259,
           stale: false,
-          charLength: 6394,
+          charLength: 6797,
         });
       });
 
@@ -1588,7 +1588,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 25,
           stale: false,
-          charLength: 6514,
+          charLength: 6917,
         });
         const compactionCall = calls[0];
         assert(compactionCall !== undefined);
@@ -1842,9 +1842,9 @@ describe("api", () => {
           { role: "user", content: "hi" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 2_955,
+          value: 3089,
           stale: false,
-          charLength: 6467,
+          charLength: 6870,
         });
       });
 
@@ -1902,9 +1902,9 @@ describe("api", () => {
           { role: "user", content: "hi" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 3_140,
+          value: 3274,
           stale: false,
-          charLength: 6471,
+          charLength: 6874,
         });
       });
     });

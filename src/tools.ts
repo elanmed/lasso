@@ -16,6 +16,7 @@ import {
 } from "./utils.ts";
 import { getSubagentPrompt } from "./prompts.ts";
 import { listSessions } from "./sessions.ts";
+import { sendMessage } from "./messages.ts";
 import {
   createFencePrint,
   print,
@@ -854,7 +855,27 @@ const subagentSafeTools = createSubagentSafeTools({
   printDoing: (text) => print.info(text),
 });
 
+export const sendMessageToolSchema = z.object({
+  recipients: z
+    .array(z.string())
+    .min(1)
+    .describe("The session ids to send the message to"),
+  body: z.string().describe("The message text"),
+});
+
 const baseAgentTools = {
+  send_message: tool({
+    description:
+      "Send a message to one or more Lasso sessions, which read it when they are next idle",
+    inputSchema: sendMessageToolSchema,
+    execute: ({ recipients, body }) => {
+      const id = sendMessage({ recipients, body });
+      if (id === null) {
+        return { content: "Failed to send the message", isError: true };
+      }
+      return { content: String(id), isError: false };
+    },
+  }),
   list_sessions: tool({
     description:
       "List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive",

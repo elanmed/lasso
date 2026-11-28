@@ -15,7 +15,7 @@ export interface SessionSummary {
   isAlive: boolean;
 }
 
-export function registerSession() {
+export function registerSession(sessionId = getState().session.sessionId) {
   const result = tryCatch(() => {
     getDatabase()
       .prepare(
@@ -23,7 +23,7 @@ export function registerSession() {
          VALUES (?, ?, ?, ?, ?, ?)`,
       )
       .run(
-        getState().session.sessionId,
+        sessionId,
         processDeps.cwd(),
         getState().session.sessionStartDate,
         Date.now(),
@@ -36,7 +36,10 @@ export function registerSession() {
     print.error(
       `Failed to register the session. Error: ${getMessageFromError(result.error)}`,
     );
+    return false;
   }
+
+  return true;
 }
 
 export function listSessions(): SessionSummary[] | null {
@@ -73,12 +76,8 @@ export function listSessions(): SessionSummary[] | null {
 
 export function startSessionHeartbeat() {
   const timer = setInterval(() => {
-    const result = touchSession();
-    if (result.ok) return;
+    if (touchSession()) return;
 
-    print.error(
-      `Failed to update the session heartbeat. Error: ${getMessageFromError(result.error)}`,
-    );
     clearInterval(timer);
   }, HEARTBEAT_INTERVAL_MS);
 
@@ -98,13 +97,25 @@ export function deleteSession() {
     print.error(
       `Failed to delete the session. Error: ${getMessageFromError(result.error)}`,
     );
+    return false;
   }
+
+  return true;
 }
 
 export function touchSession() {
-  return tryCatch(() => {
+  const result = tryCatch(() => {
     getDatabase()
       .prepare("UPDATE sessions SET last_alive_at = ? WHERE session_id = ?")
       .run(Date.now(), getState().session.sessionId);
   });
+
+  if (!result.ok) {
+    print.error(
+      `Failed to update the session heartbeat. Error: ${getMessageFromError(result.error)}`,
+    );
+    return false;
+  }
+
+  return true;
 }
