@@ -13,7 +13,7 @@ Make sessions discoverable and give liveness an honest source.
 - A session inserts its `sessions` row at startup with `cwd`, `started_at`, `pid`, and `parent_session_id` from the environment when present.
 - A timer refreshes `last_alive_at` every 15 seconds, independent of polling and of whether a turn is running.
 - A session counts as alive while `last_alive_at` is under 60 seconds old.
-- `list_sessions` returns session ID, cwd, last activity, and parent.
+- `list_sessions` returns session ID, cwd, last heartbeat, and parent.
 - Clean exit deletes the row.
 
 ## Acceptance criteria

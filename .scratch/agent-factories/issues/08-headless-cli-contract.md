@@ -15,7 +15,7 @@ Four flags, long-form only:
 - `--headless`: non-interactive; the task arrives on stdin; the process exits when that turn ends.
 - `--model <name>`: the model to run.
 - `--read-only`: gates the tool set down to today's read-only subagent tools — bash restricted to read access, no file-writing tools, no nested `create_subagent`.
-- `--wait-for-messages`: after its turn ends, stay alive and poll the inbox, running a turn per batch. Implies `--headless` rather than erroring.
+- `--wait-for-mail`: after its turn ends, stay alive and poll the inbox, running a turn per batch. Implies `--headless` rather than erroring.
 
 **Output.** stdout carries the final answer and nothing else. stdout is undecorated so a caller can redirect it. stderr carries `print.warning` and `print.error` only: tool prints, diffs, and loading states are suppressed in headless mode.
 

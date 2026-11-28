@@ -10,7 +10,7 @@ How should recorded token usage be stored, now that several processes write it c
 
 ## Answer
 
-Usage moves into the same SQLite database as messaging, so there is one file (`getStateDir()/lasso.db`) and one concurrency mechanism.
+Usage moves into the same SQLite database as mail, so there is one file (`getStateDir()/lasso.db`) and one concurrency mechanism.
 
 A `usage` table records one row per API call: `model`, `input_tokens`, `output_tokens`, `cache_read_tokens`, `cache_write_tokens`, and a timestamp, with an index on the timestamp. The usage-limit calculation sums rows inside the configured window, replacing the current read-filter-rewrite of the JSON file.
 

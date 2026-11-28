@@ -13,8 +13,12 @@ The software around an **Agent** that connects it to the user and supplies instr
 ## Sessions and conversation history
 
 **Session**:
-One run of Lasso, identified by a session ID. A live session appears in the session registry with its working directory, start time, parent, and last activity, counts as gone once it stops heartbeating, and persists its **Conversation** and **Transcript** so a later **Session** can resume from them.
+One run of Lasso, identified by a session ID. A live session appears in the **Session registry** with its working directory, start time, parent, and last heartbeat, counts as gone once it stops heartbeating, and persists its **Conversation** and **Transcript** so a later **Session** can resume from them.
 _Avoid_: Process, instance
+
+**Session registry**:
+The machine-wide record of live **Sessions**, holding each one's working directory, start time, parent, process ID, last heartbeat, and **Mail** read position. A session counts as gone once its last heartbeat is more than 60 seconds old. It is how one **Session** finds another to send **Mail** to, or to delegate to.
+_Avoid_: Process table, session store
 
 **Resume**:
 Starting a new **Session** seeded with a prior **Session**'s **Conversation**, **Transcript**, and summaries; the new session has its own session ID.
@@ -70,7 +74,13 @@ An external service or process Lasso connects to through MCP, providing tools an
 **Resource**:
 A piece of information exposed by an **MCP server** for the agent to discover and read, rather than an action to execute.
 
-## Usage limits
+## Coordination between sessions
+
+**Mail**:
+A note from one **Session** to one or more **Sessions**, addressed by session ID, stamped with its sender and written to the shared database; distinct from the messages inside a **Conversation**. An idle recipient collects the mail it has not read as a single turn, its read position advances only once delivery succeeds, and mail older than 7 days is discarded.
+_Avoid_: Notification, channel, DM
+
+**Usage limits**
 
 **Usage limit**:
 A configured dollar cap over a rolling time window, calculated from token usage and per-model pricing; usage from concurrent sessions contributes to the same total.

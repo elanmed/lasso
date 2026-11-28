@@ -1,6 +1,6 @@
 # Agent factories
 
-One Lasso process can launch, supervise, and talk to other Lasso processes. A subagent is a headless Lasso process launched by a parent session: a blocking subagent runs to completion and is read back through its tool result, while a non-blocking subagent runs its task and then waits for messages. Both ride one background process supervisor, and messaging plus usage accounting ride one SQLite database.
+One Lasso process can launch, supervise, and talk to other Lasso processes. A subagent is a headless Lasso process launched by a parent session: a blocking subagent runs to completion and is read back through its tool result, while a non-blocking subagent runs its task and then waits for mail. Both ride one background process supervisor, and mail plus usage accounting ride one SQLite database.
 
 ## Decisions
 
@@ -11,7 +11,7 @@ Nine resolved decision tickets, all in `issues/`. This spec is their collapsed f
 One file, `getStateDir()/lasso.db`, opened through `node:sqlite` with `journal_mode=WAL` and `busy_timeout=5000` on every connection.
 
 ```
-messages(id INTEGER PRIMARY KEY AUTOINCREMENT,
+mail(id INTEGER PRIMARY KEY AUTOINCREMENT,
          sender_session_id TEXT NOT NULL,
          recipients TEXT NOT NULL,
          body TEXT NOT NULL,
@@ -34,25 +34,25 @@ usage(id INTEGER PRIMARY KEY AUTOINCREMENT,
       created_at INTEGER NOT NULL)
 ```
 
-`messages.recipients` is a JSON array of session IDs. `usage.created_at` is indexed.
+`mail.recipients` is a JSON array of session IDs. `usage.created_at` is indexed.
 
 Usage moves off `usage.json`, with no data migration. `createLockUtils`, `getLockQueue`, `getUsageLogPath`, and `getUsageLogLockPath` are deleted along with their tests.
 
-## Messaging
+## Mail
 
-- `send_message({ recipients, body })` inserts one row addressed to all recipients and returns its ID; the sender is the running session.
+- `send_mail({ recipients, body })` inserts one row addressed to all recipients and returns its ID; the sender is the running session.
 - A session registers in `sessions` at startup, heartbeats `last_alive_at` every 15 seconds from its own timer, and is considered gone once that is over 60 seconds stale.
-- `list_sessions` reports session ID, cwd, last activity, and parent.
+- `list_sessions` reports session ID, cwd, last heartbeat, and parent.
 - While idle — `isQuestionPending()` — a session polls every second for rows with `id > last_read_id` whose recipients include it, matched with `json_each` rather than `LIKE`.
-- A batch becomes one user-role turn, each message stamped with sender and timestamp, printed to the terminal, drafted input left intact, and the agent runs. `last_read_id` advances only after injection succeeds.
-- Clean exit deletes the session row, removes its ID from `recipients`, and deletes messages left addressed to nobody. Messages older than 7 days are purged at startup.
+- A batch becomes one user-role turn, each item stamped with sender and timestamp, printed to the terminal, drafted input left intact, and the agent runs. `last_read_id` advances only after injection succeeds.
+- Clean exit deletes the session row, removes its ID from `recipients`, and deletes mail left addressed to nobody. Mail older than 7 days is purged at startup.
 
 ## Headless CLI
 
 - `--headless`: task on stdin, exit when the turn ends.
 - `--model <name>`: model to run.
 - `--read-only`: today's read-only subagent tool set — bash restricted to read access, no write tools, no nested `create_subagent`.
-- `--wait-for-messages`: after the turn, stay alive and poll the inbox, running a turn per batch. Implies `--headless`.
+- `--wait-for-mail`: after the turn, stay alive and poll the inbox, running a turn per batch. Implies `--headless`.
 
 stdout carries the final answer only; stderr carries warnings and errors only. Tool prints, diffs, and loading states are suppressed.
 
@@ -62,7 +62,7 @@ One supervisor, four tools: `run_in_background({ command })`, `read_process_outp
 
 ## Non-blocking subagents
 
-`launch_subagent({ prompt, model, readOnly? })` constructs `process.execPath`, plus `src/index.ts` when running from source rather than as a compiled binary, then `--headless --wait-for-messages`, `--model`, and `--read-only` when applicable; the prompt goes on stdin. It prepends a standing coordination instruction: announce intended file changes to the parent before making them, and read the inbox before touching a file another non-blocking subagent announced.
+`launch_subagent({ prompt, model, readOnly? })` constructs `process.execPath`, plus `src/index.ts` when running from source rather than as a compiled binary, then `--headless --wait-for-mail`, `--model`, and `--read-only` when applicable; the prompt goes on stdin. It prepends a standing coordination instruction: announce intended file changes to the parent before making them, and read the inbox before touching a file another non-blocking subagent announced.
 
 Launch returns the supervisor's process ID. Non-blocking subagent identity lives in `sessions` via `pid` and `parent_session_id`. Status is passive at both levels, with no exit notification and no retries. Shared-workspace coordination is social only: no locks, no worktrees, and overlapping edits are an accepted, undetected risk.
 
@@ -76,16 +76,16 @@ Known costs, accepted: process startup (config, MCP connections), token spend cr
 
 1. SQLite foundation and the usage migration, deleting the lockfile infrastructure.
 2. Session registry, heartbeat, and liveness.
-3. Messaging tools and the idle-poll inbox.
+3. Mail tools and the idle-poll inbox.
 4. Headless CLI and its stdout/stderr contract.
 5. Process supervisor and its four tools.
 6. `launch_subagent` and the coordination instruction.
 7. `create_subagent` rewrite on top of the supervisor.
-8. `--wait-for-messages` loop in the headless entry point.
+8. `--wait-for-mail` loop in the headless entry point.
 
 ## Out of scope
 
-- Channels; messaging addresses sessions directly.
+- Channels; mail addresses sessions directly.
 - Jenkins-specific polling; it was only an example workload.
 - Incremental process-output reads keyed on a byte cursor.
 - Git worktrees or any enforced write locking.

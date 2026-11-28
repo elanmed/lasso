@@ -6,11 +6,11 @@ Blocked by: 09
 
 ## Goal
 
-One SQLite database for messaging, sessions, and usage, replacing `usage.json` and the lockfile infrastructure.
+One SQLite database for mail, sessions, and usage, replacing `usage.json` and the lockfile infrastructure.
 
 ## Behavior
 
-- A db module opens `getStateDir()/lasso.db` through `node:sqlite`, setting `journal_mode=WAL` and `busy_timeout=5000` on every connection, and creating `messages`, `sessions`, and `usage` when absent, with an index on `usage.created_at`.
+- A db module opens `getStateDir()/lasso.db` through `node:sqlite`, setting `journal_mode=WAL` and `busy_timeout=5000` on every connection, and creating `mail`, `sessions`, and `usage` when absent, with an index on `usage.created_at`.
 - Usage records one row per API call and the cap sums rows inside the configured window; rows older than that window are deleted at startup, and nothing is deleted when no limit is configured.
 - `usage.json` is no longer read or written.
 - `createLockUtils` and `getLockQueue` are removed from `utils.ts`, `getUsageLogPath` and `getUsageLogLockPath` from `paths.ts`, and both locked blocks from `usage.ts`, with their tests.
