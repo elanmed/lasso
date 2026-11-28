@@ -1,6 +1,6 @@
 import { resolveUserInput } from "./app.ts";
 import { redrawPendingQuestion } from "./commands.ts";
-import { advanceCursorTo, readNewMessages, type Message } from "./messages.ts";
+import { advanceCursorTo, readNewMail, type Mail } from "./mail.ts";
 import { print } from "./printing.ts";
 import {
   deleteSession,
@@ -22,47 +22,47 @@ export function initInbox() {
   });
 }
 
-function formatTurn(messages: Message[]) {
-  return messages
+function formatTurn(mail: Mail[]) {
+  return mail
     .map(
-      (message) =>
-        `${message.senderSessionId} at ${new Date(message.createdAt).toISOString()}:\n${message.body}`,
+      (item) =>
+        `${item.senderSessionId} at ${new Date(item.createdAt).toISOString()}:\n${item.body}`,
     )
     .join("\n\n");
 }
 
-export function deliverMessages({ messages }: { messages: Message[] }) {
-  const turn = formatTurn(messages);
+export function deliverMail({ mail }: { mail: Mail[] }) {
+  const turn = formatTurn(mail);
   print.plain(turn);
 
-  const lastMessage = messages[messages.length - 1];
-  if (lastMessage !== undefined) {
-    actions.terminal.setPendingInboxMessageId(lastMessage.id);
+  const lastMail = mail[mail.length - 1];
+  if (lastMail !== undefined) {
+    actions.terminal.setPendingInboxMailId(lastMail.id);
   }
 
   return turn;
 }
 
 export function confirmInboxDelivery(sessionId: string) {
-  const messageId = getState().terminal.pendingInboxMessageId;
-  if (messageId === null) return true;
-  if (!advanceCursorTo(messageId, sessionId)) return false;
+  const mailId = getState().terminal.pendingInboxMailId;
+  if (mailId === null) return true;
+  if (!advanceCursorTo(mailId, sessionId)) return false;
 
-  actions.terminal.setPendingInboxMessageId(null);
+  actions.terminal.setPendingInboxMailId(null);
   return true;
 }
 
-function waitForMessages(sessionId: string) {
+function waitForMail(sessionId: string) {
   let timer: ReturnType<typeof setInterval> | undefined;
-  const promise = new Promise<Message[] | "storageFailed">((resolve) => {
+  const promise = new Promise<Mail[] | "storageFailed">((resolve) => {
     timer = setInterval(() => {
-      const messages = readNewMessages(sessionId);
-      if (messages === null) {
+      const mail = readNewMail(sessionId);
+      if (mail === null) {
         resolve("storageFailed");
         return;
       }
-      if (messages.length === 0) return;
-      resolve(messages);
+      if (mail.length === 0) return;
+      resolve(mail);
     }, POLL_INTERVAL_MS);
   });
 
@@ -80,12 +80,12 @@ export async function resolveUserInputOrInbox({
   isFirstInput: boolean;
 }) {
   const sessionId = getState().session.sessionId;
-  actions.terminal.setPendingInboxMessageId(null);
+  actions.terminal.setPendingInboxMailId(null);
   const inputPromise = resolveUserInput({ isFirstInput });
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
-    const inboxWait = waitForMessages(sessionId);
+    const inboxWait = waitForMail(sessionId);
     const winner = await Promise.race([
       inputPromise.then((value) => ({ type: "input" as const, value })),
       inboxWait.promise.then((result) => ({ type: "inbox" as const, result })),
@@ -95,7 +95,7 @@ export async function resolveUserInputOrInbox({
     if (winner.type === "input") return winner.value;
     if (winner.result === "storageFailed") return await inputPromise;
 
-    const turn = deliverMessages({ messages: winner.result });
+    const turn = deliverMail({ mail: winner.result });
 
     const rl = getState().terminal.rl;
     if (rl !== null) redrawPendingQuestion(rl);

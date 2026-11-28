@@ -3,7 +3,7 @@ import { dbDeps } from "./deps.ts";
 import { getDatabasePath } from "./paths.ts";
 
 const schema = `
-CREATE TABLE IF NOT EXISTS messages (
+CREATE TABLE IF NOT EXISTS mail (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   sender_session_id TEXT NOT NULL,
   recipients TEXT NOT NULL,

@@ -139,11 +139,11 @@ describe("getRequestInputOverheadTokensApprox", () => {
   });
 
   it("sums the approx of system content and tools", () => {
-    assert.strictEqual(getRequestInputOverheadTokensApprox(), 2245);
+    assert.strictEqual(getRequestInputOverheadTokensApprox(), 2243);
   });
 
   it("takes tools into account when computing the input overhead approx", () => {
-    assert.strictEqual(getApproxRequestInputTokens(), 2245);
+    assert.strictEqual(getApproxRequestInputTokens(), 2243);
   });
 
   it("combines system content and tools for input overhead", () => {
@@ -186,7 +186,7 @@ describe("getRequestInputCharLength", () => {
   });
 
   it("counts serialized messages and input overhead characters", () => {
-    assert.strictEqual(getRequestInputCharLength(), 6772);
+    assert.strictEqual(getRequestInputCharLength(), 6764);
   });
 });
 
@@ -198,7 +198,7 @@ describe("getApproxRequestInputTokens", () => {
 
   it("sums messages approx with the system instructions approx", () => {
     actions.conversation.setMessages([{ role: "user", content: "hello" }]);
-    assert.strictEqual(getApproxRequestInputTokens(), 2256);
+    assert.strictEqual(getApproxRequestInputTokens(), 2254);
   });
 });
 
@@ -221,7 +221,7 @@ describe("resolveRequestInputTokens", () => {
   it("returns the approx request input tokens when stale", () => {
     actions.usage.setRequestInputTokens(50);
     actions.usage.setRequestInputTokensStale(true);
-    assert.strictEqual(resolveRequestInputTokens(), 2245);
+    assert.strictEqual(resolveRequestInputTokens(), 2243);
   });
 });
 
@@ -238,7 +238,7 @@ describe("getTokensByArea", () => {
     assert.deepStrictEqual(getTokensByArea(), {
       messages: 11,
       context: 3,
-      tools: 1312,
+      tools: 1310,
       basePrompt: 930,
       skills: 1,
     });
@@ -249,7 +249,7 @@ describe("getTokensByArea", () => {
     assert.deepStrictEqual(getTokensByArea(), {
       messages: 11,
       context: 3,
-      tools: 1312,
+      tools: 1310,
       basePrompt: 930,
       skills: 1,
     });
@@ -263,7 +263,7 @@ describe("getTokensByArea", () => {
       messages: 7,
       context: 1,
       tools: 870,
-      basePrompt: 617,
+      basePrompt: 618,
       skills: 0,
     });
   });
@@ -283,7 +283,7 @@ describe("getPrettyTokensByArea", () => {
       getPrettyTokensByArea(),
       `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,312
+- Harness and MCP tools: 1,310
 - Base system prompt: 930
 - Skill descriptions: 1`,
     );
@@ -298,7 +298,7 @@ describe("getPrettyTokensByArea", () => {
       `- Chat messages: 7
 - Context files: 1
 - Harness and MCP tools: 870
-- Base system prompt: 617
+- Base system prompt: 618
 - Skill descriptions: 0`,
     );
   });
@@ -432,7 +432,7 @@ describe("getPrettyContextWindowUsage", () => {
       actions.config.setModel("test-model");
       actions.config.setContextWindowPerModel({ "test-model": 10_000 });
       const result = getPrettyContextWindowUsage();
-      assert.strictEqual(result, "22.44% of context window");
+      assert.strictEqual(result, "22.42% of context window");
     });
 
     it("returns the percent of the context window used", () => {
@@ -474,7 +474,7 @@ describe("getPrettyContextWindowUsage", () => {
       actions.usage.setRequestInputTokens(5_000);
       actions.usage.setRequestInputTokensStale(true);
       const result = getPrettyContextWindowUsage();
-      assert.strictEqual(result, "22.56% of context window");
+      assert.strictEqual(result, "22.54% of context window");
     });
 
     it("uses the stored token count when tokens are not stale", () => {
@@ -493,6 +493,6 @@ describe("getPrettyContextWindowUsage", () => {
     actions.config.setModel("test-model");
     actions.config.setContextWindowPerModel({ "test-model": 10_000 });
     const result = getPrettyContextWindowUsage();
-    assert.strictEqual(result, "22.44% of context window");
+    assert.strictEqual(result, "22.42% of context window");
   });
 });

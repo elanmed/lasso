@@ -1,21 +1,21 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
-import { confirmInboxDelivery, deliverMessages } from "./inbox.ts";
-import { readNewMessages, sendMessage } from "./messages.ts";
+import { confirmInboxDelivery, deliverMail } from "./inbox.ts";
+import { readNewMail, sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
 import { mockStdoutWrites, setupTestContext } from "./test-helpers.ts";
 
-describe("deliverMessages", () => {
+describe("deliverMail", () => {
   beforeEach(() => {
     setupTestContext();
     mock.method(Date, "now", () => 1_000);
     registerSession("test-uuid");
-    sendMessage({
+    sendMail({
       senderSessionId: "other-session",
       recipients: ["test-uuid"],
       body: "first",
     });
-    sendMessage({
+    sendMail({
       senderSessionId: "other-session",
       recipients: ["test-uuid"],
       body: "second",
@@ -27,11 +27,11 @@ describe("deliverMessages", () => {
   });
 
   it("prints the batch and returns it as one turn", () => {
-    const messages = readNewMessages("test-uuid");
-    assert(messages !== null);
+    const mail = readNewMail("test-uuid");
+    assert(mail !== null);
     const getWrites = mockStdoutWrites();
 
-    const turn = deliverMessages({ messages });
+    const turn = deliverMail({ mail });
 
     assert.strictEqual(
       turn,
@@ -52,13 +52,13 @@ second
   });
 
   it("leaves the cursor alone until the turn succeeds", () => {
-    const messages = readNewMessages("test-uuid");
-    assert(messages !== null);
+    const mail = readNewMail("test-uuid");
+    assert(mail !== null);
 
-    deliverMessages({ messages });
+    deliverMail({ mail });
 
     assert.deepStrictEqual(
-      readNewMessages("test-uuid")?.map((message) => message.body),
+      readNewMail("test-uuid")?.map((item) => item.body),
       ["first", "second"],
     );
   });
@@ -69,12 +69,12 @@ describe("confirmInboxDelivery", () => {
     setupTestContext();
     mock.method(Date, "now", () => 1_000);
     registerSession("test-uuid");
-    sendMessage({
+    sendMail({
       senderSessionId: "other-session",
       recipients: ["test-uuid"],
       body: "first",
     });
-    sendMessage({
+    sendMail({
       senderSessionId: "other-session",
       recipients: ["test-uuid"],
       body: "second",
@@ -86,18 +86,18 @@ describe("confirmInboxDelivery", () => {
   });
 
   it("advances the cursor over the delivered batch", () => {
-    const messages = readNewMessages("test-uuid");
-    assert(messages !== null);
-    deliverMessages({ messages });
+    const mail = readNewMail("test-uuid");
+    assert(mail !== null);
+    deliverMail({ mail });
 
     assert.strictEqual(confirmInboxDelivery("test-uuid"), true);
-    assert.deepStrictEqual(readNewMessages("test-uuid"), []);
+    assert.deepStrictEqual(readNewMail("test-uuid"), []);
   });
 
   it("does nothing when no batch was delivered", () => {
     assert.strictEqual(confirmInboxDelivery("test-uuid"), true);
     assert.deepStrictEqual(
-      readNewMessages("test-uuid")?.map((message) => message.body),
+      readNewMail("test-uuid")?.map((item) => item.body),
       ["first", "second"],
     );
   });

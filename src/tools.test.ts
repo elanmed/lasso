@@ -927,22 +927,22 @@ describe("tools", () => {
         "read_image",
         "mcp_list_resources",
         "mcp_read_resource",
-        "send_message",
+        "send_mail",
         "list_sessions",
         "create_subagent",
       ]);
     });
   });
 
-  describe("send_message", () => {
+  describe("send_mail", () => {
     it("returns the id of each sent message", async () => {
       registerSession("test-uuid");
 
-      const first = await harnessTools.send_message.execute(
+      const first = await harnessTools.send_mail.execute(
         { recipients: ["other-session"], body: "hello" },
         {} as never,
       );
-      const second = await harnessTools.send_message.execute(
+      const second = await harnessTools.send_mail.execute(
         { recipients: ["other-session"], body: "again" },
         {} as never,
       );
@@ -954,13 +954,13 @@ describe("tools", () => {
     it("returns an error result when the message cannot be sent", async () => {
       mockFailingDatabase();
 
-      const result = await harnessTools.send_message.execute(
+      const result = await harnessTools.send_mail.execute(
         { recipients: ["other-session"], body: "hello" },
         {} as never,
       );
 
       assert.deepStrictEqual(result, {
-        content: "Failed to send the message",
+        content: "Failed to send the mail",
         isError: true,
       });
     });

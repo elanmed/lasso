@@ -113,7 +113,7 @@ interface TerminalState {
   rl: readline.Interface | null;
   loadingStateTimeout: NodeJS.Timeout | null;
   loadingStateFrameIdx: number;
-  pendingInboxMessageId: number | null;
+  pendingInboxMailId: number | null;
   isNonBlockingProcessOngoing: boolean;
   isExecutingUserInput: boolean;
   isInitializing: boolean;
@@ -209,7 +209,7 @@ const createInitialState = (): State => ({
     rl: null,
     loadingStateTimeout: null,
     loadingStateFrameIdx: 0,
-    pendingInboxMessageId: null,
+    pendingInboxMailId: null,
   },
   config: {
     model: MISSING,
@@ -422,8 +422,8 @@ export const actions = {
     setRl(rl: readline.Interface | null) {
       state.terminal.rl = rl;
     },
-    setPendingInboxMessageId(messageId: number | null) {
-      state.terminal.pendingInboxMessageId = messageId;
+    setPendingInboxMailId(messageId: number | null) {
+      state.terminal.pendingInboxMailId = messageId;
     },
     setLoadingStateTimeout(timeout: NodeJS.Timeout | null) {
       state.terminal.loadingStateTimeout = timeout;

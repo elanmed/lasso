@@ -72,7 +72,7 @@ describe("sessions", () => {
       ]);
     });
 
-    it("reports a session as not alive once its last activity is over 60 seconds old", () => {
+    it("reports a session as not alive once its last heartbeat is over 60 seconds old", () => {
       mock.method(Date, "now", () => 1_000);
       registerSession("test-uuid");
 
@@ -101,7 +101,7 @@ describe("sessions", () => {
   });
 
   describe("startSessionHeartbeat", () => {
-    it("refreshes last activity on each tick", () => {
+    it("refreshes the last heartbeat on each tick", () => {
       mock.method(Date, "now", () => 1_000);
       registerSession("test-uuid");
       const callbacks = mockSetInterval();

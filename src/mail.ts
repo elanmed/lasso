@@ -5,14 +5,14 @@ import { print } from "./printing.ts";
 
 const recipientsSchema = z.array(z.string());
 
-export interface Message {
+export interface Mail {
   id: number;
   senderSessionId: string;
   body: string;
   createdAt: number;
 }
 
-export function sendMessage({
+export function sendMail({
   senderSessionId,
   recipients,
   body,
@@ -24,7 +24,7 @@ export function sendMessage({
   const result = tryCatch(() =>
     getDatabase()
       .prepare(
-        `INSERT INTO messages (sender_session_id, recipients, body, created_at)
+        `INSERT INTO mail (sender_session_id, recipients, body, created_at)
          VALUES (?, ?, ?, ?)`,
       )
       .run(senderSessionId, JSON.stringify(recipients), body, Date.now()),
@@ -32,7 +32,7 @@ export function sendMessage({
 
   if (!result.ok) {
     print.error(
-      `Failed to send the message. Error: ${getMessageFromError(result.error)}`,
+      `Failed to send the mail. Error: ${getMessageFromError(result.error)}`,
     );
     return null;
   }
@@ -40,18 +40,18 @@ export function sendMessage({
   return Number(result.value.lastInsertRowid);
 }
 
-export function readNewMessages(sessionId: string) {
-  const cursor = getCursorOrZero(sessionId);
+export function readNewMail(sessionId: string) {
+  const cursor = getMailCursor(sessionId);
   if (cursor === null) return null;
 
   const rowsResult = tryCatch(() =>
     getDatabase()
       .prepare(
         `SELECT id, sender_session_id, body, created_at
-         FROM messages
+         FROM mail
          WHERE id > ?
            AND EXISTS (
-             SELECT 1 FROM json_each(messages.recipients) WHERE value = ?
+             SELECT 1 FROM json_each(mail.recipients) WHERE value = ?
            )
          ORDER BY id`,
       )
@@ -60,12 +60,12 @@ export function readNewMessages(sessionId: string) {
 
   if (!rowsResult.ok) {
     print.error(
-      `Failed to read messages. Error: ${getMessageFromError(rowsResult.error)}`,
+      `Failed to read mail. Error: ${getMessageFromError(rowsResult.error)}`,
     );
     return null;
   }
 
-  return rowsResult.value.map((row): Message => ({
+  return rowsResult.value.map((row): Mail => ({
     id: Number(row["id"]),
     senderSessionId: String(row["sender_session_id"]),
     body: String(row["body"]),
@@ -82,7 +82,7 @@ export function advanceCursorTo(id: number, sessionId: string) {
 
   if (!result.ok) {
     print.error(
-      `Failed to advance the message cursor. Error: ${getMessageFromError(result.error)}`,
+      `Failed to advance the mail cursor. Error: ${getMessageFromError(result.error)}`,
     );
     return false;
   }
@@ -90,7 +90,7 @@ export function advanceCursorTo(id: number, sessionId: string) {
   return true;
 }
 
-function getCursorOrZero(sessionId: string) {
+function getMailCursor(sessionId: string) {
   const result = tryCatch(() =>
     getDatabase()
       .prepare("SELECT last_read_id FROM sessions WHERE session_id = ?")
@@ -99,7 +99,7 @@ function getCursorOrZero(sessionId: string) {
 
   if (!result.ok) {
     print.error(
-      `Failed to read the message cursor. Error: ${getMessageFromError(result.error)}`,
+      `Failed to read the mail cursor. Error: ${getMessageFromError(result.error)}`,
     );
     return null;
   }
@@ -113,18 +113,18 @@ export function removeSessionRecipients(sessionId: string) {
   const databaseResult = tryCatch(() => getDatabase());
   if (!databaseResult.ok) {
     print.error(
-      `Failed to remove the session from its messages. Error: ${getMessageFromError(databaseResult.error)}`,
+      `Failed to remove the session from its mail. Error: ${getMessageFromError(databaseResult.error)}`,
     );
     return false;
   }
 
   const database = databaseResult.value;
   const rowsResult = tryCatch(() =>
-    database.prepare("SELECT id, recipients FROM messages").all(),
+    database.prepare("SELECT id, recipients FROM mail").all(),
   );
   if (!rowsResult.ok) {
     print.error(
-      `Failed to remove the session from its messages. Error: ${getMessageFromError(rowsResult.error)}`,
+      `Failed to remove the session from its mail. Error: ${getMessageFromError(rowsResult.error)}`,
     );
     return false;
   }
@@ -139,18 +139,18 @@ export function removeSessionRecipients(sessionId: string) {
     const writeResult = tryCatch(() => {
       if (remaining.length === 0) {
         database
-          .prepare("DELETE FROM messages WHERE id = ?")
+          .prepare("DELETE FROM mail WHERE id = ?")
           .run(Number(row["id"]));
         return;
       }
       database
-        .prepare("UPDATE messages SET recipients = ? WHERE id = ?")
+        .prepare("UPDATE mail SET recipients = ? WHERE id = ?")
         .run(JSON.stringify(remaining), Number(row["id"]));
     });
 
     if (!writeResult.ok) {
       print.error(
-        `Failed to remove the session from its messages. Error: ${getMessageFromError(writeResult.error)}`,
+        `Failed to remove the session from its mail. Error: ${getMessageFromError(writeResult.error)}`,
       );
       return false;
     }
@@ -159,17 +159,17 @@ export function removeSessionRecipients(sessionId: string) {
   return true;
 }
 
-export function purgeExpiredMessages() {
+export function purgeExpiredMail() {
   const sevenDays = 1_000 * 60 * 60 * 24 * 7;
   const result = tryCatch(() => {
     getDatabase()
-      .prepare("DELETE FROM messages WHERE created_at < ?")
+      .prepare("DELETE FROM mail WHERE created_at < ?")
       .run(Date.now() - sevenDays);
   });
 
   if (!result.ok) {
     print.error(
-      `Failed to purge expired messages. Error: ${getMessageFromError(result.error)}`,
+      `Failed to purge expired mail. Error: ${getMessageFromError(result.error)}`,
     );
     return false;
   }

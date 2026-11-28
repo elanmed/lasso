@@ -25,7 +25,7 @@ import {
   bold,
   wrapInColor,
 } from "./utils.ts";
-import { purgeExpiredMessages } from "./messages.ts";
+import { purgeExpiredMail } from "./mail.ts";
 import { actions, getState, type ContextEntry, type Skill } from "./state.ts";
 import { aiDeps, childProcessDeps, fsDeps, processDeps } from "./deps.ts";
 import {
@@ -420,7 +420,7 @@ export async function initState({
   performanceLogger.printAllLabels();
 
   initSessionFile();
-  purgeExpiredMessages();
+  purgeExpiredMail();
   initTempFilePaths();
   onEditorReady?.();
 

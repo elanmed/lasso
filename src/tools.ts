@@ -16,7 +16,7 @@ import {
 } from "./utils.ts";
 import { getSubagentPrompt } from "./prompts.ts";
 import { listSessions } from "./sessions.ts";
-import { sendMessage } from "./messages.ts";
+import { sendMail } from "./mail.ts";
 import {
   createFencePrint,
   print,
@@ -855,27 +855,27 @@ const subagentSafeTools = createSubagentSafeTools({
   printDoing: (text) => print.info(text),
 });
 
-export const sendMessageToolSchema = z.object({
+export const sendMailToolSchema = z.object({
   recipients: z
     .array(z.string())
     .min(1)
     .describe("The session ids to send the message to"),
-  body: z.string().describe("The message text"),
+  body: z.string().describe("The mail text"),
 });
 
 const baseAgentTools = {
-  send_message: tool({
+  send_mail: tool({
     description:
-      "Send a message to one or more Lasso sessions, which read it when they are next idle",
-    inputSchema: sendMessageToolSchema,
+      "Send mail to one or more Lasso sessions, which read it when they are next idle",
+    inputSchema: sendMailToolSchema,
     execute: ({ recipients, body }) => {
-      const id = sendMessage({
+      const id = sendMail({
         senderSessionId: getState().session.sessionId,
         recipients,
         body,
       });
       if (id === null) {
-        return { content: "Failed to send the message", isError: true };
+        return { content: "Failed to send the mail", isError: true };
       }
       return { content: String(id), isError: false };
     },
