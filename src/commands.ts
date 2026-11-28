@@ -1874,7 +1874,7 @@ function typeCommand(rl: readline.Interface, command: string) {
 
 // Reprints the readline prompt line and any half-typed input after pager
 // commands so the pending question and its input stay visible and editable
-function redrawPendingQuestion(rl: readline.Interface) {
+export function redrawPendingQuestion(rl: readline.Interface) {
   if (!isQuestionPending()) return;
   rl.prompt(true);
   actions.terminal.appendStdoutTail(getState().config.promptPrefix);

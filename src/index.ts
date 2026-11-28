@@ -14,10 +14,10 @@ import { printLargeContextOverheadWarning } from "./tokens.ts";
 import { initStdin, initStdout } from "./commands.ts";
 import { actions, getState } from "./state.ts";
 import {
-  deleteSession,
-  registerSession,
-  startSessionHeartbeat,
-} from "./sessions.ts";
+  confirmInboxDelivery,
+  initInbox,
+  resolveUserInputOrInbox,
+} from "./inbox.ts";
 import { getMessageFromError } from "./utils.ts";
 import {
   fencePrint,
@@ -25,7 +25,6 @@ import {
   resolveApiCall,
   initReadline,
   pollUntilNonBlockingProcessClosed,
-  resolveUserInput,
 } from "./app.ts";
 
 async function main() {
@@ -38,33 +37,31 @@ async function main() {
   printLargeContextOverheadWarning();
   actions.terminal.setIsInitializing(false);
 
-  const { sessionId } = getState().session;
-  registerSession(sessionId);
-  const stopHeartbeat = startSessionHeartbeat(sessionId);
-  process.once("exit", () => {
-    stopHeartbeat();
-    deleteSession(sessionId);
-  });
+  initInbox();
 
   let isFirstInput = true;
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
     await pollUntilNonBlockingProcessClosed();
-    const userInput = await resolveUserInput({ isFirstInput });
+    const userInputOrInbox = await resolveUserInputOrInbox({
+      isFirstInput,
+    });
     isFirstInput = false;
 
-    if (userInput === null) continue;
+    if (userInputOrInbox === null) continue;
 
     const missingConfig = printMissingConfigErrors();
     if (missingConfig) continue;
 
-    if (userInput === "") {
+    if (userInputOrInbox === "") {
       print.warning("Empty input");
       continue;
     }
 
-    const text = await resolveApiCall(userInput);
+    const text = await resolveApiCall(userInputOrInbox);
     if (text === null) continue;
+
+    confirmInboxDelivery(getState().session.sessionId);
 
     printNewline();
     fencePrint("Output", {

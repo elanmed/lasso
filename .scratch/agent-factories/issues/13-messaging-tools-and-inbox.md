@@ -1,6 +1,7 @@
 # Messaging tools and inbox
 
 Type: task
+Status: resolved
 Blocked by: 12
 
 ## Goal
@@ -15,7 +16,7 @@ Two sessions on one machine exchange durable messages without a channel abstract
 - `last_read_id` advances only after injection succeeds.
 - Clean exit removes the session's ID from every `recipients` array and deletes rows left addressed to nobody.
 - Messages older than 7 days are deleted at startup.
-- A database error prints once and stops polling for the rest of the session.
+- A database error prints once and abandons inbox polling for that prompt; the next prompt tries again.
 
 ## Acceptance criteria
 
