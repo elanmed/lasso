@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~8,700 lines of source code, ~20,000 lines of tests
+- **Minimal**: ~8,800 lines of source code, ~20,100 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -413,7 +413,7 @@ echo "summarise README.md" | lasso --headless
 | `--headless`      | Run one turn and exit, reading the task from stdin                              |
 | `--model <name>`  | Model to run, overriding the configured one                                     |
 | `--read-only`     | Narrow the tool set: `bash` may only read, and `create_subagent` is not offered |
-| `--wait-for-mail` | Implies `--headless`                                                            |
+| `--wait-for-mail` | Implies `--headless`, then stays alive to answer mail                          |
 
 Flags are long-form only. An unrecognised flag or a positional argument exits `1` with the reason on stderr.
 
@@ -424,6 +424,8 @@ echo "list the TODO comments" | lasso --headless > todos.txt
 ```
 
 stderr carries warnings and errors only; tool prints, diffs, and loading states are suppressed. Note that `pnpm run` echoes the command it runs to stderr, so use `pnpm run --silent` or call `node src/index.ts --headless` when you want stderr to contain only lasso's own diagnostics. The exit code is `0` when the turn produced an answer and `1` when it did not, such as when the API call fails.
+
+`--wait-for-mail` keeps the process alive after its task so other sessions can reach it by mail. It polls its inbox every second, and each batch of new mail becomes one turn whose answer goes on stdout. The heartbeat keeps running throughout, and the process exits on `SIGTERM` — how a parent stops a non-blocking subagent — deleting its session row on the way out.
 
 ## AGENTS.md Context
 

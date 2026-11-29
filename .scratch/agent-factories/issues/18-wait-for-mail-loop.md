@@ -1,6 +1,7 @@
 # Wait-for-mail loop
 
 Type: task
+Status: resolved
 Blocked by: 13, 14
 
 ## Goal
