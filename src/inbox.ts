@@ -7,6 +7,7 @@ import {
   registerSession,
   startSessionHeartbeat,
 } from "./sessions.ts";
+import { formatCount } from "./utils.ts";
 import { actions, getState } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1_000;
@@ -22,25 +23,27 @@ export function initInbox() {
   });
 }
 
-function formatTurn(mail: Mail[]) {
-  return mail
+export function stageMail(mail: Mail[]) {
+  const mailTurn = mail
     .map(
       (item) =>
         `${item.senderSessionId} at ${new Date(item.createdAt).toISOString()}:\n${item.body}`,
     )
     .join("\n\n");
-}
 
-export function deliverMail({ mail }: { mail: Mail[] }) {
-  const turn = formatTurn(mail);
-  print.plain(turn);
+  const senderCount = new Set(mail.map((item) => item.senderSessionId)).size;
+  print.info(
+    `Mail: ${formatCount("message", "messages", mail.length)} from ${formatCount("session", "sessions", senderCount)}`,
+    { appendNewline: false },
+  );
+  print.plain(mailTurn);
 
   const lastMail = mail[mail.length - 1];
   if (lastMail !== undefined) {
     actions.terminal.setPendingInboxMailId(lastMail.id);
   }
 
-  return turn;
+  return mailTurn;
 }
 
 export function confirmInboxDelivery(sessionId: string) {
@@ -74,6 +77,14 @@ function waitForMail(sessionId: string) {
   };
 }
 
+export async function waitForMailBatch(sessionId: string) {
+  const wait = waitForMail(sessionId);
+  const result = await wait.promise;
+  wait.stop();
+  if (result === "storageFailed") return null;
+  return result;
+}
+
 export async function resolveUserInputOrInbox({
   isFirstInput,
 }: {
@@ -95,11 +106,11 @@ export async function resolveUserInputOrInbox({
     if (winner.type === "input") return winner.value;
     if (winner.result === "storageFailed") return await inputPromise;
 
-    const turn = deliverMail({ mail: winner.result });
+    const mailTurn = stageMail(winner.result);
 
     const rl = getState().terminal.rl;
     if (rl !== null) redrawPendingQuestion(rl);
 
-    return turn;
+    return mailTurn;
   }
 }

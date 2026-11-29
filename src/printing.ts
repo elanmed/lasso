@@ -92,6 +92,10 @@ export const print = {
     ),
   plain: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint()(text, "none", opts),
+  headless: (text: string) => {
+    if (text === "") return;
+    processDeps.stdout.write(text);
+  },
 };
 
 export function buildColorPrint(

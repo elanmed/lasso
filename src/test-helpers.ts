@@ -24,6 +24,7 @@ import {
   mcpDeps,
   processDeps,
 } from "./deps.ts";
+import type { CliOptions } from "./cli.ts";
 import { closeDatabase } from "./db.ts";
 import { initKeypress, maybeCompact } from "./app.ts";
 import { runInBackground, type RunInBackgroundOptions } from "./supervisor.ts";
@@ -965,6 +966,30 @@ export function mockFailingDatabase(message = "database is locked") {
     };
     return failingDatabase as unknown as DatabaseSync;
   });
+}
+
+export function makeCliOptions(overrides: Partial<CliOptions> = {}) {
+  return {
+    headless: true,
+    model: "main-model",
+    readOnly: false,
+    waitForMail: false,
+    ...overrides,
+  };
+}
+
+export function expectSigtermExit() {
+  assert.throws(() => {
+    process.emit("SIGTERM");
+  }, /process.exit called/);
+}
+
+export async function waitUntil(condition: () => boolean) {
+  for (let attempt = 0; attempt < 1_000; attempt++) {
+    if (condition()) return;
+    await new Promise<void>((resolve) => setTimeout(resolve, 1));
+  }
+  throw new Error("Condition was never met");
 }
 
 export function mockSetInterval() {

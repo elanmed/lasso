@@ -157,6 +157,10 @@ export function markdownFence(lang: string, content: string) {
   return `\`\`\`${lang}\n${content}\n\`\`\``;
 }
 
+export function formatCount(singular: string, plural: string, count: number) {
+  return `${String(count)} ${count === 1 ? singular : plural}`;
+}
+
 export function getShortId(): string {
   return crypto.randomBytes(9).toString("base64url");
 }

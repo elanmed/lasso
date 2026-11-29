@@ -1,24 +1,27 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import {
-  applyCliOptions,
-  readStdin,
-  runHeadlessAndExit,
-  writeAnswer,
-} from "./headless.ts";
+import { applyCliOptions, readStdin, runHeadlessAndExit } from "./headless.ts";
 import { getState } from "./state.ts";
 import { listSessions } from "./sessions.ts";
 import { getGlobalConfigPath } from "./paths.ts";
 import { aiDeps, processDeps } from "./deps.ts";
+import { readNewMail, sendMail } from "./mail.ts";
 import {
+  expectSigtermExit,
+  makeCliOptions,
   makeGenerateTextResult,
+  mockGenerateTextResults,
   mockProcessExit,
+  mockSetInterval,
   mockStderrWrites,
   mockStdoutWrites,
+  RED,
+  RESET,
   setupTestContext,
   testConfig,
   testFs,
   testProcessEnv,
+  waitUntil,
 } from "./test-helpers.ts";
 
 describe("applyCliOptions", () => {
@@ -31,45 +34,25 @@ describe("applyCliOptions", () => {
   });
 
   it("marks the session headless", () => {
-    applyCliOptions({
-      headless: true,
-      model: null,
-      readOnly: false,
-      waitForMail: false,
-    });
+    applyCliOptions(makeCliOptions({ model: null }));
 
     assert.strictEqual(getState().terminal.isHeadless, true);
   });
 
   it("marks the session read-only when asked", () => {
-    applyCliOptions({
-      headless: true,
-      model: null,
-      readOnly: true,
-      waitForMail: false,
-    });
+    applyCliOptions(makeCliOptions({ model: null, readOnly: true }));
 
     assert.strictEqual(getState().terminal.isReadOnly, true);
   });
 
   it("sets the model when one is given", () => {
-    applyCliOptions({
-      headless: true,
-      model: "other-model",
-      readOnly: false,
-      waitForMail: false,
-    });
+    applyCliOptions(makeCliOptions({ model: "other-model" }));
 
     assert.strictEqual(getState().config.model, "other-model");
   });
 
   it("leaves the configured model alone when none is given", () => {
-    applyCliOptions({
-      headless: true,
-      model: null,
-      readOnly: false,
-      waitForMail: false,
-    });
+    applyCliOptions(makeCliOptions({ model: null }));
 
     assert.strictEqual(getState().config.model, "main-model");
   });
@@ -88,34 +71,6 @@ describe("readStdin", () => {
     mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
 
     assert.strictEqual(await readStdin(), "do it");
-  });
-});
-
-describe("writeAnswer", () => {
-  beforeEach(() => {
-    setupTestContext();
-  });
-
-  afterEach(() => {
-    mock.restoreAll();
-  });
-
-  it("writes the answer and nothing else", () => {
-    const getWrites = mockStdoutWrites();
-    const getStderrWrites = mockStderrWrites();
-
-    writeAnswer("the answer");
-
-    assert.deepStrictEqual(getWrites(), ["the answer"]);
-    assert.deepStrictEqual(getStderrWrites(), []);
-  });
-
-  it("writes nothing for an empty answer", () => {
-    const getWrites = mockStdoutWrites();
-
-    writeAnswer("");
-
-    assert.deepStrictEqual(getWrites(), []);
   });
 });
 
@@ -142,12 +97,7 @@ describe("runHeadlessAndExit", () => {
     );
 
     await assert.rejects(
-      runHeadlessAndExit({
-        headless: true,
-        model: "main-model",
-        readOnly: false,
-        waitForMail: false,
-      }),
+      runHeadlessAndExit(makeCliOptions()),
       /process.exit called/,
     );
 
@@ -170,12 +120,7 @@ describe("runHeadlessAndExit", () => {
     testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
 
     await assert.rejects(
-      runHeadlessAndExit({
-        headless: true,
-        model: "main-model",
-        readOnly: false,
-        waitForMail: false,
-      }),
+      runHeadlessAndExit(makeCliOptions()),
       /process.exit called/,
     );
 
@@ -188,5 +133,121 @@ describe("runHeadlessAndExit", () => {
         isAlive: true,
       },
     ]);
+  });
+});
+
+describe("runHeadlessAndExit with wait-for-mail", () => {
+  beforeEach(() => {
+    setupTestContext();
+    testFs._files.set(
+      getGlobalConfigPath(),
+      JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
+    );
+    mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("answers each mail batch after its task, with only the answers on stdout", async () => {
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
+    mockProcessExit();
+    mockGenerateTextResults([{ text: "the answer" }, { text: "the reply" }]);
+    const callbacks = mockSetInterval();
+    sendMail({
+      senderSessionId: "other-session",
+      recipients: ["test-uuid"],
+      body: "how goes it",
+    });
+
+    runHeadlessAndExit(makeCliOptions({ waitForMail: true })).catch(
+      () => undefined,
+    );
+    await waitUntil(() => callbacks.length === 2);
+
+    assert.deepStrictEqual(getWrites(), ["the answer"]);
+
+    const poll = callbacks[1];
+    assert(poll !== undefined);
+    poll();
+    await waitUntil(() => getWrites().length === 2);
+
+    assert.deepStrictEqual(getWrites(), ["the answer", "the reply"]);
+    assert.deepStrictEqual(getStderrWrites(), []);
+    expectSigtermExit();
+  });
+
+  it("exits on SIGTERM, deleting its session row", async () => {
+    mockStdoutWrites();
+    const exitMock = mockProcessExit();
+    mockGenerateTextResults([{ text: "the answer" }]);
+    const callbacks = mockSetInterval();
+
+    runHeadlessAndExit(makeCliOptions({ waitForMail: true })).catch(
+      () => undefined,
+    );
+    await waitUntil(() => callbacks.length === 2);
+
+    expectSigtermExit();
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [143]);
+
+    process.emit("exit", 143);
+
+    assert.deepStrictEqual(listSessions(), []);
+  });
+
+  it("consumes a batch whose turn failed, running one turn per batch", async () => {
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
+    mockProcessExit();
+    mockGenerateTextResults([{ text: "the answer" }, new Error("api down")]);
+    const callbacks = mockSetInterval();
+    sendMail({
+      senderSessionId: "other-session",
+      recipients: ["test-uuid"],
+      body: "how goes it",
+    });
+
+    runHeadlessAndExit(makeCliOptions({ waitForMail: true })).catch(
+      () => undefined,
+    );
+    await waitUntil(() => callbacks.length === 2);
+    const poll = callbacks[1];
+    assert(poll !== undefined);
+    poll();
+    await waitUntil(() => getStderrWrites().length === 1);
+    await waitUntil(() => readNewMail("test-uuid")?.length === 0);
+
+    assert.deepStrictEqual(getWrites(), ["the answer"]);
+    assert.deepStrictEqual(getStderrWrites(), [`${RED}‼ api down${RESET}\n`]);
+    expectSigtermExit();
+  });
+
+  it("keeps serving mail when its task turn failed", async () => {
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
+    mockProcessExit();
+    mockGenerateTextResults([new Error("api down"), { text: "the reply" }]);
+    const callbacks = mockSetInterval();
+    sendMail({
+      senderSessionId: "other-session",
+      recipients: ["test-uuid"],
+      body: "how goes it",
+    });
+
+    runHeadlessAndExit(makeCliOptions({ waitForMail: true })).catch(
+      () => undefined,
+    );
+    await waitUntil(() => callbacks.length === 2);
+    const poll = callbacks[1];
+    assert(poll !== undefined);
+    poll();
+    await waitUntil(() => getWrites().length === 1);
+
+    assert.deepStrictEqual(getWrites(), ["the reply"]);
+    assert.deepStrictEqual(getStderrWrites(), [`${RED}‼ api down${RESET}\n`]);
+    expectSigtermExit();
   });
 });

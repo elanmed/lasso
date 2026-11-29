@@ -1267,6 +1267,24 @@ describe("headless output", () => {
     mock.restoreAll();
   });
 
+  it("writes the answer to stdout and nothing else", () => {
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
+
+    print.headless("the answer");
+
+    assert.deepStrictEqual(getWrites(), ["the answer"]);
+    assert.deepStrictEqual(getStderrWrites(), []);
+  });
+
+  it("writes nothing for an empty answer", () => {
+    const getWrites = mockStdoutWrites();
+
+    print.headless("");
+
+    assert.deepStrictEqual(getWrites(), []);
+  });
+
   it("suppresses every informative print on stdout", () => {
     const getWrites = mockStdoutWrites();
 

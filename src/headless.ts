@@ -1,8 +1,16 @@
 import { actions, getState } from "./state.ts";
 import { processDeps } from "./deps.ts";
+import { print } from "./printing.ts";
 import type { CliOptions } from "./cli.ts";
 import { initState, resolveApiCall } from "./app.ts";
-import { initInbox } from "./inbox.ts";
+import {
+  confirmInboxDelivery,
+  stageMail,
+  initInbox,
+  waitForMailBatch,
+} from "./inbox.ts";
+
+const SIGTERM_EXIT_CODE = 143;
 
 export function applyCliOptions(options: CliOptions) {
   actions.terminal.setIsHeadless(true);
@@ -14,28 +22,44 @@ export function readStdin() {
   return processDeps.stdin.readAll();
 }
 
-export function writeAnswer(answer: string) {
-  if (answer === "") return;
-  processDeps.stdout.write(answer);
+function exitOnSigterm() {
+  process.once("SIGTERM", () => {
+    process.exit(SIGTERM_EXIT_CODE);
+  });
 }
 
-export async function runHeadless(options: CliOptions) {
+async function exitProcess(code: number): Promise<never> {
+  await getState().mcp.close();
+  process.exit(code);
+}
+
+export async function runMailLoop(): Promise<never> {
+  const sessionId = getState().session.sessionId;
+
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  while (true) {
+    const mail = await waitForMailBatch(sessionId);
+    if (mail === null) return await exitProcess(1);
+
+    const answer = await resolveApiCall(stageMail(mail));
+    if (!confirmInboxDelivery(sessionId)) return await exitProcess(1);
+    if (answer === null) continue;
+
+    print.headless(answer);
+  }
+}
+
+export async function runHeadlessAndExit(options: CliOptions): Promise<never> {
   actions.terminal.setIsHeadless(true);
   await initState();
   applyCliOptions(options);
   initInbox();
+  if (options.waitForMail) exitOnSigterm();
 
   const task = await readStdin();
   const answer = await resolveApiCall(task);
-  if (answer === null) return false;
+  if (answer !== null) print.headless(answer);
+  if (options.waitForMail) return await runMailLoop();
 
-  writeAnswer(answer);
-  actions.terminal.setIsHeadless(false);
-  return true;
-}
-
-export async function runHeadlessAndExit(options: CliOptions): Promise<never> {
-  const answered = await runHeadless(options);
-  await getState().mcp.close();
-  process.exit(answered ? 0 : 1);
+  return await exitProcess(answer === null ? 1 : 0);
 }

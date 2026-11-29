@@ -20,6 +20,7 @@ import {
   removeMediaReplacer,
   writeDebugLog,
   gitGlobWithFallback,
+  formatCount,
 } from "./utils.ts";
 import {
   testProcessEnv,
@@ -756,5 +757,16 @@ describe("gitGlobWithFallback", () => {
     const result = await gitGlobWithFallback("**/*.md");
 
     assert.deepStrictEqual(result, { ok: false, error });
+  });
+});
+
+describe("formatCount", () => {
+  it("uses the singular word for one", () => {
+    assert.strictEqual(formatCount("message", "messages", 1), "1 message");
+  });
+
+  it("uses the plural word for other counts", () => {
+    assert.strictEqual(formatCount("message", "messages", 2), "2 messages");
+    assert.strictEqual(formatCount("message", "messages", 0), "0 messages");
   });
 });
