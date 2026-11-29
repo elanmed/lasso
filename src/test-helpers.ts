@@ -28,7 +28,11 @@ import {
 import type { CliOptions } from "./cli.ts";
 import { closeDatabase, getDatabase } from "./db.ts";
 import { initKeypress, maybeCompact } from "./app.ts";
-import { runInBackground, type RunInBackgroundOptions } from "./supervisor.ts";
+import {
+  runInBackground,
+  stopAllProcesses,
+  type RunInBackgroundOptions,
+} from "./supervisor.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
 import {
   type Key,
@@ -335,6 +339,7 @@ export function getTestRl() {
 }
 
 export function resetTestState() {
+  stopAllProcesses();
   actions.resetState();
   actions.terminal.setTempFilePaths({
     editor: "/tmp/lasso-test-uuid.txt",
@@ -697,6 +702,27 @@ export function mockExecCalls(
     const { stdout, error } = call;
     if (error !== undefined) return Promise.reject(error);
     return Promise.resolve({ stdout, stderr: "" });
+  });
+}
+
+export function mockReloadDiffs(
+  diffs: Record<string, string>,
+  opts: {
+    error?: Error;
+    onDiff?: (prefix: string) => void;
+  } = {},
+) {
+  mock.method(childProcessDeps, "exec", (cmd: string) => {
+    if (cmd.startsWith("git rev-parse")) {
+      return Promise.resolve({ stdout: "", stderr: "" });
+    }
+    if (cmd.startsWith("delta --version")) {
+      return Promise.resolve({ stdout: "delta 0.18.2", stderr: "" });
+    }
+    const prefix = /lasso-(\w+)-before-/.exec(cmd)?.[1] ?? "";
+    opts.onDiff?.(prefix);
+    if (opts.error !== undefined) return Promise.reject(opts.error);
+    return Promise.resolve({ stdout: diffs[prefix] ?? "", stderr: "" });
   });
 }
 

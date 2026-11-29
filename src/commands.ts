@@ -1283,6 +1283,7 @@ export async function recordAndTranscribeInput({
 
   const readyResult = await tryCatchAsync(recordingReady);
   if (!readyResult.ok) {
+    actions.abortControllers.setRecordProcess(null);
     print.error(`Recording failed: ${getMessageFromError(readyResult.error)}`, {
       whileBuffering: !isTyped,
     });

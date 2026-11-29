@@ -1,6 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { run } from "node:test";
 import {
   createSourceFile,
   forEachChild,
@@ -9,8 +9,6 @@ import {
   ScriptTarget,
   type Node,
 } from "typescript";
-
-const BASELINE_PATH = join(import.meta.dirname, "test-count-baseline.json");
 
 function findTestFiles(dir: string): string[] {
   const files: string[] = [];
@@ -46,39 +44,30 @@ function countDeclaredTests(path: string) {
   return count;
 }
 
-interface TestEvent {
-  type: string;
-  data: { details: { type: string } };
+const TEST_COUNT_PATTERN = /^# tests (\d+)$/m;
+const TEST_FILE_TIMEOUT_MS = 300_000;
+
+function countReportedTests(path: string) {
+  const result = spawnSync(
+    process.execPath,
+    ["--test", "--test-reporter=tap", path],
+    { encoding: "utf8", timeout: TEST_FILE_TIMEOUT_MS },
+  );
+  const match = TEST_COUNT_PATTERN.exec(result.stdout);
+  if (match === null) return 0;
+  const count = match[1];
+  if (count === undefined) return 0;
+  return Number(count);
 }
-
-async function countReportedTests(path: string) {
-  const events = run({ files: [path] }) as AsyncIterable<TestEvent>;
-
-  let count = 0;
-  for await (const event of events) {
-    const finishedTest =
-      event.type === "test:pass" || event.type === "test:fail"
-        ? event.data.details.type === "test"
-        : false;
-    if (finishedTest) count = count + 1;
-  }
-  return count;
-}
-
-const baseline = JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as Record<
-  string,
-  number
->;
 
 const failures: string[] = [];
 for (const path of findTestFiles("src").concat(findTestFiles("scripts"))) {
   const declared = countDeclaredTests(path);
-  const reported = await countReportedTests(path);
+  const reported = countReportedTests(path);
   const gap = declared - reported;
-  const allowed = baseline[path] ?? 0;
-  if (gap > allowed) {
+  if (gap > 0) {
     failures.push(
-      `${path}: ${String(declared)} tests declared, ${String(reported)} reported, ${String(gap)} never ran (baseline allows ${String(allowed)})`,
+      `${path}: ${String(declared)} tests declared, ${String(reported)} reported, ${String(gap)} never ran`,
     );
   }
 }

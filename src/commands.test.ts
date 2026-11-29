@@ -66,6 +66,7 @@ import {
   batPagerCmd,
   mockSpawnSync,
   mockPagerSpawn,
+  mockReloadDiffs,
   addSessionFile,
   addSessionRow,
   mockBackgroundSpawn,
@@ -89,6 +90,10 @@ import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
 import { defaultConfig, type Key } from "./schemas.ts";
 import { resolveSlashCommand } from "./app.ts";
 import { getRequestInputCharLength } from "./tokens.ts";
+
+afterEach(() => {
+  stdin.pause();
+});
 
 describe("built-in slash command descriptors", () => {
   beforeEach(() => {
@@ -3724,13 +3729,13 @@ log content
         testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          lastdiff: { name: "d", ctrl: true },
+          lastdiff: { name: "o", ctrl: true },
         });
         actions.conversation.appendToolEditDiff({
           fileName: "/a.ts",
           diffStdout: "+a\n",
         });
-        harness.emitKey({ name: "d", ctrl: true });
+        harness.emitKey({ name: "o", ctrl: true });
         await harness.flush();
         assert.deepStrictEqual(spawned, ["nano /tmp/lasso-test-uuid.txt"]);
         assert.deepStrictEqual(prompts, [true]);
@@ -3750,20 +3755,14 @@ log content
         );
         testProcessEnv._set("LASSO_PAGER", "cat __FILE__");
         const { spawned } = mockPagerSpawn();
-        mockExecCalls([
-          { stdout: "delta 0.18.2" },
-          { stdout: "global diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "local diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "applied diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "context diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "skills diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "commands diff\n" },
-        ]);
+        mockReloadDiffs({
+          global: "global diff\n",
+          local: "local diff\n",
+          applied: "applied diff\n",
+          context: "context diff\n",
+          skills: "skills diff\n",
+          commands: "commands diff\n",
+        });
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
           reload: { name: "w", ctrl: true },
@@ -3868,7 +3867,7 @@ editor input
 - /sessions
 - /processes
 - /steer
-- /test/.lasso/commands/custom.md _(2 tokens)_
+- /test/.lasso/commands/custom.md _(7 tokens)_
 
 `,
         );
@@ -4010,6 +4009,7 @@ editor input
       });
 
       it("handles /editpage command by opening the current editor input in a pager", async () => {
+        mockPagerSpawn();
         testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
         actions.terminal.setEditorInputValue("editor input");
         const result = await resolveSlashCommand("/editpage");
@@ -4130,10 +4130,13 @@ editor input
       });
 
       it("handles /sessions command by opening the session list", async () => {
-        addSessionFile(1234567890000, {
-          messages: [],
-          summaries: [],
-          transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+        mockPagerSpawn();
+        addSessionRow({
+          sessionId: "test-uuid",
+          cwd: "/test-cwd",
+          startedAt: 0,
+          lastAliveAt: 0,
+          parentSessionId: null,
         });
 
         const result = await resolveSlashCommand("/sessions");
@@ -4141,10 +4144,13 @@ editor input
         assert.strictEqual(result, null);
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
-          `# [lasso] Saved sessions
+          `# [lasso] Sessions
 
-- **0**: 1234567890000
-  - _user_: hello
+- **test-uuid** (this session)
+  - _cwd_: /test-cwd
+  - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
+  - _alive_: yes
+  - _parent_: none
 
 `,
         );
@@ -4163,17 +4169,30 @@ editor input
       });
 
       it("prints the supervised processes for /processes", async () => {
+        actions.content.setBatAvailable(true);
         const { children } = mockBackgroundSpawn();
         startBackgroundProcess("npm run dev");
         assert(children[0] !== undefined);
         children[0].emit("exit", 3, null);
+        const { spawned } = mockPagerSpawn();
 
         const result = await resolveSlashCommand("/processes");
 
         assert.strictEqual(result, null);
-        assert.deepStrictEqual(getWrites(), [
-          "- 1: npm run dev (exit code 3)\n",
+        assert.deepStrictEqual(getWrites(), []);
+        assert.deepStrictEqual(spawned, [
+          batPagerCmd("/tmp/lasso-test-uuid.txt"),
         ]);
+        assert.strictEqual(
+          testFs._files.get("/tmp/lasso-test-uuid.txt"),
+          `# [lasso] Processes
+
+1. \`npm run dev\`
+    - _id_: 1
+    - _state_: exit code 3
+
+`,
+        );
       });
     });
 
@@ -4229,6 +4248,7 @@ editor input
 
     describe("paging commands", () => {
       it("handles /history command by opening chat history in a pager", async () => {
+        mockPagerSpawn();
         testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
         actions.conversation.setTranscript([
           {
@@ -4312,6 +4332,7 @@ log content
       });
 
       it("handles /commands command by opening commands in a pager", async () => {
+        mockPagerSpawn();
         actions.terminal.resetStdout();
         const result = await resolveSlashCommand("/commands");
         assert.strictEqual(result, null);
@@ -4344,12 +4365,14 @@ log content
 - /mcps
 - /sessions
 - /processes
+- /steer
 
 `,
         );
       });
 
       it("handles /config command by opening combined config in a pager", async () => {
+        mockPagerSpawn();
         testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
         actions.terminal.resetStdout();
         const result = await resolveSlashCommand("/config");
@@ -4474,11 +4497,11 @@ log content
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 845 (0% of context window)${RESET}\n`,
+          `${BLUE}Token count: 2,869 (28.71% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
-- Harness and MCP tools: 0
-- Base system prompt: 866
+- Harness and MCP tools: 1,880
+- Base system prompt: 989
 - Skill descriptions: 0
 `,
           "\n",
@@ -4486,6 +4509,7 @@ log content
       });
 
       it("pages the saved sessions on bare /resume without resuming", async () => {
+        actions.content.setBatAvailable(true);
         actions.terminal.resetStdout();
         const { spawned } = mockPagerSpawn();
         addSessionFile(1234567890000, {
@@ -4527,21 +4551,17 @@ log content
           }
           return testFs.writeFile(path, content);
         });
-        mockExecCalls([
-          { stdout: "delta 0.18.2" },
-          { stdout: "local diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "applied diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "context diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "skills diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "commands diff\n" },
-        ]);
+        mockReloadDiffs({
+          local: "local diff\n",
+          applied: "applied diff\n",
+          context: "context diff\n",
+          skills: "skills diff\n",
+          commands: "commands diff\n",
+        });
         const writes = mockStdoutWrites();
 
         const result = await resolveSlashCommand("/reload");
+
         assert.strictEqual(result, null);
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -4562,12 +4582,8 @@ commands diff
 
 `,
         );
-        assert.strictEqual(
-          testFs._files.has("/tmp/lasso-global-after-test-uuid.txt"),
-          false,
-        );
         assert.deepStrictEqual(writes(), [
-          `${YELLOW}▲ - Warning: using a default context window of 128,000 tokens because there is no \`contextWindowPerModel\` entry for the current model \`__MISSING__\`${RESET}\n`,
+          `${RED}‼ Failed to write to a temp file. Error: write failed${RESET}\n`,
           `${BLUE}Reading context files: ${RESET}\n`,
           `${BLUE}Reading skills: ${RESET}\n`,
           `${BLUE}Reading slash commands: ${RESET}\n`,
@@ -4577,39 +4593,37 @@ commands diff
           `${GREEN}0.0ms${RESET}`,
           `${BLUE}Reading slash commands: ${RESET}`,
           `${GREEN}0.0ms${RESET}`,
-          `${RED}‼ Failed to write to a temp file. Error: write failed${RESET}\n`,
+          "\n",
+          `${YELLOW}▲ Warnings:${RESET}\n`,
+          `${YELLOW}- A default context window of 128,000 tokens is used because there is no \`contextWindowPerModel\` entry for the current model \`__MISSING__\`${RESET}\n`,
+          "\n",
+          `${YELLOW}Suppress these warnings via the \`suppressConfigWarnings\` config option${RESET}\n`,
+          "\n",
         ]);
       });
 
       it("unlinks the before temp file when the after temp file cannot be created", async () => {
         testProcessEnv._set("LASSO_PAGER", "cat __FILE__");
-        mockPagerSpawn();
+        const { unlinked } = mockPagerSpawn();
         mock.method(fsDeps, "writeFile", (path: string, content: string) => {
           if (path === "/tmp/lasso-global-after-test-uuid.txt") {
             return Promise.reject(new Error("write failed"));
           }
           return testFs.writeFile(path, content);
         });
-        mockExecCalls([
-          { stdout: "delta 0.18.2" },
-          { stdout: "local diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "applied diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "context diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "skills diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "commands diff\n" },
-        ]);
+        mockReloadDiffs({
+          local: "local diff\n",
+          applied: "applied diff\n",
+          context: "context diff\n",
+          skills: "skills diff\n",
+          commands: "commands diff\n",
+        });
         const writes = mockStdoutWrites();
 
         const result = await resolveSlashCommand("/reload");
+
         assert.strictEqual(result, null);
-        assert.strictEqual(
-          testFs._files.has("/tmp/lasso-global-before-test-uuid.txt"),
-          false,
-        );
+        assert.ok(unlinked.includes("/tmp/lasso-global-before-test-uuid.txt"));
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
           `Local config from path: /test-cwd/.lasso/settings.yaml
@@ -4630,7 +4644,6 @@ commands diff
 `,
         );
         assert.deepStrictEqual(writes(), [
-          `${YELLOW}▲ - Warning: using a default context window of 128,000 tokens because there is no \`contextWindowPerModel\` entry for the current model \`__MISSING__\`${RESET}\n`,
           `${BLUE}Reading context files: ${RESET}\n`,
           `${BLUE}Reading skills: ${RESET}\n`,
           `${BLUE}Reading slash commands: ${RESET}\n`,
@@ -4641,6 +4654,12 @@ commands diff
           `${BLUE}Reading slash commands: ${RESET}`,
           `${GREEN}0.0ms${RESET}`,
           `${RED}‼ Failed to write to a temp file. Error: write failed${RESET}\n`,
+          "\n",
+          `${YELLOW}▲ Warnings:${RESET}\n`,
+          `${YELLOW}- A default context window of 128,000 tokens is used because there is no \`contextWindowPerModel\` entry for the current model \`__MISSING__\`${RESET}\n`,
+          "\n",
+          `${YELLOW}Suppress these warnings via the \`suppressConfigWarnings\` config option${RESET}\n`,
+          "\n",
         ]);
       });
 
@@ -4653,21 +4672,12 @@ commands diff
             contextWindowPerModel: { "gpt-4": 100_000 },
           }),
         );
-        actions.content.setContextStr("s".repeat(210_000));
-        mockExecCalls([
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-        ]);
+        testFs._dirs.add(getGlobalContextDir());
+        testFs._files.set(
+          `${getGlobalContextDir()}/AGENTS.md`,
+          "s".repeat(210_000),
+        );
+        mockReloadDiffs({});
 
         const result = await resolveSlashCommand("/reload");
 
@@ -4681,7 +4691,7 @@ commands diff
         assert(warningWrite !== undefined);
         assert.ok(
           warningWrite.startsWith(
-            `${YELLOW}▲ The current set of context, skills, and tools is 71.42% of the 100,000 token context window!`,
+            `${YELLOW}▲ The current set of context, skills, and tools is 72.9% of the 100,000 token context window!`,
           ),
         );
       });
@@ -4695,35 +4705,35 @@ commands diff
             contextWindowPerModel: { "gpt-4": 100_000 },
           }),
         );
-        actions.content.setContextStr("s".repeat(210_000));
+        testFs._dirs.add(getGlobalContextDir());
+        testFs._files.set(
+          `${getGlobalContextDir()}/AGENTS.md`,
+          "s".repeat(210_000),
+        );
         testProcessEnv._set("LASSO_PAGER", "cat __FILE__");
         mockPagerSpawn();
-        mockExecCalls([
-          { stdout: "delta 0.18.2" },
-          { stdout: "global diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "local diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "applied diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "context diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "skills diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "commands diff\n" },
-        ]);
+        mockReloadDiffs({
+          global: "global diff\n",
+          local: "local diff\n",
+          applied: "applied diff\n",
+          context: "context diff\n",
+          skills: "skills diff\n",
+          commands: "commands diff\n",
+        });
+
         const result = await resolveSlashCommand("/reload");
+
         assert.strictEqual(result, null);
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
-          `Applied config:
-applied diff
-
-Global config from path: /fake-home/.config/lasso/settings.yaml
+          `Global config from path: /fake-home/.config/lasso/settings.yaml
 global diff
 
 Local config from path: /test-cwd/.lasso/settings.yaml
 local diff
+
+Applied config:
+applied diff
 
 Agent context:
 context diff
@@ -4739,20 +4749,22 @@ commands diff
         assert.ok(
           getWrites().some((w) =>
             w.includes(
-              "The current set of context, skills, and tools is 71.42% of the 100,000 token context window!",
+              "The current set of context, skills, and tools is 72.9% of the 100,000 token context window!",
             ),
           ),
         );
       });
 
-      it("cleans up reload temp files when a diff fails and temp files are missing", async () => {
+      it("cleans up reload temp files when a diff fails", async () => {
         const err = new Error("fatal") as Error & { code: number };
         err.code = 128;
-        mockExecCalls([{ stdout: "delta 0.18.2" }, { stdout: "", error: err }]);
+        mockReloadDiffs({}, { error: err });
+        const writes = mockStdoutWrites();
+
         const result = await resolveSlashCommand("/reload");
+
         assert.strictEqual(result, null);
-        assert.deepStrictEqual(getWrites(), [
-          `${YELLOW}▲ - Warning: using a default context window of 128,000 tokens because there is no \`contextWindowPerModel\` entry for the current model \`__MISSING__\`${RESET}\n`,
+        assert.deepStrictEqual(writes(), [
           `${BLUE}Reading context files: ${RESET}\n`,
           `${BLUE}Reading skills: ${RESET}\n`,
           `${BLUE}Reading slash commands: ${RESET}\n`,
@@ -4764,30 +4776,21 @@ commands diff
           `${GREEN}0.0ms${RESET}`,
           `${RED}‼ An error occurred when getting the diff: fatal${RESET}\n`,
         ]);
-        assert.strictEqual(
-          testFs._files.has("/tmp/lasso-global-before-test-uuid.txt"),
-          false,
+        assert.deepStrictEqual(
+          [...testFs._files.keys()].filter((path) =>
+            path.startsWith("/tmp/lasso-"),
+          ),
+          [],
         );
       });
 
       it("only includes nonempty config diffs", async () => {
         testProcessEnv._set("LASSO_PAGER", "cat __FILE__");
         mockPagerSpawn();
-        mockExecCalls([
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "local diff\n" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-          { stdout: "delta 0.18.2" },
-          { stdout: "" },
-        ]);
+        mockReloadDiffs({ local: "local diff\n" });
+
         const result = await resolveSlashCommand("/reload");
+
         assert.strictEqual(result, null);
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -4830,34 +4833,23 @@ description: A test skill
         );
 
         const snapshots = new Map<string, string>();
-        mockExecCalls(
-          [
-            { stdout: "diff" },
-            { stdout: "diff" },
-            { stdout: "diff" },
-            { stdout: "diff" },
-            { stdout: "diff" },
-            { stdout: "diff" },
-          ],
-          undefined,
-          (cmd) => {
-            for (const prefix of [
-              "global",
-              "local",
-              "applied",
-              "context",
-              "skills",
-              "commands",
-            ]) {
-              if (cmd.includes(`lasso-${prefix}-after`)) {
-                snapshots.set(
-                  prefix,
-                  testFs._files.get(
-                    `/tmp/lasso-${prefix}-after-test-uuid.txt`,
-                  ) ?? "",
-                );
-              }
-            }
+        mockReloadDiffs(
+          {
+            global: "diff",
+            local: "diff",
+            applied: "diff",
+            context: "diff",
+            skills: "diff",
+            commands: "diff",
+          },
+          {
+            onDiff: (prefix) => {
+              snapshots.set(
+                prefix,
+                testFs._files.get(`/tmp/lasso-${prefix}-after-test-uuid.txt`) ??
+                  "",
+              );
+            },
           },
         );
 
@@ -4873,7 +4865,7 @@ description: A test skill
         assert.strictEqual(result, null);
         assert.deepStrictEqual(
           [...snapshots.keys()],
-          ["global", "local", "applied", "context"],
+          ["global", "local", "applied", "context", "skills", "commands"],
         );
         assert.strictEqual(
           getSnapshot("applied"),
@@ -5389,6 +5381,7 @@ Analyze carefully.`,
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}⏺${RESET} Press enter to stop recording \n`,
+        `${PURPLE}⚗ Transcribing…${RESET}\n`,
         `${RED}‼ Error while transcribing: bad audio${RESET}\n`,
       ]);
       assert.strictEqual(getState().abortControllers.recordProcess, null);
@@ -5406,6 +5399,7 @@ Analyze carefully.`,
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}⏺${RESET} Press enter to stop recording \n`,
+        `${PURPLE}⚗ Transcribing…${RESET}\n`,
         `${RED}‼ Empty transcription result${RESET}\n`,
       ]);
     });
@@ -5443,6 +5437,7 @@ Analyze carefully.`,
       assert.strictEqual(getState().abortControllers.transcription, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}⏺${RESET} Press enter to stop recording \n`,
+        `${PURPLE}⚗ Transcribing…${RESET}\n`,
       ]);
       assert.strictEqual(testFs._files.has("/tmp/lasso-test-uuid.wav"), false);
     });
@@ -5463,6 +5458,7 @@ Analyze carefully.`,
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}⏺${RESET} Press enter to stop recording \n`,
+        `${PURPLE}⚗ Transcribing…${RESET}\n`,
         `${RED}‼ Error while transcribing: bad audio${RESET}\n`,
       ]);
       assert.deepStrictEqual(
@@ -5489,7 +5485,7 @@ Analyze carefully.`,
       assert.deepStrictEqual(getWrites(), []);
       assert.deepStrictEqual(
         getState().terminal.bufferedStdoutWhileEditorOpen,
-        `${RED}‼ Error while transcribing: bad audio${RESET}\n`,
+        `${PURPLE}⚗ Transcribing…${RESET}\n${RED}‼ Error while transcribing: bad audio${RESET}\n`,
       );
       assert.strictEqual(testFs._files.has("/tmp/lasso-test-uuid.wav"), false);
     });
@@ -5569,7 +5565,7 @@ Analyze carefully.`,
         "/tmp/lasso-test-uuid.wav",
       ]);
       assert.deepStrictEqual(spawnCalls[0].options, {
-        stdio: ["ignore", "pipe", "pipe"],
+        stdio: ["ignore", "pipe", "ignore"],
       });
     });
 
@@ -5604,8 +5600,11 @@ Analyze carefully.`,
     it("rejects recordingReady when the recording process fails to spawn", async () => {
       actions.abortControllers.setRecordProcess(new AbortController());
       mockRecording({ spawnError: new Error("spawn sox ENOENT") });
-      const { recordingReady } = recordInput("/tmp/lasso-test-uuid.wav");
+      const { recordingFinished, recordingReady } = recordInput(
+        "/tmp/lasso-test-uuid.wav",
+      );
       await assert.rejects(recordingReady, { message: "spawn sox ENOENT" });
+      await assert.rejects(recordingFinished, { message: "spawn sox ENOENT" });
     });
   });
 
@@ -5619,7 +5618,7 @@ Analyze carefully.`,
       const audio = Buffer.from("recording");
       const { transcribeCalls } = mockTranscription("hi");
       const result = await transcribeInput(audio);
-      assert.strictEqual(result, "hi");
+      assert.deepStrictEqual(result, { ok: true, value: "hi" });
       assert.ok(transcribeCalls[0] !== undefined);
       assert.strictEqual(transcribeCalls[0].audio, audio);
       assert.strictEqual(transcribeCalls[0].abortSignal, controller.signal);
