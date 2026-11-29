@@ -1,5 +1,19 @@
 # Changelog
 
+## v0.20.0 - 2026-11-29
+
+- Add a headless mode: `--headless` takes one task on stdin and writes only the answer to stdout, keeping diagnostics on stderr;
+  - `--model` overrides the configured model.
+  - `--read-only` instructs the agent to only perform read-only actions.
+- Add mail between sessions via `send_mail` and `list_sessions`, polling the inbox once a second while idle, and `--wait-for-mail` to keep a session alive answering mail.
+- Add `run_in_background`, `read_process_output`, `stop_process` and `list_processes` tools for background commands.
+- Add the `/sessions` and `/processes` commands, resume a session by zero-based index, and show saved sessions on bare `/resume`.
+- Discover skills and custom slash commands in `.agents` directories, alongside `customSkillDirs` and `customSlashCommandDirs`.
+- Store usage in SQLite at `lasso.db` instead of `usage.json`.
+- Open the editor when typing during startup or while the API loads.
+- Skip skills that disable model invocation.
+- Standardize status markers, and pass markdown to `bat` unformatted since `prettier` is now dev-only.
+
 ## v0.19.0 - 2026-11-15
 
 - Show transcription status while output is buffered during recording.
