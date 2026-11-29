@@ -167,12 +167,10 @@ export async function executeWebFetchHtmlTool(
   headers.append("User-Agent", userAgent);
   headers.append("Accept", "text/html");
 
-  const fetchResult = await tryCatchAsync(
-    fetch(href, {
-      headers,
-      ...(signal === undefined ? {} : { signal }),
-    }),
-  );
+  const requestOptions: RequestInit = { headers };
+  if (signal !== undefined) requestOptions.signal = signal;
+
+  const fetchResult = await tryCatchAsync(fetch(href, requestOptions));
 
   if (!fetchResult.ok) {
     if (isAbortError(fetchResult.error)) {
@@ -299,12 +297,10 @@ export async function executeWebFetchJsonTool(
   headers.append("User-Agent", userAgent);
   headers.append("Accept", "application/json");
 
-  const fetchResult = await tryCatchAsync(
-    fetch(href, {
-      headers,
-      ...(signal === undefined ? {} : { signal }),
-    }),
-  );
+  const requestOptions: RequestInit = { headers };
+  if (signal !== undefined) requestOptions.signal = signal;
+
+  const fetchResult = await tryCatchAsync(fetch(href, requestOptions));
 
   if (!fetchResult.ok) {
     if (isAbortError(fetchResult.error)) {

@@ -1,4 +1,5 @@
 import { constants } from "node:os";
+import type { SpawnOptions } from "node:child_process";
 import { childProcessDeps, processDeps } from "./deps.ts";
 import { tryCatch } from "./utils.ts";
 
@@ -70,17 +71,18 @@ export function runInBackground(
   command: string,
   options: RunInBackgroundOptions,
 ): string | null {
-  const child = childProcessDeps.spawn(command, {
+  const spawnOptions: SpawnOptions = {
     shell: "/bin/bash",
     detached: true,
     stdio:
       options.stdin === undefined
         ? ["ignore", "pipe", "pipe"]
         : ["pipe", "pipe", "pipe"],
-    ...(options.env === undefined
-      ? {}
-      : { env: processDeps.env.merge(options.env) }),
-  });
+  };
+  if (options.env !== undefined) {
+    spawnOptions.env = processDeps.env.merge(options.env);
+  }
+  const child = childProcessDeps.spawn(command, spawnOptions);
   const pid = child.pid;
   if (pid === undefined) return null;
   child.unref();

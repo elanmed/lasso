@@ -54,25 +54,28 @@ export function getLanguageModel(model = getState().config.model) {
       }).chatModel(model);
     }
     case "anthropic": {
-      return createAnthropic({
+      const options: Parameters<typeof createAnthropic>[0] = {
         apiKey,
         headers,
-        ...(baseURL === undefined ? {} : { baseURL }),
-      })(model);
+      };
+      if (baseURL !== undefined) options.baseURL = baseURL;
+      return createAnthropic(options)(model);
     }
     case "openai": {
-      return createOpenAI({
+      const options: Parameters<typeof createOpenAI>[0] = {
         apiKey,
         headers,
-        ...(baseURL === undefined ? {} : { baseURL }),
-      })(model);
+      };
+      if (baseURL !== undefined) options.baseURL = baseURL;
+      return createOpenAI(options)(model);
     }
     case "google": {
-      return createGoogle({
+      const options: Parameters<typeof createGoogle>[0] = {
         apiKey,
         headers,
-        ...(baseURL === undefined ? {} : { baseURL }),
-      })(model);
+      };
+      if (baseURL !== undefined) options.baseURL = baseURL;
+      return createGoogle(options)(model);
     }
     default: {
       sdkProvider satisfies never;
@@ -90,20 +93,18 @@ export function getTranscriptionProvider() {
 
   switch (transcriptionSdkProvider) {
     case "openai": {
-      return createOpenAI({
-        apiKey,
-        ...(transcriptionBaseURL === undefined
-          ? {}
-          : { baseURL: transcriptionBaseURL }),
-      });
+      const options: Parameters<typeof createOpenAI>[0] = { apiKey };
+      if (transcriptionBaseURL !== undefined) {
+        options.baseURL = transcriptionBaseURL;
+      }
+      return createOpenAI(options);
     }
     case "google": {
-      return createGoogle({
-        apiKey,
-        ...(transcriptionBaseURL === undefined
-          ? {}
-          : { baseURL: transcriptionBaseURL }),
-      });
+      const options: Parameters<typeof createGoogle>[0] = { apiKey };
+      if (transcriptionBaseURL !== undefined) {
+        options.baseURL = transcriptionBaseURL;
+      }
+      return createGoogle(options);
     }
     default: {
       transcriptionSdkProvider satisfies never;

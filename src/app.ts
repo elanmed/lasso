@@ -300,12 +300,12 @@ export async function getSkillJSON(skillMdPath: string) {
     dir: dirname(skillMdPath),
     name: parseResult.data.name,
     description: parseResult.data.description,
-    ...(parseResult.data["disable-model-invocation"] === undefined
-      ? {}
-      : {
-          disableModelInvocation: parseResult.data["disable-model-invocation"],
-        }),
   };
+
+  if (parseResult.data["disable-model-invocation"] !== undefined) {
+    skill.disableModelInvocation = parseResult.data["disable-model-invocation"];
+  }
+
   return skill;
 }
 
