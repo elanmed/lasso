@@ -61,6 +61,7 @@ import {
   baseBatFlags,
   execGitDiff,
   getUnicodeChar,
+  clearPromptLine,
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
 import {
@@ -984,11 +985,11 @@ export async function pageMail({ isTyped = false }: SpacingOpts = {}) {
       const body = normalizeNewline(entry.body, { count: 0 });
 
       if (entry.direction === "sent") {
-        return `${getUnicodeChar("→")} sent to ${entry.recipients.join(", ")} · ${getPrettyDate(entry.createdAt)}\n${body}`;
+        return `**${getUnicodeChar("→")} sent to ${entry.recipients.join(", ")}** · _${getPrettyDate(entry.createdAt)}_\n${body}`;
       }
 
       const deliveredSuffix = entry.delivered ? "" : " · not yet delivered";
-      return `${getUnicodeChar("←")} received from ${entry.senderSessionId} · ${getPrettyDate(entry.createdAt)}${deliveredSuffix}\n${body}`;
+      return `**${getUnicodeChar("←")} received from ${entry.senderSessionId}** · _${getPrettyDate(entry.createdAt)}_${deliveredSuffix}\n${body}`;
     })
     .toReversed()
     .join("\n\n---\n\n");
@@ -2094,9 +2095,7 @@ async function openEditor(
   }
   const editorContent = await editorContentPromise;
   if (clearReadlineLine) {
-    // `\r` returns to column 0
-    // `\u001b[2K` erases the line without redrawing the prompt
-    mutedStdout.write("\r\u001b[2K");
+    clearPromptLine();
   }
   if (editorContent === null) {
     redrawPendingQuestion(rl);

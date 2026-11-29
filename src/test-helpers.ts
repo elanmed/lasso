@@ -1045,6 +1045,10 @@ export function mockFailingDatabase(message = "database is locked") {
   });
 }
 
+export function mockPendingQuestion() {
+  actions.abortControllers.setQuestion(new AbortController());
+}
+
 export function makeCliOptions(overrides: Partial<CliOptions> = {}) {
   return {
     headless: true,

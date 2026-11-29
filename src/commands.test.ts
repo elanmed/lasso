@@ -2047,17 +2047,17 @@ older content
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Mail
 
-← received from other-session · Jan 1, 1970, 12:00:03 AM · not yet delivered
+**← received from other-session** · _Jan 1, 1970, 12:00:03 AM_ · not yet delivered
 still there?
 
 ---
 
-→ sent to other-session · Jan 1, 1970, 12:00:02 AM
+**→ sent to other-session** · _Jan 1, 1970, 12:00:02 AM_
 pong
 
 ---
 
-← received from other-session · Jan 1, 1970, 12:00:01 AM
+**← received from other-session** · _Jan 1, 1970, 12:00:01 AM_
 ping
 
 `,
@@ -2112,7 +2112,7 @@ ping
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Mail
 
-→ sent to other-session, third-session · Jan 1, 1970, 12:00:00 AM
+**→ sent to other-session, third-session** · _Jan 1, 1970, 12:00:00 AM_
 fyi
 
 `,
@@ -2158,7 +2158,7 @@ fyi
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Mail
 
-> sent to other-session · Jan 1, 1970, 12:00:00 AM
+**> sent to other-session** · _Jan 1, 1970, 12:00:00 AM_
 pong
 
 `,

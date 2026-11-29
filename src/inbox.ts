@@ -1,14 +1,14 @@
 import { resolveUserInput } from "./app.ts";
 import { redrawPendingQuestion } from "./commands.ts";
 import { advanceCursorTo, readNewMail, type Mail } from "./mail.ts";
-import { mailPrint } from "./printing.ts";
+import { clearPromptLine, mailPrint } from "./printing.ts";
 import {
   deleteSession,
   registerSession,
   startSessionHeartbeat,
 } from "./sessions.ts";
 import { formatCount } from "./utils.ts";
-import { actions, getState } from "./state.ts";
+import { actions, getState, isQuestionPending } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1_000;
 
@@ -32,6 +32,7 @@ export function stageMail(mail: Mail[]) {
     .join("\n\n");
 
   const senderCount = new Set(mail.map((item) => item.senderSessionId)).size;
+  if (isQuestionPending()) clearPromptLine();
   mailPrint(
     "incoming",
     `Mail: ${formatCount("message", "messages", mail.length)} from ${formatCount("session", "sessions", senderCount)}`,
