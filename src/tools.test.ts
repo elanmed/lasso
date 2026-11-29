@@ -365,7 +365,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", "hello");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}hello${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}hello${RESET}\n`,
       ]);
     });
 
@@ -373,7 +374,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", "one\n\ntwo");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}one\ntwo${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}one\ntwo${RESET}\n`,
       ]);
     });
 
@@ -381,7 +383,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", "a\n\n\n\nb\nc", { maxLines: 3 });
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}a\nb\nc${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}a\nb\nc${RESET}\n`,
       ]);
     });
 
@@ -389,7 +392,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", "one\ntwo\nthree\nfour\nfive\nsix");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}one\ntwo\nthree\nfour…${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}one\ntwo\nthree\nfour…${RESET}\n`,
       ]);
     });
 
@@ -397,7 +401,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", "  one\ntwo  ");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}one\ntwo${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}one\ntwo${RESET}\n`,
       ]);
     });
 
@@ -405,7 +410,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", "one\ntwo\nthree", { maxLines: 2 });
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}one\ntwo…${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}one\ntwo…${RESET}\n`,
       ]);
     });
 
@@ -413,7 +419,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", `${"a".repeat(500)}b`);
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}${"a".repeat(391)}…${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}${"a".repeat(391)}…${RESET}\n`,
       ]);
     });
 
@@ -421,7 +428,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", `${"a".repeat(499)}\nb`);
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}${"a".repeat(391)}…${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}${"a".repeat(391)}…${RESET}\n`,
       ]);
     });
 
@@ -429,7 +437,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", "a".repeat(250), { maxLines: 2 });
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}${"a".repeat(191)}…${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}${"a".repeat(191)}…${RESET}\n`,
       ]);
     });
 
@@ -437,7 +446,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", "a".repeat(392));
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}${"a".repeat(392)}${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}${"a".repeat(392)}${RESET}\n`,
       ]);
     });
 
@@ -445,7 +455,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", `${"a".repeat(392)}  `);
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}${"a".repeat(392)}${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}${"a".repeat(392)}${RESET}\n`,
       ]);
     });
 
@@ -453,7 +464,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", `${"a".repeat(390)}    b`);
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}${"a".repeat(390)}…${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}${"a".repeat(390)}…${RESET}\n`,
       ]);
     });
 
@@ -462,7 +474,8 @@ describe("tools", () => {
       const getWrites = mockStdoutWrites();
       toolPrint("bash", "one\ntwo\nthree", { maxLines: 2 });
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}* ${BOLD}bash${BOLD_RESET}: ${GREY}one\ntwo~${RESET}${RESET}\n`,
+        `${BLUE}* ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+        `${GREY}one\ntwo~${RESET}\n`,
       ]);
     });
   });
@@ -627,7 +640,8 @@ describe("tools", () => {
       assert.strictEqual(testFs._dirs.has(getWebpagesDir()), true);
       assert.strictEqual(testFs._files.get(filePath)?.length, 30_004);
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}web_fetch_html${BOLD_RESET}: ${GREY}Webpage markdown written to ${filePath} because it exceeded 10,000 tokens${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}web_fetch_html${BOLD_RESET}: ${RESET}`,
+        `${GREY}Webpage markdown written to ${filePath} because it exceeded 10,000 tokens${RESET}\n`,
       ]);
     });
 
@@ -687,7 +701,8 @@ describe("tools", () => {
           "HTTP 500: Internal Server Error when fetching https://example.com/broken",
       });
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}HTTP 500${BOLD_RESET}: ${GREY}https://example.com/broken${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}HTTP 500${BOLD_RESET}: ${RESET}`,
+        `${GREY}https://example.com/broken${RESET}\n`,
       ]);
     });
 
@@ -786,7 +801,8 @@ describe("tools", () => {
           "HTTP 404: Not Found when fetching https://api.example.com/missing",
       });
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}HTTP 404${BOLD_RESET}: ${GREY}https://api.example.com/missing${RESET}${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}HTTP 404${BOLD_RESET}: ${RESET}`,
+        `${GREY}https://api.example.com/missing${RESET}\n`,
       ]);
     });
 

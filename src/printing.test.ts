@@ -15,6 +15,7 @@ import {
   truncateExactLine,
   truncateLines,
   getUnicodeChar,
+  mailPrint,
   createTempFile,
   executeBat,
   execGitDiff,
@@ -117,6 +118,42 @@ describe("print", () => {
       const getWrites = mockStdoutWrites();
       print.tool("bash");
       assert.deepStrictEqual(getWrites(), [`${BLUE}* bash${RESET}\n`]);
+    });
+
+    it("adds the envelope marker to blue mail output", () => {
+      const getWrites = mockStdoutWrites();
+      print.mail("Mail: 2 messages from 1 session");
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}✉ Mail: 2 messages from 1 session${RESET}\n`,
+      ]);
+    });
+
+    it("prints outgoing mail with a forward arrow and a grey body", () => {
+      const getWrites = mockStdoutWrites();
+      mailPrint("outgoing", "Mail to 2 sessions", "port the parser");
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}✉ → ${BOLD}Mail to 2 sessions${BOLD_RESET}${RESET}\n`,
+        `${GREY}port the parser${RESET}\n`,
+      ]);
+    });
+
+    it("prints incoming mail with a back arrow and a grey body", () => {
+      const getWrites = mockStdoutWrites();
+      mailPrint("incoming", "Mail: 1 message from 1 session", "on it");
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}✉ ← ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n`,
+        `${GREY}on it${RESET}\n`,
+      ]);
+    });
+
+    it("replaces the envelope and arrows in ASCII mode", () => {
+      actions.config.setAsciiOnly(true);
+      const getWrites = mockStdoutWrites();
+      mailPrint("incoming", "Mail: 1 message from 1 session", "on it");
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}@ < ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n`,
+        `${GREY}on it${RESET}\n`,
+      ]);
     });
   });
   describe("startLoadingState", () => {

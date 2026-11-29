@@ -5,6 +5,9 @@ import { readNewMail, sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
 import {
   BLUE,
+  BOLD,
+  BOLD_RESET,
+  GREY,
   mockClearInterval,
   mockFailingDatabase,
   mockSetInterval,
@@ -50,13 +53,8 @@ other-session at 1970-01-01T00:00:01.000Z:
 second`,
     );
     assert.deepStrictEqual(getWrites(), [
-      `${BLUE}Mail: 2 messages from 1 session${RESET}`,
-      `other-session at 1970-01-01T00:00:01.000Z:
-first
-
-other-session at 1970-01-01T00:00:01.000Z:
-second
-`,
+      `${BLUE}✉ ← ${BOLD}Mail: 2 messages from 1 session${BOLD_RESET}${RESET}\n`,
+      `${GREY}other-session at 1970-01-01T00:00:01.000Z:\nfirst\nother-session at 1970-01-01T00:00:01.000Z:\nsecond${RESET}\n`,
     ]);
   });
 

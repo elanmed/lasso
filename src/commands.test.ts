@@ -1481,7 +1481,8 @@ second
         charLength: 0,
       });
       assert.deepStrictEqual(getWrites(), [
-        `${PURPLE}⚗ Resuming session: ${GREY}1234567890000${RESET}${RESET}\n`,
+        `${PURPLE}⚗ Resuming session: ${RESET}`,
+        `${GREY}1234567890000${RESET}\n`,
       ]);
     });
 
@@ -1504,7 +1505,8 @@ second
         { role: "user", content: "newer" },
       ]);
       assert.deepStrictEqual(getWrites(), [
-        `${PURPLE}⚗ Resuming session: ${GREY}1234567899999${RESET}${RESET}\n`,
+        `${PURPLE}⚗ Resuming session: ${RESET}`,
+        `${GREY}1234567899999${RESET}\n`,
       ]);
     });
 
@@ -4892,7 +4894,8 @@ hello
         const result = await resolveSlashCommand("/custom");
         assert.strictEqual(result, "custom command content");
         assert.deepStrictEqual(getWrites(), [
-          `${PURPLE}⚗ ${BOLD}Executing command${BOLD_RESET}:${GREY} /custom${RESET}${RESET}\n`,
+          `${PURPLE}⚗ ${BOLD}Executing command${BOLD_RESET}:${RESET}`,
+          `${GREY} /custom${RESET}\n`,
         ]);
       });
 
@@ -4915,7 +4918,8 @@ hello
         const result = await resolveSlashCommand("/analyze");
         assert.strictEqual(result, "custom command content");
         assert.deepStrictEqual(getWrites(), [
-          `${PURPLE}⚗ ${BOLD}Executing command${BOLD_RESET}:${GREY} /analyze${RESET}${RESET}\n`,
+          `${PURPLE}⚗ ${BOLD}Executing command${BOLD_RESET}:${RESET}`,
+          `${GREY} /analyze${RESET}\n`,
         ]);
       });
 
@@ -4985,7 +4989,8 @@ custom command content`,
         const result = await resolveSlashCommand("/analyze");
         assert.strictEqual(result, "Analyze carefully.");
         assert.deepStrictEqual(getWrites(), [
-          `${PURPLE}⚗ ${BOLD}Executing skill${BOLD_RESET}: /${GREY}analyze${RESET}${RESET}\n`,
+          `${PURPLE}⚗ ${BOLD}Executing skill${BOLD_RESET}:${RESET}`,
+          `${GREY} /analyze${RESET}\n`,
         ]);
       });
 

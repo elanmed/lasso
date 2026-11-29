@@ -28,6 +28,9 @@ export function getUnicodeChar(char: string) {
     ["▲"]: "!",
     ["‼"]: "!",
     ["⚗"]: ">",
+    ["✉"]: "@",
+    ["→"]: ">",
+    ["←"]: "<",
   };
   assertAtRuntime(char in map);
   const replacement = map[char as keyof typeof map];
@@ -82,6 +85,8 @@ export const print = {
     buildColorPrint()(text, "blue", opts),
   tool: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint(getUnicodeChar("⚙"))(text, "blue", opts),
+  mail: (text: string, opts: PrintOpts = {}) =>
+    buildColorPrint(getUnicodeChar("✉"))(text, "blue", opts),
   infoSubtle: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint()(text, "grey", opts),
   warning: (text: string, opts: PrintOpts = {}) =>
@@ -485,12 +490,27 @@ export function toolPrint(
   const prefixWidth = `⚙ ${label}: `.length;
   const maxChars = Math.max(1, maxLines * 100 - prefixWidth);
 
-  print.tool(
-    `${bold(label)}: ${wrapInColor(truncateLines(detail, { maxLines, maxChars }), "grey")}`,
-  );
+  print.tool(`${bold(label)}: `, { appendNewline: false });
+  print.infoSubtle(truncateLines(detail, { maxLines, maxChars }));
 }
 
 export type ToolPrint = typeof toolPrint;
+
+export type MailDirection = "incoming" | "outgoing";
+
+export function mailPrint(
+  direction: MailDirection,
+  label: string,
+  detail: string,
+  { maxLines = 4 }: { maxLines?: number } = {},
+) {
+  const arrow = getUnicodeChar(direction === "outgoing" ? "→" : "←");
+  const prefixWidth = `✉ ${arrow} ${label}: `.length;
+  const maxChars = Math.max(1, maxLines * 100 - prefixWidth);
+
+  print.mail(`${arrow} ${bold(label)}`);
+  print.infoSubtle(truncateLines(detail, { maxLines, maxChars }));
+}
 
 export async function wrapToOpenNonBlockingProcess<T>(
   cb: () => Promise<T>,

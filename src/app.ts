@@ -23,6 +23,7 @@ import {
   gitGlobWithFallback,
   writeDebugLog,
   bold,
+  formatCount,
   wrapInColor,
 } from "./utils.ts";
 import { purgeExpiredMail } from "./mail.ts";
@@ -54,6 +55,7 @@ import {
   startLoadingState,
   stopLoadingState,
   printSessionStartDate,
+  mailPrint,
   toolPrint,
   streamingSupportedWithSpacing,
   createFencePrint,
@@ -93,6 +95,7 @@ import {
   mcpListResourcesSchema,
   mcpReadResourceSchema,
   readImageSchema,
+  sendMailToolSchema,
   timeoutSettings,
   webFetchToolSchema,
 } from "./tools.ts";
@@ -511,6 +514,15 @@ export async function resolveApiCall(userInput: string) {
           case "read_image": {
             const input = readImageSchema.parse(toolCall.input);
             toolPrint("read_image", input.filePath);
+            break;
+          }
+          case "send_mail": {
+            const input = sendMailToolSchema.parse(toolCall.input);
+            mailPrint(
+              "outgoing",
+              `Mail to ${formatCount("session", "sessions", input.recipients.length)}`,
+              input.body,
+            );
             break;
           }
           case "launch_blocking_subagent": {

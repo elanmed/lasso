@@ -833,9 +833,8 @@ export async function resume(args: string) {
     }
     const success = await resumeFromSessionFile(absolutePath);
     if (success) {
-      print.doing(
-        `Resuming session: ${wrapInColor(String(sessionFile.timestampMs), "grey")}`,
-      );
+      print.doing("Resuming session: ", { appendNewline: false });
+      print.infoSubtle(String(sessionFile.timestampMs));
       return "Continue";
     }
     return null;
@@ -1656,9 +1655,8 @@ function resolveCustomSlashCommand(commandStr: string): SlashCommandOutcome {
     ({ name }) => name === command,
   );
   if (matchedCommand !== undefined) {
-    print.doing(
-      `${bold("Executing command")}:${wrapInColor(" /".concat(command), "grey")}`,
-    );
+    print.doing(`${bold("Executing command")}:`, { appendNewline: false });
+    print.infoSubtle(" /".concat(command));
     return {
       handled: true,
       inputFromCommand: getCustomSlashCommandInput({
@@ -1672,9 +1670,8 @@ function resolveCustomSlashCommand(commandStr: string): SlashCommandOutcome {
     ({ name }) => name === command,
   );
   if (matchedSkill !== undefined) {
-    print.doing(
-      `${bold("Executing skill")}:${wrapInColor(" /".concat(command), "grey")}`,
-    );
+    print.doing(`${bold("Executing skill")}:`, { appendNewline: false });
+    print.infoSubtle(" /".concat(command));
     return {
       handled: true,
       inputFromCommand: getSkillInput({

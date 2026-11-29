@@ -1,7 +1,7 @@
 import { resolveUserInput } from "./app.ts";
 import { redrawPendingQuestion } from "./commands.ts";
 import { advanceCursorTo, readNewMail, type Mail } from "./mail.ts";
-import { print } from "./printing.ts";
+import { mailPrint } from "./printing.ts";
 import {
   deleteSession,
   registerSession,
@@ -32,11 +32,11 @@ export function stageMail(mail: Mail[]) {
     .join("\n\n");
 
   const senderCount = new Set(mail.map((item) => item.senderSessionId)).size;
-  print.info(
+  mailPrint(
+    "incoming",
     `Mail: ${formatCount("message", "messages", mail.length)} from ${formatCount("session", "sessions", senderCount)}`,
-    { appendNewline: false },
+    mailTurn,
   );
-  print.plain(mailTurn);
 
   const lastMail = mail[mail.length - 1];
   if (lastMail !== undefined) {

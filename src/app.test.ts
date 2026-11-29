@@ -644,7 +644,30 @@ describe("api", () => {
         });
         await resolveApiCall("hello");
         assert.deepStrictEqual(getWrites(), [
-          `${BLUE}⚙ ${BOLD}[mcp] mcp_tool${BOLD_RESET}: ${GREY}{"a":1}${RESET}${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}[mcp] mcp_tool${BOLD_RESET}: ${RESET}`,
+          `${GREY}{"a":1}${RESET}\n`,
+        ]);
+      });
+
+      it("prints outgoing mail on send_mail tool call start", async () => {
+        const getWrites = mockStdoutWrites();
+        mockGenerateText(async (options: Record<string, unknown>) => {
+          const onStart = options["onToolExecutionStart"] as (
+            arg: Record<string, unknown>,
+          ) => Promise<unknown>;
+          await onStart({
+            toolCall: {
+              toolName: "send_mail",
+              toolCallId: "call-13",
+              input: { recipients: ["other-session"], body: "port the parser" },
+            },
+          });
+          return Promise.resolve(makeGenerateTextResult());
+        });
+        await resolveApiCall("hello");
+        assert.deepStrictEqual(getWrites(), [
+          `${BLUE}✉ → ${BOLD}Mail to 1 session${BOLD_RESET}${RESET}\n`,
+          `${GREY}port the parser${RESET}\n`,
         ]);
       });
 
@@ -665,7 +688,8 @@ describe("api", () => {
         });
         await resolveApiCall("hello");
         assert.deepStrictEqual(getWrites(), [
-          `${BLUE}⚙ ${BOLD}load_skill${BOLD_RESET}: ${GREY}demo${RESET}${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}load_skill${BOLD_RESET}: ${RESET}`,
+          `${GREY}demo${RESET}\n`,
         ]);
       });
 
@@ -693,8 +717,10 @@ describe("api", () => {
         });
         await resolveApiCall("hello");
         assert.deepStrictEqual(getWrites(), [
-          `${BLUE}⚙ ${BOLD}web_fetch_html${BOLD_RESET}: ${GREY}https://example.com${RESET}${RESET}\n`,
-          `${BLUE}⚙ ${BOLD}web_fetch_json${BOLD_RESET}: ${GREY}https://example.com/api${RESET}${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}web_fetch_html${BOLD_RESET}: ${RESET}`,
+          `${GREY}https://example.com${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}web_fetch_json${BOLD_RESET}: ${RESET}`,
+          `${GREY}https://example.com/api${RESET}\n`,
         ]);
       });
 
@@ -729,8 +755,10 @@ describe("api", () => {
         });
         await resolveApiCall("hello");
         assert.deepStrictEqual(getWrites(), [
-          `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${GREY}[claude-sonnet-4-20250514] investigate tests${RESET}${RESET}\n`,
-          `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${GREY}[claude-sonnet-4-20250514] write code${RESET}${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${RESET}`,
+          `${GREY}[claude-sonnet-4-20250514] investigate tests${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${RESET}`,
+          `${GREY}[claude-sonnet-4-20250514] write code${RESET}\n`,
         ]);
       });
     });
@@ -843,7 +871,8 @@ describe("api", () => {
         mockExec({ stdout: "+added line" });
         await resolveApiCall("edit file");
         assert.deepStrictEqual(getWrites(), [
-          `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${GREY}write${RESET}${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}`,
+          `${GREY}write${RESET}\n`,
           "\n",
           `${GREY}━━ ${BOLD}File change: /test/file.txt${BOLD_RESET} ━━${RESET}\n`,
           `+added line\n\n`,

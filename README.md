@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~8,900 lines of source code, ~20,100 lines of tests
+- **Minimal**: ~8,900 lines of source code, ~20,200 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -425,7 +425,7 @@ stdout carries the final answer and nothing else — not even a trailing newline
 echo "list the TODO comments" | lasso --headless > todos.txt
 ```
 
-stderr carries warnings and errors only; tool prints, diffs, and loading states are suppressed. Note that `pnpm run` echoes the command it runs to stderr, so use `pnpm run --silent` or call `node src/index.ts --headless` when you want stderr to contain only lasso's own diagnostics. The exit code is `0` when the turn produced an answer and `1` when it did not, such as when the API call fails.
+stderr carries warnings and errors only; tool prints, diffs, and loading states are suppressed. The exit code is`0` when the turn produced an answer and `1` when it did not.
 
 `--wait-for-mail` keeps the process alive after its task so other sessions can reach it by mail. It polls its inbox every second, and each batch of new mail becomes one turn whose answer goes on stdout. The heartbeat keeps running throughout, and the process exits on `SIGTERM` — how a parent stops a non-blocking subagent — deleting its session row on the way out.
 
