@@ -38,7 +38,11 @@ export function buildSubagentCommand({
   ].join(" ");
 }
 
-export function launchSubagent({ prompt, model, readOnly }: SubagentTask) {
+export function launchNonBlockingSubagent({
+  prompt,
+  model,
+  readOnly,
+}: SubagentTask) {
   return runInBackground(
     buildSubagentCommand({ model, readOnly, waitForMail: true }),
     {

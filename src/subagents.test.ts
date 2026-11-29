@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import {
   buildSubagentCommand,
-  launchSubagent,
+  launchNonBlockingSubagent,
   runSubagentTask,
 } from "./subagents.ts";
 import { childProcessDeps } from "./deps.ts";
@@ -88,7 +88,7 @@ describe("subagents", () => {
     });
   });
 
-  describe("launchSubagent", () => {
+  describe("launchNonBlockingSubagent", () => {
     it("starts a headless child with the coordinated task on stdin", () => {
       const { spawnCalls, children } = mockBackgroundSpawn();
       mockSubagentPaths({
@@ -96,7 +96,7 @@ describe("subagents", () => {
         scriptPath: "/repo/src/index.ts",
       });
 
-      const id = launchSubagent({
+      const id = launchNonBlockingSubagent({
         prompt: "port the parser",
         model: "test-model",
         readOnly: true,

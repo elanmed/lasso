@@ -16,7 +16,7 @@ import {
 } from "./utils.ts";
 import { listSessions } from "./sessions.ts";
 import { sendMail } from "./mail.ts";
-import { launchSubagent, runSubagentTask } from "./subagents.ts";
+import { launchNonBlockingSubagent, runSubagentTask } from "./subagents.ts";
 import {
   listProcesses,
   readProcessOutput,
@@ -604,13 +604,15 @@ export const createSubagentTaskSchema = z.object({
   model: subagentModelSchema,
 });
 
-export const createSubagentToolSchema = z.object({
+export const launchBlockingSubagentToolSchema = z.object({
   tasks: z
     .array(createSubagentTaskSchema)
     .describe("The independent subagent tasks to run in parallel"),
 });
 
-export type CreateSubagentTool = z.infer<typeof createSubagentToolSchema>;
+export type LaunchBlockingSubagentTool = z.infer<
+  typeof launchBlockingSubagentToolSchema
+>;
 
 export type CreateSubagentTask = z.infer<typeof createSubagentTaskSchema>;
 
@@ -728,8 +730,8 @@ export function createToolCallDiffer() {
   };
 }
 
-export async function createSubagentTool(
-  { tasks }: CreateSubagentTool,
+export async function launchBlockingSubagentTool(
+  { tasks }: LaunchBlockingSubagentTool,
   signal?: AbortSignal,
 ): Promise<ToolResult> {
   const results = await Promise.all(
@@ -797,7 +799,21 @@ const mailAndSessionTools = {
 
 const processIdSchema = z
   .string()
-  .describe("The process id returned by run_in_background");
+  .describe(
+    "The process id returned by run_in_background or launch_non_blocking_subagent",
+  );
+
+function stopSupervisedProcess(id: string): ToolResult {
+  const output = readProcessOutput(id);
+  if (output === null) {
+    return { content: `No process with id ${id}`, isError: true };
+  }
+  if (!output.isRunning) {
+    return { content: `Process ${id} is not running`, isError: true };
+  }
+  stopProcess(id);
+  return { content: `Stopped process ${id}`, isError: false };
+}
 
 const backgroundProcessTools = {
   run_in_background: tool({
@@ -830,17 +846,7 @@ const backgroundProcessTools = {
     description:
       "Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period",
     inputSchema: z.object({ id: processIdSchema }),
-    execute: ({ id }) => {
-      const output = readProcessOutput(id);
-      if (output === null) {
-        return { content: `No process with id ${id}`, isError: true };
-      }
-      if (!output.isRunning) {
-        return { content: `Process ${id} is not running`, isError: true };
-      }
-      stopProcess(id);
-      return { content: `Stopped process ${id}`, isError: false };
-    },
+    execute: ({ id }) => stopSupervisedProcess(id),
   }),
   list_processes: tool({
     description:
@@ -853,8 +859,8 @@ const backgroundProcessTools = {
   }),
 };
 
-const launchSubagentTools = {
-  launch_subagent: tool({
+const nonBlockingSubagentTools = {
+  launch_non_blocking_subagent: tool({
     description:
       "Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately",
     inputSchema: z.object({
@@ -868,7 +874,7 @@ const launchSubagentTools = {
         ),
     }),
     execute: ({ prompt, model, readOnly }) => {
-      const id = launchSubagent({
+      const id = launchNonBlockingSubagent({
         prompt,
         model,
         readOnly: readOnly === true,
@@ -879,14 +885,20 @@ const launchSubagentTools = {
       return { content: id, isError: false };
     },
   }),
+  stop_non_blocking_subagent: tool({
+    description:
+      "Stop a non-blocking subagent by the process id launch_non_blocking_subagent returned; this is the same signal path as stop_process",
+    inputSchema: z.object({ id: processIdSchema }),
+    execute: ({ id }) => stopSupervisedProcess(id),
+  }),
 };
 
-const createSubagentTools = {
-  create_subagent: tool({
+const blockingSubagentTools = {
+  launch_blocking_subagent: tool({
     description:
       "Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.",
-    inputSchema: createSubagentToolSchema,
-    execute: (args, opts) => createSubagentTool(args, opts.abortSignal),
+    inputSchema: launchBlockingSubagentToolSchema,
+    execute: (args, opts) => launchBlockingSubagentTool(args, opts.abortSignal),
   }),
 };
 
@@ -899,8 +911,8 @@ const baseAgentTools = {
 export const harnessTools = {
   ...baseAgentTools,
   ...backgroundProcessTools,
-  ...launchSubagentTools,
-  ...createSubagentTools,
+  ...nonBlockingSubagentTools,
+  ...blockingSubagentTools,
 };
 
 export function getBaseAgentTools() {

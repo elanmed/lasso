@@ -4,7 +4,7 @@ import crypto from "node:crypto";
 import { z } from "zod";
 import {
   createSubagentTaskSchema,
-  createSubagentTool,
+  launchBlockingSubagentTool,
   harnessTools,
   stringifyTools,
   timeoutSettings,
@@ -70,7 +70,7 @@ function executeWebFetchJsonTool(
 }
 
 describe("tool timeout settings", () => {
-  it("sets explicit timeouts for each tool except create_subagent", () => {
+  it("sets explicit timeouts for each tool except launch_blocking_subagent", () => {
     assert.deepStrictEqual(timeoutSettings, {
       tools: {
         bashMs: 180_000,
@@ -935,12 +935,13 @@ describe("tools", () => {
         "read_process_output",
         "stop_process",
         "list_processes",
-        "launch_subagent",
-        "create_subagent",
+        "launch_non_blocking_subagent",
+        "stop_non_blocking_subagent",
+        "launch_blocking_subagent",
       ]);
     });
 
-    it("drops create_subagent in read-only mode", () => {
+    it("drops the subagent launch and stop tools in read-only mode", () => {
       actions.terminal.setIsReadOnly(true);
 
       assert.deepStrictEqual(Object.keys(getBaseAgentTools()), [
@@ -1180,7 +1181,7 @@ describe("tools", () => {
     });
   });
 
-  describe("launch_subagent", () => {
+  describe("launch_non_blocking_subagent", () => {
     beforeEach(() => {
       stopAllProcesses();
       mockSubagentPaths();
@@ -1189,7 +1190,7 @@ describe("tools", () => {
     it("starts a non-blocking subagent and returns its process id", async () => {
       const { spawnCalls } = mockBackgroundSpawn();
 
-      const result = await harnessTools.launch_subagent.execute(
+      const result = await harnessTools.launch_non_blocking_subagent.execute(
         { prompt: "port the parser", model: "subagent-model" },
         {} as never,
       );
@@ -1215,7 +1216,7 @@ describe("tools", () => {
     it("passes --read-only for a read-only task", async () => {
       const { spawnCalls } = mockBackgroundSpawn();
 
-      await harnessTools.launch_subagent.execute(
+      await harnessTools.launch_non_blocking_subagent.execute(
         { prompt: "read the parser", model: "subagent-model", readOnly: true },
         {} as never,
       );
@@ -1231,7 +1232,7 @@ describe("tools", () => {
     it("returns an error result when the subagent cannot be started", async () => {
       mockBackgroundSpawn({ withPid: false });
 
-      const result = await harnessTools.launch_subagent.execute(
+      const result = await harnessTools.launch_non_blocking_subagent.execute(
         { prompt: "port the parser", model: "subagent-model" },
         {} as never,
       );
@@ -1318,6 +1319,65 @@ describe("tools", () => {
     });
   });
 
+  describe("stop_non_blocking_subagent", () => {
+    beforeEach(() => {
+      stopAllProcesses();
+      mockSubagentPaths();
+    });
+
+    it("stops a running non-blocking subagent by its process id", async () => {
+      mockBackgroundSpawn();
+      mockProcessKill();
+      await harnessTools.launch_non_blocking_subagent.execute(
+        { prompt: "port the parser", model: "subagent-model" },
+        {} as never,
+      );
+
+      const result = await harnessTools.stop_non_blocking_subagent.execute(
+        { id: "1" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "Stopped process 1",
+        isError: false,
+      });
+    });
+
+    it("returns an error result for an unknown id", async () => {
+      const result = await harnessTools.stop_non_blocking_subagent.execute(
+        { id: "99" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "No process with id 99",
+        isError: true,
+      });
+    });
+
+    it("refuses to stop a subagent that already exited", async () => {
+      const { children } = mockBackgroundSpawn();
+      mockProcessKill();
+      await harnessTools.launch_non_blocking_subagent.execute(
+        { prompt: "port the parser", model: "subagent-model" },
+        {} as never,
+      );
+      assert(children[0] !== undefined);
+      children[0].emit("exit", 0, null);
+
+      const result = await harnessTools.stop_non_blocking_subagent.execute(
+        { id: "1" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "Process 1 is not running",
+        isError: true,
+      });
+    });
+  });
+
   describe("createSubagentTaskSchema", () => {
     it("accepts a configured subagent model", () => {
       actions.config.setModel("model-a");
@@ -1395,7 +1455,7 @@ describe("tools", () => {
     });
   });
 
-  describe("createSubagentTool", () => {
+  describe("launchBlockingSubagentTool", () => {
     beforeEach(() => {
       stopAllProcesses();
       mockSubagentPaths();
@@ -1404,7 +1464,7 @@ describe("tools", () => {
     it("returns one result per task, each the child stdout", async () => {
       const { children } = mockBackgroundSpawn();
 
-      const resultPromise = createSubagentTool({
+      const resultPromise = launchBlockingSubagentTool({
         tasks: [
           { prompt: "inspect one", access: "read-only", model: "model-one" },
           { prompt: "inspect two", access: "read-only", model: "model-two" },
@@ -1434,7 +1494,7 @@ describe("tools", () => {
     it("reports a failed task without hiding the others", async () => {
       const { children } = mockBackgroundSpawn();
 
-      const resultPromise = createSubagentTool({
+      const resultPromise = launchBlockingSubagentTool({
         tasks: [
           { prompt: "inspect one", access: "read-only", model: "model-one" },
           { prompt: "inspect two", access: "read-only", model: "model-two" },
@@ -1464,7 +1524,7 @@ describe("tools", () => {
     it("passes --read-only only for read-only tasks", async () => {
       const { spawnCalls, children } = mockBackgroundSpawn();
 
-      const resultPromise = createSubagentTool({
+      const resultPromise = launchBlockingSubagentTool({
         tasks: [
           { prompt: "read it", access: "read-only", model: "model-one" },
           { prompt: "write it", access: "read-write", model: "model-one" },
@@ -1491,7 +1551,7 @@ describe("tools", () => {
       mockSetTimeout();
       const controller = new AbortController();
 
-      const resultPromise = createSubagentTool(
+      const resultPromise = launchBlockingSubagentTool(
         {
           tasks: [
             { prompt: "inspect one", access: "read-only", model: "model-one" },

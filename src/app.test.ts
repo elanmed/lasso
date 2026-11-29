@@ -469,7 +469,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 49,
           stale: false,
-          charLength: 8418,
+          charLength: 8731,
         });
       });
 
@@ -536,7 +536,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 8410,
+          charLength: 8723,
         });
       });
 
@@ -571,7 +571,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 55,
           stale: false,
-          charLength: 8412,
+          charLength: 8725,
         });
       });
 
@@ -596,7 +596,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 8375,
+          charLength: 8688,
         });
       });
 
@@ -620,7 +620,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 54,
           stale: false,
-          charLength: 8375,
+          charLength: 8688,
         });
       });
     });
@@ -707,7 +707,7 @@ describe("api", () => {
           ) => Promise<unknown>;
           await onStart({
             toolCall: {
-              toolName: "create_subagent",
+              toolName: "launch_blocking_subagent",
               toolCallId: "call-13",
               input: {
                 tasks: [
@@ -729,8 +729,8 @@ describe("api", () => {
         });
         await resolveApiCall("hello");
         assert.deepStrictEqual(getWrites(), [
-          `${BLUE}⚙ ${BOLD}create_subagent${BOLD_RESET}: ${GREY}[claude-sonnet-4-20250514] investigate tests${RESET}${RESET}\n`,
-          `${BLUE}⚙ ${BOLD}create_subagent${BOLD_RESET}: ${GREY}[claude-sonnet-4-20250514] write code${RESET}${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${GREY}[claude-sonnet-4-20250514] investigate tests${RESET}${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${GREY}[claude-sonnet-4-20250514] write code${RESET}${RESET}\n`,
         ]);
       });
     });
@@ -1102,9 +1102,9 @@ describe("api", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_781,
+          value: 27_886,
           stale: false,
-          charLength: 8363,
+          charLength: 8676,
         });
       });
 
@@ -1326,9 +1326,9 @@ describe("api", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_808,
+          value: 27_912,
           stale: false,
-          charLength: 8443,
+          charLength: 8756,
         });
         assert.strictEqual(withMcpTools > withoutMcpTools, true);
       });
@@ -1470,9 +1470,9 @@ describe("api", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_781,
+          value: 27_886,
           stale: false,
-          charLength: 8363,
+          charLength: 8676,
         });
         assert.deepStrictEqual(getState().usage.modelUsageForSession, {
           "claude-sonnet-4-20250514": [
@@ -1518,9 +1518,9 @@ describe("api", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_781,
+          value: 27_886,
           stale: false,
-          charLength: 8363,
+          charLength: 8676,
         });
       });
 
@@ -1588,7 +1588,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 25,
           stale: false,
-          charLength: 8483,
+          charLength: 8796,
         });
         const compactionCall = calls[0];
         assert(compactionCall !== undefined);
@@ -1842,9 +1842,9 @@ describe("api", () => {
           { role: "user", content: "hi" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 3611,
+          value: 3716,
           stale: false,
-          charLength: 8436,
+          charLength: 8749,
         });
       });
 
@@ -1902,9 +1902,9 @@ describe("api", () => {
           { role: "user", content: "hi" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 3796,
+          value: 3901,
           stale: false,
-          charLength: 8440,
+          charLength: 8753,
         });
       });
     });

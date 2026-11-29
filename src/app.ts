@@ -85,7 +85,7 @@ import {
   getPrettyTokenUsage,
 } from "./usage.ts";
 import {
-  createSubagentToolSchema,
+  launchBlockingSubagentToolSchema,
   getBaseAgentTools,
   createToolCallDiffer,
   bashToolInputSchema,
@@ -513,12 +513,18 @@ export async function resolveApiCall(userInput: string) {
             toolPrint("read_image", input.filePath);
             break;
           }
-          case "create_subagent": {
-            const input = createSubagentToolSchema.parse(toolCall.input);
+          case "launch_blocking_subagent": {
+            const input = launchBlockingSubagentToolSchema.parse(
+              toolCall.input,
+            );
             for (const task of input.tasks) {
-              toolPrint("create_subagent", `[${task.model}] ${task.prompt}`, {
-                maxLines: 2,
-              });
+              toolPrint(
+                "launch_blocking_subagent",
+                `[${task.model}] ${task.prompt}`,
+                {
+                  maxLines: 2,
+                },
+              );
             }
             break;
           }

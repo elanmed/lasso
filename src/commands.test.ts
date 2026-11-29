@@ -1323,9 +1323,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2767,
+        value: 2872,
         stale: true,
-        charLength: 8305,
+        charLength: 8618,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1347,10 +1347,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,780 (2.173% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,884 (2.255% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,776
+- Harness and MCP tools: 1,880
 - Base system prompt: 989
 - Skill descriptions: 1
 `,
@@ -1370,8 +1370,8 @@ second
         `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 6
 - Context files: 1
-- Harness and MCP tools: 957
-- Base system prompt: 533
+- Harness and MCP tools: 976
+- Base system prompt: 514
 - Skill descriptions: 0
 `,
         "\n",
@@ -1384,10 +1384,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,780 (27.82% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,884 (28.86% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,776
+- Harness and MCP tools: 1,880
 - Base system prompt: 989
 - Skill descriptions: 1
 `,
@@ -2675,8 +2675,9 @@ editor input
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
-- **[lasso] launch_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
-- **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
+- **[lasso] launch_non_blocking_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
+- **[lasso] stop_non_blocking_subagent** _(87 tokens)_: Stop a non-blocking subagent by the process id launch_non_blocking_subagent returned; this is the same signal path as stop_process
+- **[lasso] launch_blocking_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 
 `,
       );
@@ -2721,8 +2722,9 @@ editor input
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
-- **[lasso] launch_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
-- **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
+- **[lasso] launch_non_blocking_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
+- **[lasso] stop_non_blocking_subagent** _(87 tokens)_: Stop a non-blocking subagent by the process id launch_non_blocking_subagent returned; this is the same signal path as stop_process
+- **[lasso] launch_blocking_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 - **[first mcp] mcp_tool** _(22 tokens)_: [no description available]
 - **[first mcp] described_tool** _(35 tokens)_: A described MCP tool
 
@@ -2769,8 +2771,9 @@ editor input
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
-- **[lasso] launch_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
-- **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
+- **[lasso] launch_non_blocking_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
+- **[lasso] stop_non_blocking_subagent** _(87 tokens)_: Stop a non-blocking subagent by the process id launch_non_blocking_subagent returned; this is the same signal path as stop_process
+- **[lasso] launch_blocking_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 - **[second mcp] mcp_tool** _(22 tokens)_: [no description available]
 
 `,
@@ -3863,8 +3866,9 @@ editor input
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
-- **[lasso] launch_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
-- **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
+- **[lasso] launch_non_blocking_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
+- **[lasso] stop_non_blocking_subagent** _(87 tokens)_: Stop a non-blocking subagent by the process id launch_non_blocking_subagent returned; this is the same signal path as stop_process
+- **[lasso] launch_blocking_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 
 `,
         );
