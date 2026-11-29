@@ -1174,7 +1174,7 @@ describe("tools", () => {
 
       assert.deepStrictEqual(result, {
         content:
-          '[{"id":"1","command":"npm run dev","startedAt":0,"isRunning":true}]',
+          '[{"id":"1","command":"npm run dev","startedAt":0,"isRunning":true,"exitCode":null}]',
         isError: false,
       });
     });

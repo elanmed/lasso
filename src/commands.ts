@@ -23,6 +23,8 @@ import {
   type Option,
   bold,
 } from "./utils.ts";
+import { listSessions } from "./sessions.ts";
+import { listProcesses } from "./supervisor.ts";
 import {
   actions,
   getState,
@@ -117,6 +119,7 @@ export const builtinSlashCommands = [
   "record",
   "mcps",
   "sessions",
+  "processes",
   "steer",
 ] as const;
 
@@ -460,28 +463,6 @@ export async function pageContext({ isTyped = false }: SpacingOpts = {}) {
 
 ${formatted}`;
   await openWithPager({ contentType: "markdown", initialContentStr });
-}
-
-export async function resumeWithNoArgs() {
-  const sessionFiles = getState().session.sessionFiles.filter(
-    ({ absolutePath }) => getState().session.sessionFilePath !== absolutePath,
-  );
-  if (sessionFiles.length === 0) {
-    errorWithSpacing(() => print.error("No sessions to resume"));
-    return null;
-  }
-
-  const sessionFile = sessionFiles[0];
-  assertAtBuildtime(sessionFile !== undefined);
-
-  const success = await resumeFromSessionFile(sessionFile.absolutePath);
-  if (success) {
-    print.doing(
-      `Resuming last session: ${wrapInColor(String(sessionFile.timestampMs), "grey")}`,
-    );
-    return "Continue";
-  }
-  return null;
 }
 
 export async function resume(rawInput: string) {
@@ -1117,7 +1098,7 @@ const getReloadTempFileStr = (): Record<ReloadTempFilePrefixes, string> => ({
   skills: getState().content.skillsStr,
 });
 
-export async function pageSessions() {
+export async function pageSavedSessions() {
   const sessionFiles = getState().session.sessionFiles;
 
   interface SessionToPage {
@@ -1161,12 +1142,56 @@ ${bullets}`;
     })
     .join("\n\n");
 
-  const initialContentStr = `# [lasso] Sessions
+  const initialContentStr = `# [lasso] Saved sessions
 
 ${contentStr}`;
 
   await openWithPager({
     initialContentStr,
+    contentType: "markdown",
+  });
+}
+
+export function printProcesses() {
+  const processes = listProcesses();
+  if (processes.length === 0) {
+    print.warning("No background processes");
+    return;
+  }
+
+  for (const { id, command, isRunning, exitCode } of processes) {
+    const state = isRunning
+      ? "running"
+      : `exit code ${exitCode === null ? "unknown" : String(exitCode)}`;
+    print.plain(`- ${id}: ${command} (${state})`);
+  }
+}
+
+export async function pageLiveSessions() {
+  const sessions = listSessions();
+  if (sessions === null) return;
+
+  if (sessions.length === 0) {
+    print.warning("No live sessions");
+    return;
+  }
+
+  const currentSessionId = getState().session.sessionId;
+  const contentStr = sessions
+    .map(({ sessionId, cwd, parentSessionId, lastAliveAt, isAlive }) => {
+      const marker = sessionId === currentSessionId ? " (this session)" : "";
+      return [
+        `- **${sessionId}**${marker}`,
+        `  - _cwd_: ${cwd}`,
+        `  - _last heartbeat_: ${getPrettyDate(lastAliveAt)}`,
+        `  - _alive_: ${isAlive ? "yes" : "no"}`,
+        `  - _parent_: ${parentSessionId ?? "none"}`,
+      ].join("\n");
+    })
+    .join("\n\n");
+
+  await openWithPager({
+    initialContentStr: `# [lasso] Sessions\n\n${contentStr}`,
     contentType: "markdown",
   });
 }
@@ -1712,10 +1737,12 @@ async function resolveBuiltinSlashCommand(
       return { handled: true, inputFromCommand: null };
     }
     case "resume": {
-      const inputFromCommand = hasArgs(commandWithArgs)
-        ? await resume(commandWithArgs)
-        : await resumeWithNoArgs();
+      if (!hasArgs(commandWithArgs)) {
+        await pageSavedSessions();
+        return { handled: true, inputFromCommand: null };
+      }
 
+      const inputFromCommand = await resume(commandWithArgs);
       if (inputFromCommand !== null) {
         await syncSessionFile({
           transcript: getAppendedTranscript({
@@ -1804,7 +1831,15 @@ async function resolveBuiltinSlashCommand(
         return { handled: true, inputFromCommand: null };
       }
 
-      await pageSessions();
+      await pageLiveSessions();
+      return { handled: true, inputFromCommand: null };
+    }
+    case "processes": {
+      if (printUsageIfArgs(commandWithArgs)) {
+        return { handled: true, inputFromCommand: null };
+      }
+
+      printProcesses();
       return { handled: true, inputFromCommand: null };
     }
     case "steer": {
@@ -2062,7 +2097,12 @@ function initKeypress(
             return;
           }
           case "sessions": {
-            await pageSessions();
+            await pageLiveSessions();
+            redrawPendingQuestion(rl);
+            return;
+          }
+          case "processes": {
+            printProcesses();
             redrawPendingQuestion(rl);
             return;
           }

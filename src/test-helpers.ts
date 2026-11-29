@@ -14,6 +14,7 @@ import {
   createParallelPerformanceLogger,
   baseBatFlags,
   markdownBatFlags,
+  print,
 } from "./printing.ts";
 import { getMcpLogIdToLabel } from "./mcp.ts";
 import {
@@ -25,7 +26,7 @@ import {
   processDeps,
 } from "./deps.ts";
 import type { CliOptions } from "./cli.ts";
-import { closeDatabase } from "./db.ts";
+import { closeDatabase, getDatabase } from "./db.ts";
 import { initKeypress, maybeCompact } from "./app.ts";
 import { runInBackground, type RunInBackgroundOptions } from "./supervisor.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
@@ -35,7 +36,12 @@ import {
   type SdkProvider,
   type SessionFile,
 } from "./schemas.ts";
-import { shellQuote, stringify } from "./utils.ts";
+import {
+  getMessageFromError,
+  shellQuote,
+  stringify,
+  tryCatch,
+} from "./utils.ts";
 
 export const testConfig = {
   model: "claude-sonnet-4-6",
@@ -335,6 +341,45 @@ export function resetTestState() {
     recorder: "/tmp/lasso-test-uuid.wav",
     pager: "/tmp/lasso-test-uuid.txt",
   });
+}
+
+export function addSessionRow({
+  sessionId,
+  cwd,
+  startedAt,
+  lastAliveAt,
+  parentSessionId,
+}: {
+  sessionId: string;
+  cwd: string;
+  startedAt: number;
+  lastAliveAt: number;
+  parentSessionId: string | null;
+}) {
+  const result = tryCatch(() => {
+    getDatabase()
+      .prepare(
+        `INSERT INTO sessions (session_id, cwd, started_at, last_alive_at, pid, parent_session_id)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      )
+      .run(
+        sessionId,
+        cwd,
+        startedAt,
+        lastAliveAt,
+        process.pid,
+        parentSessionId,
+      );
+  });
+
+  if (!result.ok) {
+    print.error(
+      `Failed to add the session row. Error: ${getMessageFromError(result.error)}`,
+    );
+    return false;
+  }
+
+  return true;
 }
 
 export function setupFakeDatabase() {

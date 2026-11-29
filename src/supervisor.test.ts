@@ -256,8 +256,20 @@ describe("supervisor", () => {
     children[1].emit("exit", 0, null);
 
     assert.deepStrictEqual(listProcesses(), [
-      { id: "1", command: "npm run dev", startedAt: 0, isRunning: true },
-      { id: "2", command: "tail -f log", startedAt: 0, isRunning: false },
+      {
+        id: "1",
+        command: "npm run dev",
+        startedAt: 0,
+        isRunning: true,
+        exitCode: null,
+      },
+      {
+        id: "2",
+        command: "tail -f log",
+        startedAt: 0,
+        isRunning: false,
+        exitCode: 0,
+      },
     ]);
   });
 

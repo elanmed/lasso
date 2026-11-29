@@ -469,7 +469,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 49,
           stale: false,
-          charLength: 8417,
+          charLength: 8418,
         });
       });
 
@@ -536,7 +536,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 8409,
+          charLength: 8410,
         });
       });
 
@@ -571,7 +571,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 55,
           stale: false,
-          charLength: 8411,
+          charLength: 8412,
         });
       });
 
@@ -596,7 +596,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 8374,
+          charLength: 8375,
         });
       });
 
@@ -620,7 +620,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 54,
           stale: false,
-          charLength: 8374,
+          charLength: 8375,
         });
       });
     });
@@ -1104,7 +1104,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 27_781,
           stale: false,
-          charLength: 8362,
+          charLength: 8363,
         });
       });
 
@@ -1328,7 +1328,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 27_808,
           stale: false,
-          charLength: 8442,
+          charLength: 8443,
         });
         assert.strictEqual(withMcpTools > withoutMcpTools, true);
       });
@@ -1472,7 +1472,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 27_781,
           stale: false,
-          charLength: 8362,
+          charLength: 8363,
         });
         assert.deepStrictEqual(getState().usage.modelUsageForSession, {
           "claude-sonnet-4-20250514": [
@@ -1520,7 +1520,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 27_781,
           stale: false,
-          charLength: 8362,
+          charLength: 8363,
         });
       });
 
@@ -1588,7 +1588,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 25,
           stale: false,
-          charLength: 8482,
+          charLength: 8483,
         });
         const compactionCall = calls[0];
         assert(compactionCall !== undefined);
@@ -1844,7 +1844,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 3611,
           stale: false,
-          charLength: 8435,
+          charLength: 8436,
         });
       });
 
@@ -1904,7 +1904,7 @@ describe("api", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 3796,
           stale: false,
-          charLength: 8439,
+          charLength: 8440,
         });
       });
     });

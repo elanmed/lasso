@@ -18,6 +18,7 @@ export interface ProcessSummary {
   command: string;
   startedAt: number;
   isRunning: boolean;
+  exitCode: number | null;
 }
 
 class OutputStream {
@@ -155,6 +156,7 @@ export function listProcesses(): ProcessSummary[] {
     command: supervisedProcess.command,
     startedAt: supervisedProcess.startedAt,
     isRunning: supervisedProcess.isRunning,
+    exitCode: supervisedProcess.exitCode,
   }));
 }
 

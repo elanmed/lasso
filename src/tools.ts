@@ -783,7 +783,7 @@ const mailAndSessionTools = {
   }),
   list_sessions: tool({
     description:
-      "List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive",
+      "List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive",
     inputSchema: z.object({}),
     execute: () => {
       const sessions = listSessions();

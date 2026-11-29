@@ -19,7 +19,6 @@ import {
   spawnAndReadEditorContent,
   isPrintableCharacter,
   resume,
-  resumeWithNoArgs,
   initStdin,
   initSigInt,
   recordInput,
@@ -27,7 +26,9 @@ import {
   pageSummaries,
   pageTools,
   pageHistory,
-  pageSessions,
+  pageLiveSessions,
+  printProcesses,
+  pageSavedSessions,
   pageLastMessage,
   pageLastResponse,
   pageLastDiff,
@@ -65,6 +66,9 @@ import {
   mockSpawnSync,
   mockPagerSpawn,
   addSessionFile,
+  addSessionRow,
+  mockBackgroundSpawn,
+  startBackgroundProcess,
   addSessionFileInfo,
   setupKeypressTests,
   makeFakeRlWithWrites,
@@ -1321,7 +1325,7 @@ second
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
         value: 2767,
         stale: true,
-        charLength: 8304,
+        charLength: 8305,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1343,10 +1347,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,779 (2.173% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,780 (2.173% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,775
+- Harness and MCP tools: 1,776
 - Base system prompt: 989
 - Skill descriptions: 1
 `,
@@ -1380,10 +1384,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,779 (27.81% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,780 (27.82% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,775
+- Harness and MCP tools: 1,776
 - Base system prompt: 989
 - Skill descriptions: 1
 `,
@@ -1551,100 +1555,7 @@ second
     });
   });
 
-  describe("resumeWithNoArgs", () => {
-    beforeEach(() => {
-      actions.terminal.resetStdout();
-    });
-
-    it("prints an error when there are no sessions to resume", async () => {
-      const result = await resumeWithNoArgs();
-      assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ No sessions to resume${RESET}\n`,
-        "\n",
-      ]);
-    });
-
-    it("resumes the most recent session", async () => {
-      actions.conversation.setMessages([{ role: "user", content: "hello" }]);
-      addSessionFile(1234567890000, {
-        messages: [{ role: "user", content: "older" }],
-        summaries: [],
-        transcript: [],
-      });
-      addSessionFile(1234567899999, {
-        messages: [{ role: "assistant", content: "newer" }],
-        summaries: [{ compacted: "summary", compactedAt: 123, tokens: 456 }],
-        transcript: [
-          { timestamp: 0, role: "user", message: "newer transcript" },
-        ],
-      });
-
-      const result = await resumeWithNoArgs();
-
-      assert.strictEqual(result, "Continue");
-      assert.deepStrictEqual(getState().conversation.summaries, [
-        { compacted: "summary", compactedAt: 123, tokens: 456 },
-      ]);
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "assistant", content: "newer" },
-      ]);
-      assert.deepStrictEqual(getState().conversation.transcript, [
-        { timestamp: 0, role: "user", message: "newer transcript" },
-      ]);
-      assert.deepStrictEqual(getWrites(), [
-        `${PURPLE}⚗ Resuming last session: ${GREY}1234567899999${RESET}${RESET}\n`,
-      ]);
-    });
-
-    it("excludes the current session file when resuming the most recent session", async () => {
-      addSessionFile(1234567899999, {
-        messages: [{ role: "assistant", content: "newer" }],
-        summaries: [{ compacted: "summary", compactedAt: 123, tokens: 456 }],
-        transcript: [
-          { timestamp: 0, role: "user", message: "newer transcript" },
-        ],
-      });
-      actions.session.setFilePath(
-        "/fake-home/.local/state/lasso/sessions/session-1234567899999.json",
-      );
-      addSessionFile(1234567890000, {
-        messages: [{ role: "user", content: "older" }],
-        summaries: [],
-        transcript: [],
-      });
-
-      const result = await resumeWithNoArgs();
-
-      assert.strictEqual(result, "Continue");
-      assert.deepStrictEqual(getState().conversation.summaries, []);
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "user", content: "older" },
-      ]);
-      assert.deepStrictEqual(getState().conversation.transcript, []);
-    });
-
-    it("prints an error when the current session is the only session", async () => {
-      actions.session.setFilePath(
-        "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-      );
-      addSessionFile(1234567890000, {
-        messages: [{ role: "user", content: "hello" }],
-        summaries: [],
-        transcript: [],
-      });
-
-      const result = await resumeWithNoArgs();
-
-      assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ No sessions to resume${RESET}\n`,
-        "\n",
-      ]);
-    });
-  });
-
-  describe("pageSessions", () => {
+  describe("pageSavedSessions", () => {
     beforeEach(() => {
       resetTestState();
       actions.terminal.resetStdout();
@@ -1653,7 +1564,7 @@ second
     it("warns without opening a pager when there are no sessions", async () => {
       const { spawned } = mockPagerSpawn();
 
-      await pageSessions();
+      await pageSavedSessions();
 
       assert.deepStrictEqual(getWrites(), [`${YELLOW}▲ No sessions${RESET}\n`]);
       assert.deepStrictEqual(spawned, []);
@@ -1675,14 +1586,14 @@ second
         ],
       });
 
-      await pageSessions();
+      await pageSavedSessions();
 
       assert.deepStrictEqual(spawned, [
         batPagerCmd("/tmp/lasso-test-uuid.txt"),
       ]);
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `# [lasso] Sessions
+        `# [lasso] Saved sessions
 
 - **0**: 1234567890000
   - _user_: first
@@ -1712,11 +1623,11 @@ second
         ],
       });
 
-      await pageSessions();
+      await pageSavedSessions();
 
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `# [lasso] Sessions
+        `# [lasso] Saved sessions
 
 - **0**: 1234567890000
   - _user_: first
@@ -1739,11 +1650,11 @@ second
         transcript: [{ timestamp: 0, role: "user", message: "1234567890" }],
       });
 
-      await pageSessions();
+      await pageSavedSessions();
 
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `# [lasso] Sessions
+        `# [lasso] Saved sessions
 
 - **0**: 1234567890000
   - _user_: 1234567…
@@ -1768,14 +1679,14 @@ second
         ],
       });
 
-      await pageSessions();
+      await pageSavedSessions();
 
       assert.deepStrictEqual(spawned, [
         batPagerCmd("/tmp/lasso-test-uuid.txt"),
       ]);
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `# [lasso] Sessions
+        `# [lasso] Saved sessions
 
 - **0**: 1234567899999
   - _assistant_: newer session
@@ -1796,7 +1707,7 @@ second
       );
       const { spawned } = mockPagerSpawn();
 
-      await pageSessions();
+      await pageSavedSessions();
 
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to parse the session file at /fake-home/.local/state/lasso/sessions/session-1234567890000.json${RESET}\n`,
@@ -1804,6 +1715,105 @@ second
         `${YELLOW}▲ No sessions${RESET}\n`,
       ]);
       assert.deepStrictEqual(spawned, []);
+    });
+  });
+
+  describe("pageLiveSessions", () => {
+    beforeEach(() => {
+      resetTestState();
+      actions.terminal.resetStdout();
+    });
+
+    it("warns without opening a pager when the registry is empty", async () => {
+      const { spawned } = mockPagerSpawn();
+
+      await pageLiveSessions();
+
+      assert.deepStrictEqual(getWrites(), [
+        `${YELLOW}▲ No live sessions${RESET}\n`,
+      ]);
+      assert.deepStrictEqual(spawned, []);
+    });
+
+    it("pages every session with its parent, marking the session being run", async () => {
+      actions.content.setBatAvailable(true);
+      const { spawned } = mockPagerSpawn();
+      addSessionRow({
+        sessionId: "parent-uuid",
+        cwd: "/parent",
+        startedAt: 0,
+        lastAliveAt: 0,
+        parentSessionId: null,
+      });
+      addSessionRow({
+        sessionId: "test-uuid",
+        cwd: "/test-cwd",
+        startedAt: 1_000,
+        lastAliveAt: 69_500,
+        parentSessionId: "parent-uuid",
+      });
+      mock.method(Date, "now", () => 70_000);
+
+      await pageLiveSessions();
+
+      assert.deepStrictEqual(spawned, [
+        batPagerCmd("/tmp/lasso-test-uuid.txt"),
+      ]);
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Sessions
+
+- **parent-uuid**
+  - _cwd_: /parent
+  - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
+  - _alive_: no
+  - _parent_: none
+
+- **test-uuid** (this session)
+  - _cwd_: /test-cwd
+  - _last heartbeat_: Jan 1, 1970, 12:01:09 AM
+  - _alive_: yes
+  - _parent_: parent-uuid
+
+`,
+      );
+    });
+  });
+
+  describe("printProcesses", () => {
+    beforeEach(() => {
+      resetTestState();
+      actions.terminal.resetStdout();
+    });
+
+    it("prints that there are no background processes", () => {
+      const getWrites = mockStdoutWrites();
+
+      printProcesses();
+
+      assert.deepStrictEqual(getWrites(), [
+        `${YELLOW}▲ No background processes${RESET}\n`,
+      ]);
+    });
+
+    it("prints a running command and a finished one with its exit code", () => {
+      const { children } = mockBackgroundSpawn();
+      const getWrites = mockStdoutWrites();
+      startBackgroundProcess("npm run dev");
+      startBackgroundProcess("tail -f log");
+      startBackgroundProcess("sleep 1");
+      assert(children[1] !== undefined);
+      assert(children[2] !== undefined);
+      children[1].emit("exit", 2, null);
+      children[2].emit("exit", null, "SIGTERM");
+
+      printProcesses();
+
+      assert.deepStrictEqual(getWrites(), [
+        "- 1: npm run dev (running)\n",
+        "- 2: tail -f log (exit code 2)\n",
+        "- 3: sleep 1 (exit code unknown)\n",
+      ]);
     });
   });
 
@@ -2142,96 +2152,6 @@ older summary
       await pageSummaries();
       assert.deepStrictEqual(getWrites(), [
         `${YELLOW}▲ No conversation summaries${RESET}\n`,
-      ]);
-    });
-  });
-
-  describe("resumeWithNoArgs", () => {
-    beforeEach(() => {
-      actions.terminal.resetStdout();
-    });
-
-    it("prints an error when there are no sessions to resume", async () => {
-      const result = await resumeWithNoArgs();
-      assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ No sessions to resume${RESET}\n`,
-        "\n",
-      ]);
-    });
-
-    it("resumes the most recent session", async () => {
-      actions.conversation.setMessages([{ role: "user", content: "hello" }]);
-      addSessionFile(1234567890000, {
-        messages: [{ role: "user", content: "older" }],
-        summaries: [],
-        transcript: [],
-      });
-      addSessionFile(1234567899999, {
-        messages: [{ role: "assistant", content: "newer" }],
-        summaries: [{ compacted: "summary", compactedAt: 123, tokens: 456 }],
-        transcript: [
-          { timestamp: 0, role: "user", message: "newer transcript" },
-        ],
-      });
-
-      const result = await resumeWithNoArgs();
-
-      assert.strictEqual(result, "Continue");
-      assert.deepStrictEqual(getState().conversation.summaries, [
-        { compacted: "summary", compactedAt: 123, tokens: 456 },
-      ]);
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "assistant", content: "newer" },
-      ]);
-      assert.deepStrictEqual(getState().conversation.transcript, [
-        { timestamp: 0, role: "user", message: "newer transcript" },
-      ]);
-    });
-
-    it("excludes the current session file when resuming the most recent session", async () => {
-      addSessionFile(1234567899999, {
-        messages: [{ role: "assistant", content: "newer" }],
-        summaries: [{ compacted: "summary", compactedAt: 123, tokens: 456 }],
-        transcript: [
-          { timestamp: 0, role: "user", message: "newer transcript" },
-        ],
-      });
-      actions.session.setFilePath(
-        "/fake-home/.local/state/lasso/sessions/session-1234567899999.json",
-      );
-      addSessionFile(1234567890000, {
-        messages: [{ role: "user", content: "older" }],
-        summaries: [],
-        transcript: [],
-      });
-
-      const result = await resumeWithNoArgs();
-
-      assert.strictEqual(result, "Continue");
-      assert.deepStrictEqual(getState().conversation.summaries, []);
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "user", content: "older" },
-      ]);
-      assert.deepStrictEqual(getState().conversation.transcript, []);
-    });
-
-    it("prints an error when the current session is the only session", async () => {
-      actions.session.setFilePath(
-        "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-      );
-      addSessionFile(1234567890000, {
-        messages: [{ role: "user", content: "hello" }],
-        summaries: [],
-        transcript: [],
-      });
-
-      const result = await resumeWithNoArgs();
-
-      assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ No sessions to resume${RESET}\n`,
-        "\n",
       ]);
     });
   });
@@ -2750,7 +2670,7 @@ editor input
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
-- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
+- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
 - **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
@@ -2796,7 +2716,7 @@ editor input
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
-- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
+- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
 - **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
@@ -2844,7 +2764,7 @@ editor input
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
-- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
+- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
 - **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
@@ -3001,6 +2921,7 @@ editor input
 - /record
 - /mcps
 - /sessions
+- /processes
 - /steer
 - /test/.lasso/commands/custom.md`,
       );
@@ -3040,6 +2961,7 @@ editor input
 - /record
 - /mcps
 - /sessions
+- /processes
 - /steer
 - /test/.lasso/commands/custom.md _(2 tokens)_`,
       );
@@ -3090,6 +3012,7 @@ editor input
 - /record
 - /mcps
 - /sessions
+- /processes
 - /steer
 - /test/.lasso/commands/custom.md _(2 tokens)_
 
@@ -3229,7 +3152,7 @@ editor input
         ]);
       });
 
-      it("opens sessions in a pager when the sessions keymap matches", async () => {
+      it("opens live sessions in a pager when the sessions keymap matches", async () => {
         const prompts: boolean[] = [];
         mock.method(harness.rl, "prompt", (arg: boolean) => {
           prompts.push(arg);
@@ -3240,10 +3163,12 @@ editor input
           ...defaultConfig.keymaps,
           sessions: { name: "s", ctrl: true },
         });
-        addSessionFile(1234567890000, {
-          messages: [],
-          summaries: [],
-          transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+        addSessionRow({
+          sessionId: "test-uuid",
+          cwd: "/test-cwd",
+          startedAt: 0,
+          lastAliveAt: 0,
+          parentSessionId: null,
         });
 
         harness.emitKey({ name: "s", ctrl: true });
@@ -3253,8 +3178,11 @@ editor input
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
           `# [lasso] Sessions
 
-- **0**: 1234567890000
-  - _user_: hello
+- **test-uuid** (this session)
+  - _cwd_: /test-cwd
+  - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
+  - _alive_: yes
+  - _parent_: none
 
 `,
         );
@@ -3894,6 +3822,7 @@ editor input
 - /record
 - /mcps
 - /sessions
+- /processes
 - /steer
 - /test/.lasso/commands/custom.md _(2 tokens)_
 
@@ -3929,7 +3858,7 @@ editor input
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
-- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
+- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
 - **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
@@ -4167,7 +4096,7 @@ editor input
         assert.strictEqual(result, null);
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
-          `# [lasso] Sessions
+          `# [lasso] Saved sessions
 
 - **0**: 1234567890000
   - _user_: hello
@@ -4176,16 +4105,30 @@ editor input
         );
       });
 
-      it("warns without opening a pager for /sessions when none exist", async () => {
+      it("warns without opening a pager for /sessions when the registry is empty", async () => {
         const { spawned } = mockPagerSpawn();
 
         const result = await resolveSlashCommand("/sessions");
 
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
-          `${YELLOW}▲ No sessions${RESET}\n`,
+          `${YELLOW}▲ No live sessions${RESET}\n`,
         ]);
         assert.deepStrictEqual(spawned, []);
+      });
+
+      it("prints the supervised processes for /processes", async () => {
+        const { children } = mockBackgroundSpawn();
+        startBackgroundProcess("npm run dev");
+        assert(children[0] !== undefined);
+        children[0].emit("exit", 3, null);
+
+        const result = await resolveSlashCommand("/processes");
+
+        assert.strictEqual(result, null);
+        assert.deepStrictEqual(getWrites(), [
+          "- 1: npm run dev (exit code 3)\n",
+        ]);
       });
     });
 
@@ -4355,6 +4298,7 @@ log content
 - /record
 - /mcps
 - /sessions
+- /processes
 
 `,
         );
@@ -4496,18 +4440,22 @@ log content
         ]);
       });
 
-      it("handles /resume without args", async () => {
+      it("pages the saved sessions on bare /resume without resuming", async () => {
         actions.terminal.resetStdout();
+        const { spawned } = mockPagerSpawn();
         addSessionFile(1234567890000, {
           messages: [{ role: "user", content: "hello" }],
           summaries: [],
           transcript: [],
         });
+
         const result = await resolveSlashCommand("/resume");
-        assert.strictEqual(result, "Continue");
-        assert.deepStrictEqual(getState().conversation.transcript, [
-          { timestamp: 0, role: "user", message: "Continue" },
+
+        assert.strictEqual(result, null);
+        assert.deepStrictEqual(spawned, [
+          batPagerCmd("/tmp/lasso-test-uuid.txt"),
         ]);
+        assert.deepStrictEqual(getState().conversation.transcript, []);
       });
 
       it("handles /resume with a session start date", async () => {
@@ -5115,6 +5063,7 @@ Analyze carefully.`,
 - /record
 - /mcps
 - /sessions
+- /processes
 - /steer
 - /test-cwd/.lasso/commands/known.md _(4 tokens)_
 
