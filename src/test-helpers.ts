@@ -808,6 +808,12 @@ export function mockBackgroundSpawn({
         stdin,
         unref: () => undefined,
       });
+      const emit = child.emit.bind(child);
+      child.emit = (event: string, ...args: unknown[]) => {
+        const result = emit(event, ...args);
+        if (event === "exit") emit("close", ...args);
+        return result;
+      };
       children.push(child);
       return child as unknown as ChildProcess;
     },
@@ -996,6 +1002,10 @@ export function makeErrnoError(
   const err = new Error(message) as NodeJS.ErrnoException;
   err.code = code;
   return err;
+}
+
+export function parseJson(text: string): unknown {
+  return JSON.parse(text) as unknown;
 }
 
 export function mockSubagentPaths({

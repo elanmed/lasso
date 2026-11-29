@@ -1,9 +1,17 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
-import { buildSubagentCommand, launchSubagent } from "./subagents.ts";
+import {
+  buildSubagentCommand,
+  launchSubagent,
+  runSubagentTask,
+} from "./subagents.ts";
+import { childProcessDeps } from "./deps.ts";
+import { getSubagentPrompt } from "./prompts.ts";
 import { stopAllProcesses } from "./supervisor.ts";
 import {
   mockBackgroundSpawn,
+  mockProcessKill,
+  mockSetTimeout,
   mockSubagentPaths,
   setupTestContext,
 } from "./test-helpers.ts";
@@ -29,17 +37,38 @@ describe("subagents", () => {
 
       it("runs the headless entry point through the node binary", () => {
         assert.strictEqual(
-          buildSubagentCommand({ model: "test-model", readOnly: false }),
+          buildSubagentCommand({
+            model: "test-model",
+            readOnly: false,
+            waitForMail: true,
+          }),
           "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --model 'test-model'",
         );
       });
 
       it("passes --read-only for a read-only task", () => {
         assert.strictEqual(
-          buildSubagentCommand({ model: "test-model", readOnly: true }),
+          buildSubagentCommand({
+            model: "test-model",
+            readOnly: true,
+            waitForMail: true,
+          }),
           "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --model 'test-model' --read-only",
         );
       });
+    });
+
+    it("omits --wait-for-mail for a blocking subagent", () => {
+      mockSubagentPaths();
+
+      assert.strictEqual(
+        buildSubagentCommand({
+          model: "test-model",
+          readOnly: false,
+          waitForMail: false,
+        }),
+        "'/usr/local/bin/lasso' --headless --model 'test-model'",
+      );
     });
 
     it("runs the binary directly as a compiled binary", () => {
@@ -49,7 +78,11 @@ describe("subagents", () => {
       });
 
       assert.strictEqual(
-        buildSubagentCommand({ model: "test-model", readOnly: false }),
+        buildSubagentCommand({
+          model: "test-model",
+          readOnly: false,
+          waitForMail: true,
+        }),
         "'/usr/local/bin/lasso' --headless --wait-for-mail --model 'test-model'",
       );
     });
@@ -86,10 +119,139 @@ describe("subagents", () => {
           },
         },
       ]);
-      assert.deepStrictEqual(children[0].stdin.writes, [
-        "You are a non-blocking subagent. Before you change any file, send mail to your parent session announcing the files you intend to change. Read your inbox before touching a file another subagent has announced.\n\nport the parser",
-      ]);
       assert.strictEqual(children[0].stdin.ended, true);
+      assert.deepStrictEqual(children[0].stdin.writes, [
+        getSubagentPrompt({
+          access: "read-only",
+          mcpClients: {},
+          task: "port the parser",
+        }),
+      ]);
+    });
+  });
+  describe("runSubagentTask", () => {
+    it("returns the stdout of a task that succeeds", async () => {
+      const { spawnCalls, children } = mockBackgroundSpawn();
+      mockSubagentPaths();
+
+      const result = runSubagentTask({
+        prompt: "port the parser",
+        model: "test-model",
+        readOnly: false,
+      });
+      assert(children[0] !== undefined);
+      children[0].stdout.emit("data", Buffer.from("ported"));
+      children[0].emit("exit", 0, null);
+
+      assert.deepStrictEqual(await result, {
+        content: "ported",
+        isError: false,
+      });
+      assert.deepStrictEqual(spawnCalls, [
+        {
+          command: "'/usr/local/bin/lasso' --headless --model 'test-model'",
+          options: {
+            shell: "/bin/bash",
+            detached: true,
+            stdio: ["pipe", "pipe", "pipe"],
+            env: {
+              LASSO_API_KEY: "api-key",
+              LASSO_PARENT_SESSION_ID: "test-uuid",
+            },
+          },
+        },
+      ]);
+      assert.deepStrictEqual(children[0].stdin.writes, ["port the parser"]);
+    });
+
+    it("returns the stderr of a task that fails", async () => {
+      const { children } = mockBackgroundSpawn();
+      mockSubagentPaths();
+
+      const result = runSubagentTask({
+        prompt: "port the parser",
+        model: "test-model",
+        readOnly: false,
+      });
+      assert(children[0] !== undefined);
+      children[0].stderr.emit("data", Buffer.from("boom"));
+      children[0].emit("exit", 1, null);
+
+      assert.deepStrictEqual(await result, { content: "boom", isError: true });
+    });
+
+    it("stops the process group when the call is aborted", async () => {
+      const { children } = mockBackgroundSpawn({ pid: 4_242 });
+      const signals = mockProcessKill();
+      mockSetTimeout();
+      mockSubagentPaths();
+      const controller = new AbortController();
+
+      const result = runSubagentTask(
+        { prompt: "port the parser", model: "test-model", readOnly: true },
+        controller.signal,
+      );
+      assert(children[0] !== undefined);
+      controller.abort();
+
+      assert.deepStrictEqual(signals, [{ pid: -4_242, signal: 15 }]);
+
+      children[0].emit("exit", null, "SIGTERM");
+      assert.deepStrictEqual(await result, { content: "", isError: true });
+    });
+
+    it("reports a task it could not start", async () => {
+      mockBackgroundSpawn({ withPid: false });
+      mockSubagentPaths();
+
+      const result = await runSubagentTask({
+        prompt: "port the parser",
+        model: "test-model",
+        readOnly: false,
+      });
+
+      assert.deepStrictEqual(result, {
+        content: "Failed to start the subagent",
+        isError: true,
+      });
+    });
+
+    it("returns a task error when spawning throws", async () => {
+      mock.method(childProcessDeps, "spawn", () => {
+        throw new Error("spawn failed");
+      });
+      mockSubagentPaths();
+
+      const result = await runSubagentTask({
+        prompt: "port the parser",
+        model: "test-model",
+        readOnly: false,
+      });
+
+      assert.deepStrictEqual(result, {
+        content: "spawn failed",
+        isError: true,
+      });
+    });
+
+    it("stops a task started with an already aborted signal", async () => {
+      const { children } = mockBackgroundSpawn({ pid: 4_242 });
+      const signals = mockProcessKill();
+      mockSetTimeout();
+      mockSubagentPaths();
+      const controller = new AbortController();
+      controller.abort();
+
+      const result = runSubagentTask(
+        { prompt: "port the parser", model: "test-model", readOnly: false },
+        controller.signal,
+      );
+      assert(children[0] !== undefined);
+
+      assert.deepStrictEqual(signals, [{ pid: -4_242, signal: 15 }]);
+
+      children[0].emit("exit", null, "SIGTERM");
+      assert.deepStrictEqual(await result, { content: "", isError: true });
     });
   });
 });

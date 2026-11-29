@@ -47,6 +47,7 @@ class OutputStream {
 
 interface SupervisedProcess {
   id: string;
+  exitPromise: Promise<ProcessOutput>;
   pid: number;
   command: string;
   startedAt: number;
@@ -84,6 +85,8 @@ export function runInBackground(
   if (pid === undefined) return null;
   child.unref();
 
+  const { promise: exitPromise, resolve: resolveExited } =
+    Promise.withResolvers<ProcessOutput>();
   const id = String(nextProcessId + 1);
   nextProcessId += 1;
   const supervisedProcess: SupervisedProcess = {
@@ -96,6 +99,7 @@ export function runInBackground(
     isRunning: true,
     exitCode: null,
     killTimer: null,
+    exitPromise,
   };
   processes.set(id, supervisedProcess);
 
@@ -104,6 +108,9 @@ export function runInBackground(
   });
   child.stderr?.on("data", (chunk: Buffer) => {
     supervisedProcess.stderr.push(chunk);
+  });
+  child.on("close", () => {
+    resolveExited(toProcessOutput(supervisedProcess));
   });
   child.stdin?.on("error", () => undefined);
   if (options.stdin !== undefined) {
@@ -121,15 +128,23 @@ export function runInBackground(
   return id;
 }
 
-export function readProcessOutput(id: string): ProcessOutput | null {
-  const supervisedProcess = processes.get(id);
-  if (supervisedProcess === undefined) return null;
+function toProcessOutput(supervisedProcess: SupervisedProcess): ProcessOutput {
   return {
     stdout: supervisedProcess.stdout.toString(),
     stderr: supervisedProcess.stderr.toString(),
     isRunning: supervisedProcess.isRunning,
     exitCode: supervisedProcess.exitCode,
   };
+}
+
+export function readProcessOutput(id: string): ProcessOutput | null {
+  const supervisedProcess = processes.get(id);
+  if (supervisedProcess === undefined) return null;
+  return toProcessOutput(supervisedProcess);
+}
+
+export function waitForProcess(id: string): Promise<ProcessOutput> | null {
+  return processes.get(id)?.exitPromise ?? null;
 }
 
 export function listProcesses(): ProcessSummary[] {

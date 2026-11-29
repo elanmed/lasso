@@ -102,6 +102,7 @@ ${corePrinciplesHeading}
   - Prefer lists or prose to markdown tables — tables wrap badly in narrow terminals
 - After a successful file-modifying tool (bash with fileSystemAccessType create-update-delete): the CLI auto-outputs a diff. Do NOT repeat the code, file contents, or a diff of the change in your response — summarize in prose only. Verification via a targeted read (e.g. sed -n) is fine, but don't re-echo what the diff already showed
 - Bash: multi-line commands must use real newlines, not \`;\` separators — the command is printed to the user
+- Mail: send a note to another session, including a non-blocking subagent you launched, with the \`send_mail\` tool; read your inbox before touching a file one of them announced
 
 ${webSearchHeadingTwo}
 
@@ -121,35 +122,31 @@ ${readInstructions}
 
 ${writeInstructions}`;
 
-export const getSubagentPrompt = (
-  access: "read-only" | "read-write",
-  mcpClients: MCPClients,
-) => {
+const getSubagentRoleLi = (access: "read-only" | "read-write") => {
   if (access === "read-only") {
-    return `${headingOne}
-
-${corePrinciplesHeading}
-
-- You are a read-only subagent. Although you have access to a bash tool, you must NOT use it to perform any modifications to the file system.
-
-${webSearchHeadingTwo}
-
-${webSearchLis}
-
-${mcpHeadingTwo}
-
-${getMcpLis(mcpClients)}
-
-${bashIntroHeadingTwo}
-
-${readInstructions}`;
+    return `- You are a read-only subagent. Although you have access to a bash tool, you must NOT use it to perform any modifications to the file system.`;
   }
 
-  return `${headingOne}
+  return `- You are a subagent with read-write access.`;
+};
+
+const subagentMailLi = `- Mail: before you change any file, send mail to your parent session announcing the files you intend to change; read your inbox before touching a file another subagent has announced.`;
+
+export const getSubagentPrompt = ({
+  access,
+  mcpClients,
+  task,
+}: {
+  access: "read-only" | "read-write";
+  mcpClients: MCPClients;
+  task: string;
+}) => `${headingOne}
 
 ${corePrinciplesHeading}
 
-- You are a subagent with read-write access.
+${getSubagentRoleLi(access)}
+
+${subagentMailLi}
 
 ${webSearchHeadingTwo}
 
@@ -161,13 +158,13 @@ ${getMcpLis(mcpClients)}
 
 ${bashIntroHeadingTwo}
 
-${readInstructions}
+${readInstructions}${
+  access === "read-only"
+    ? ""
+    : `
 
-${writeInstructions}`;
-};
-
-export const getLaunchSubagentPrompt = (task: string) =>
-  `You are a non-blocking subagent. Before you change any file, send mail to your parent session announcing the files you intend to change. Read your inbox before touching a file another subagent has announced.
+${writeInstructions}`
+}
 
 ${task}`;
 

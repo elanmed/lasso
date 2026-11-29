@@ -24,7 +24,6 @@ import { stopAllProcesses } from "./supervisor.ts";
 import { print, toolPrint } from "./printing.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
-import { getSubagentPrompt } from "./prompts.ts";
 import { stringify } from "./utils.ts";
 import { childProcessDeps, fsDeps, processDeps } from "./deps.ts";
 import {
@@ -36,11 +35,7 @@ import {
   RESET,
   setupTestContext,
   testFs,
-  mockExec,
   mockStdoutWrites,
-  makeGenerateTextResult,
-  mockGenerateText,
-  mockGenerateTextResults,
   makeMcpTool,
   makeFakeMcpClient,
   setMcpClients,
@@ -51,6 +46,7 @@ import {
   mockBackgroundSpawn,
   mockProcessKill,
   mockSubagentPaths,
+  parseJson,
   mockSetTimeout,
 } from "./test-helpers.ts";
 
@@ -1304,7 +1300,7 @@ describe("tools", () => {
         },
       ]);
       const result = loadSkillTool({ name: "skill-b" });
-      const parsed = JSON.parse(result.content) as Record<string, unknown>;
+      const parsed = parseJson(result.content) as Record<string, unknown>;
       assert.equal(parsed["name"], "skill-b");
     });
 
@@ -1400,340 +1396,121 @@ describe("tools", () => {
   });
 
   describe("createSubagentTool", () => {
-    describe("runs subagents", () => {
-      it("runs read-only subagents in parallel and returns structured results", async () => {
-        const calls: Record<string, unknown>[] = [];
-        mockGenerateTextResults(
-          [{ text: "result-1" }, { text: "result-2" }],
-          (options) => calls.push(options),
-        );
+    beforeEach(() => {
+      stopAllProcesses();
+      mockSubagentPaths();
+    });
 
-        const result = await createSubagentTool({
+    it("returns one result per task, each the child stdout", async () => {
+      const { children } = mockBackgroundSpawn();
+
+      const resultPromise = createSubagentTool({
+        tasks: [
+          { prompt: "inspect one", access: "read-only", model: "model-one" },
+          { prompt: "inspect two", access: "read-only", model: "model-two" },
+        ],
+      });
+      assert(children[0] !== undefined);
+      assert(children[1] !== undefined);
+      children[0].stdout.emit("data", Buffer.from("result-1"));
+      children[0].emit("exit", 0, null);
+      children[1].stdout.emit("data", Buffer.from("result-2"));
+      children[1].emit("exit", 0, null);
+
+      const result = await resultPromise;
+
+      assert.deepStrictEqual(
+        { ...result, content: parseJson(result.content) },
+        {
+          isError: false,
+          content: [
+            { content: "result-1", isError: false },
+            { content: "result-2", isError: false },
+          ],
+        },
+      );
+    });
+
+    it("reports a failed task without hiding the others", async () => {
+      const { children } = mockBackgroundSpawn();
+
+      const resultPromise = createSubagentTool({
+        tasks: [
+          { prompt: "inspect one", access: "read-only", model: "model-one" },
+          { prompt: "inspect two", access: "read-only", model: "model-two" },
+        ],
+      });
+      assert(children[0] !== undefined);
+      assert(children[1] !== undefined);
+      children[0].stderr.emit("data", Buffer.from("boom"));
+      children[0].emit("exit", 1, null);
+      children[1].stdout.emit("data", Buffer.from("result-2"));
+      children[1].emit("exit", 0, null);
+
+      const result = await resultPromise;
+
+      assert.deepStrictEqual(
+        { ...result, content: parseJson(result.content) },
+        {
+          isError: true,
+          content: [
+            { content: "boom", isError: true },
+            { content: "result-2", isError: false },
+          ],
+        },
+      );
+    });
+
+    it("passes --read-only only for read-only tasks", async () => {
+      const { spawnCalls, children } = mockBackgroundSpawn();
+
+      const resultPromise = createSubagentTool({
+        tasks: [
+          { prompt: "read it", access: "read-only", model: "model-one" },
+          { prompt: "write it", access: "read-write", model: "model-one" },
+        ],
+      });
+      assert(children[0] !== undefined);
+      assert(children[1] !== undefined);
+      children[0].emit("exit", 0, null);
+      children[1].emit("exit", 0, null);
+      await resultPromise;
+
+      assert.deepStrictEqual(
+        spawnCalls.map((call) => call.command),
+        [
+          "'/usr/local/bin/lasso' --headless --model 'model-one' --read-only",
+          "'/usr/local/bin/lasso' --headless --model 'model-one'",
+        ],
+      );
+    });
+
+    it("stops the running children when the call is aborted", async () => {
+      const { children } = mockBackgroundSpawn({ pid: 4_242 });
+      const signals = mockProcessKill();
+      mockSetTimeout();
+      const controller = new AbortController();
+
+      const resultPromise = createSubagentTool(
+        {
           tasks: [
             { prompt: "inspect one", access: "read-only", model: "model-one" },
-            { prompt: "inspect two", access: "read-only", model: "model-two" },
           ],
-        });
+        },
+        controller.signal,
+      );
+      assert(children[0] !== undefined);
+      controller.abort();
 
-        assert.deepStrictEqual(JSON.parse(result.content), [
-          {
-            content: "result-1",
-            isError: false,
-          },
-          {
-            content: "result-2",
-            isError: false,
-          },
-        ]);
-        const firstCall = calls[0];
-        assert(firstCall !== undefined);
-        assert.strictEqual(firstCall["timeout"], timeoutSettings);
+      assert.deepStrictEqual(signals, [{ pid: -4_242, signal: 15 }]);
 
-        const firstTools = firstCall["tools"];
-        const firstMessages = firstCall["messages"] as { role: string }[];
-        assert(firstTools !== undefined && firstTools !== null);
+      children[0].emit("exit", null, "SIGTERM");
+      const result = await resultPromise;
 
-        const firstMessage = firstMessages[0];
-        assert(firstMessage !== undefined);
-
-        assert.deepStrictEqual(Object.keys(firstTools), [
-          "web_fetch_html",
-          "web_fetch_json",
-          "load_skill",
-          "bash",
-          "read_image",
-          "mcp_list_resources",
-          "mcp_read_resource",
-        ]);
-        assert.strictEqual(firstMessage.role, "user");
-      });
-
-      it("gives read-write subagents write tools and prints file diffs", async () => {
-        const mcpTool = makeMcpTool();
-        actions.mcp.setClientsAndTools({}, { mcp_tool: mcpTool });
-        const getWrites = mockStdoutWrites();
-        testFs._files.set("/test/file.txt", "original content");
-        mockGenerateText(async (options: Record<string, unknown>) => {
-          const writeTools = options["tools"];
-          assert(writeTools !== undefined && writeTools !== null);
-          assert.deepStrictEqual(Object.keys(writeTools), [
-            "web_fetch_html",
-            "web_fetch_json",
-            "load_skill",
-            "bash",
-            "read_image",
-            "mcp_list_resources",
-            "mcp_read_resource",
-            "mcp_tool",
-          ]);
-          const onStart = options["onToolExecutionStart"] as (
-            arg: Record<string, unknown>,
-          ) => Promise<unknown>;
-          const onFinish = options["onToolExecutionEnd"] as (
-            arg: Record<string, unknown>,
-          ) => Promise<void>;
-          assert.strictEqual(typeof onStart, "function");
-          assert.strictEqual(typeof onFinish, "function");
-          await onStart({
-            toolCall: {
-              toolName: "bash",
-              toolCallId: "call-1",
-              input: {
-                fileSystemAccessType: "create-update-delete",
-                filePaths: ["/test/file.txt"],
-                command: "write",
-              },
-            },
-          });
-          testFs._files.set("/test/file.txt", "modified content");
-          mockExec({ stdout: "+modified content" });
-          await onFinish({
-            toolCall: {
-              toolName: "bash",
-              toolCallId: "call-1",
-              input: {
-                fileSystemAccessType: "create-update-delete",
-                filePaths: ["/test/file.txt"],
-                command: "write",
-              },
-            },
-            toolOutput: { type: "tool-result" },
-          });
-          return makeGenerateTextResult({ text: "done" });
-        });
-
-        const result = await createSubagentTool({
-          tasks: [
-            { prompt: "edit", access: "read-write", model: "main-model" },
-          ],
-        });
-
-        assert.deepStrictEqual(JSON.parse(result.content), [
-          {
-            content: "done",
-            isError: false,
-          },
-        ]);
-        assert.deepStrictEqual(getWrites(), [
-          "\n",
-          `${GREY}━━ ${BOLD}File change: /test/file.txt${BOLD_RESET} ━━${RESET}\n`,
-          "+modified content\n\n",
-        ]);
-      });
-
-      it("builds subagent systemContent from prompt, context, and skills", async () => {
-        actions.content.setContextStr("ctx body");
-        actions.content.setAvailableSkillsStr("skills body");
-        const calls: Record<string, unknown>[] = [];
-        mockGenerateText((options: Record<string, unknown>) => {
-          calls.push(options);
-          return makeGenerateTextResult({ text: "ok" });
-        });
-
-        await createSubagentTool({
-          tasks: [
-            { prompt: "inspect", access: "read-only", model: "main-model" },
-          ],
-        });
-
-        const firstCall = calls[0];
-        assert(firstCall !== undefined);
-        assert.strictEqual(
-          firstCall["instructions"],
-          `${getSubagentPrompt("read-only", {})}
-
-ctx body
-
-skills body`,
-        );
-      });
-    });
-
-    describe("selects the model", () => {
-      it("uses the configured model when a task model is omitted", async () => {
-        mockGenerateText((options: { model: { modelId: string } }) => {
-          assert.strictEqual(options.model.modelId, "main-model");
-          return Promise.resolve(makeGenerateTextResult({ text: "ok" }));
-        });
-
-        const result = await createSubagentTool({
-          tasks: [
-            { prompt: "inspect", access: "read-only", model: "main-model" },
-          ],
-        });
-
-        assert.deepStrictEqual(JSON.parse(result.content), [
-          {
-            content: "ok",
-            isError: false,
-          },
-        ]);
-      });
-
-      it("uses the task model", async () => {
-        mockGenerateText((options: { model: { modelId: string } }) => {
-          assert.strictEqual(options.model.modelId, "main-model");
-          return Promise.resolve(makeGenerateTextResult({ text: "ok" }));
-        });
-
-        const result = await createSubagentTool({
-          tasks: [
-            { prompt: "inspect", access: "read-only", model: "main-model" },
-          ],
-        });
-
-        assert.deepStrictEqual(JSON.parse(result.content), [
-          {
-            content: "ok",
-            isError: false,
-          },
-        ]);
-      });
-    });
-
-    describe("handles failures", () => {
-      it("returns errors for failed subagents without hiding successful results", async () => {
-        mockGenerateText((options: { model: { modelId: string } }) => {
-          if (options.model.modelId === "bad-model") {
-            return Promise.reject(new Error("subagent failed"));
-          }
-          return Promise.resolve(makeGenerateTextResult({ text: "ok" }));
-        });
-
-        const result = await createSubagentTool({
-          tasks: [
-            { prompt: "bad", access: "read-only", model: "bad-model" },
-            { prompt: "good", access: "read-only", model: "good-model" },
-          ],
-        });
-
-        assert.strictEqual(result.isError, true);
-        assert.deepStrictEqual(JSON.parse(result.content), [
-          {
-            isError: true,
-            content: "subagent failed",
-          },
-          {
-            content: "ok",
-            isError: false,
-          },
-        ]);
-      });
-
-      it("returns a timeout error when a subagent times out", async () => {
-        mockGenerateText(() =>
-          Promise.reject(
-            new DOMException(
-              "The operation was aborted due to timeout",
-              "TimeoutError",
-            ),
-          ),
-        );
-
-        const result = await createSubagentTool({
-          tasks: [
-            {
-              prompt: "inspect timeout",
-              access: "read-only",
-              model: "slow-model",
-            },
-          ],
-        });
-
-        assert.strictEqual(result.isError, true);
-        assert.deepStrictEqual(JSON.parse(result.content), [
-          {
-            isError: true,
-            content: "The operation was aborted due to timeout",
-          },
-        ]);
-      });
-
-      it("returns an error when a subagent is aborted by a timeout", async () => {
-        const controller = new AbortController();
-        let onGenerateTextCalled: () => void = () => undefined;
-        const generateTextCalledPromise = new Promise<void>((resolve) => {
-          onGenerateTextCalled = resolve;
-        });
-        mockGenerateText((options: { abortSignal?: AbortSignal }) => {
-          onGenerateTextCalled();
-          assert(options.abortSignal !== undefined);
-          const { abortSignal } = options;
-          return new Promise((_resolve, reject) => {
-            abortSignal.addEventListener("abort", () => {
-              reject(
-                new DOMException("This operation was aborted", "AbortError"),
-              );
-            });
-          });
-        });
-
-        const resultPromise = createSubagentTool(
-          {
-            tasks: [
-              {
-                prompt: "inspect timeout",
-                access: "read-only",
-                model: "slow-model",
-              },
-            ],
-          },
-          controller.signal,
-        );
-        await generateTextCalledPromise;
-        controller.abort(
-          new DOMException(
-            "The operation was aborted due to timeout",
-            "TimeoutError",
-          ),
-        );
-
-        const result = await resultPromise;
-        assert.deepStrictEqual(JSON.parse(result.content), [
-          {
-            isError: true,
-            content: "The operation was aborted due to timeout",
-          },
-        ]);
-        assert.strictEqual(result.isError, true);
-      });
-
-      it("rethrows when aborted by the caller", async () => {
-        const controller = new AbortController();
-        let onGenerateTextCalled: () => void = () => undefined;
-        const generateTextCalledPromise = new Promise<void>((resolve) => {
-          onGenerateTextCalled = resolve;
-        });
-        mockGenerateText((options: { abortSignal?: AbortSignal }) => {
-          onGenerateTextCalled();
-          assert(options.abortSignal !== undefined);
-          const { abortSignal } = options;
-          return new Promise((_resolve, reject) => {
-            abortSignal.addEventListener("abort", () => {
-              reject(
-                new DOMException("This operation was aborted", "AbortError"),
-              );
-            });
-          });
-        });
-
-        const resultPromise = createSubagentTool(
-          {
-            tasks: [
-              {
-                prompt: "inspect abort",
-                access: "read-only",
-                model: "main-model",
-              },
-            ],
-          },
-          controller.signal,
-        );
-        await generateTextCalledPromise;
-        controller.abort();
-
-        await assert.rejects(resultPromise, { name: "AbortError" });
-      });
+      assert.deepStrictEqual(
+        { ...result, content: parseJson(result.content) },
+        { isError: true, content: [{ content: "", isError: true }] },
+      );
     });
   });
 });

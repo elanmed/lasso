@@ -4,7 +4,6 @@ import {
   getBaseAgentPrompt,
   getConversationSummaryPrompt,
   getMergeSummariesPrompt,
-  getLaunchSubagentPrompt,
   getSubagentPrompt,
 } from "./prompts.ts";
 import { makeFakeMcpClient } from "./test-helpers.ts";
@@ -26,6 +25,7 @@ describe("prompts", () => {
       "  - Prefer lists or prose to markdown tables — tables wrap badly in narrow terminals",
       "- After a successful file-modifying tool (bash with fileSystemAccessType create-update-delete): the CLI auto-outputs a diff. Do NOT repeat the code, file contents, or a diff of the change in your response — summarize in prose only. Verification via a targeted read (e.g. sed -n) is fine, but don't re-echo what the diff already showed",
       "- Bash: multi-line commands must use real newlines, not `;` separators — the command is printed to the user",
+      "- Mail: send a note to another session, including a non-blocking subagent you launched, with the `send_mail` tool; read your inbox before touching a file one of them announced",
       "",
       "## [lasso] Web search",
       "",
@@ -42,105 +42,6 @@ describe("prompts", () => {
       "## [lasso] Available subagent models",
       "",
       subagentModelsLis,
-      "",
-      "## Filesystem actions via bash",
-      "",
-      "The following instructions show how to use plain bash to perform basic file operations. These instructions are suggestions - use them at your discretion. For example, you may prefer to write an inline Python or Node.js script, especially when editing multiple files at once.",
-      "",
-      "Note: ${START}, ${END}, ${LINE} are placeholders. Replace with actual line numbers.",
-      "",
-      "### Read a range of lines",
-      "```bash",
-      'sed -n "${START},${END}p" target.txt',
-      "```",
-      "",
-      "### Write content to an empty file",
-      "```bash",
-      "cat > target.txt << 'EOF'",
-      "Your content here",
-      'with "quotes" and $variables left literal',
-      "EOF",
-      "```",
-      "",
-      "### Insert content starting after a line",
-      "```bash",
-      "INSERTFILE=$(mktemp)",
-      "cat > \"$INSERTFILE\" << 'EOF'",
-      "Content to insert",
-      "EOF",
-      "TMPFILE=$(mktemp)",
-      'sed -e "${LINE}r $INSERTFILE" target.txt > "$TMPFILE" && mv "$TMPFILE" target.txt',
-      'rm "$INSERTFILE"',
-      "```",
-      "",
-      "### Replace a range of lines",
-      "```bash",
-      "INSERTFILE=$(mktemp)",
-      "cat > \"$INSERTFILE\" << 'EOF'",
-      "Replacement content",
-      "EOF",
-      "TMPFILE=$(mktemp)",
-      'sed -e "${END}r $INSERTFILE" -e "${START},${END}d" target.txt > "$TMPFILE" && mv "$TMPFILE" target.txt',
-      'rm "$INSERTFILE"',
-      "```",
-      "",
-      "### Delete a range of lines",
-      "```bash",
-      "TMPFILE=$(mktemp)",
-      'sed -e "${START},${END}d" target.txt > "$TMPFILE" && mv "$TMPFILE" target.txt',
-      "```",
-    ].join("\n");
-
-  const readOnlySubagentPromptExpectation = (mcpServersLis: string) =>
-    [
-      "# [lasso] Base system prompt",
-      "",
-      "## [lasso] Core principles",
-      "",
-      "- You are a read-only subagent. Although you have access to a bash tool, you must NOT use it to perform any modifications to the file system.",
-      "",
-      "## [lasso] Web search",
-      "",
-      "- When using the `web_fetch_html` or `web_fetch_json` tools for web search, note that Google, Bing, and most other search engines block automated requests.",
-      "- Instead, use the following agent-friendly search engines via constructed urls:",
-      "  - `https://html.duckduckgo.com/html/?q=<url-encoded query>` (use with `web_fetch_html`)",
-      "  - `https://search.marginalia.nu/search?query=<url-encoded query>` (use with `web_fetch_html`)",
-      "  - `https://en.wikipedia.org/w/index.php?search=<url-encoded query>` (use with `web_fetch_html`)",
-      "",
-      "## [lasso] MCP Servers",
-      "",
-      mcpServersLis,
-      "",
-      "## Filesystem actions via bash",
-      "",
-      "The following instructions show how to use plain bash to perform basic file operations. These instructions are suggestions - use them at your discretion. For example, you may prefer to write an inline Python or Node.js script, especially when editing multiple files at once.",
-      "",
-      "Note: ${START}, ${END}, ${LINE} are placeholders. Replace with actual line numbers.",
-      "",
-      "### Read a range of lines",
-      "```bash",
-      'sed -n "${START},${END}p" target.txt',
-      "```",
-    ].join("\n");
-  const readWriteSubagentPromptExpectation = (mcpServersLis: string) =>
-    [
-      "# [lasso] Base system prompt",
-      "",
-      "## [lasso] Core principles",
-      "",
-      "- You are a subagent with read-write access.",
-      "",
-      "## [lasso] Web search",
-      "",
-      "- When using the `web_fetch_html` or `web_fetch_json` tools for web search, note that Google, Bing, and most other search engines block automated requests.",
-      "- Instead, use the following agent-friendly search engines via constructed urls:",
-      "  - `https://html.duckduckgo.com/html/?q=<url-encoded query>` (use with `web_fetch_html`)",
-      "  - `https://search.marginalia.nu/search?query=<url-encoded query>` (use with `web_fetch_html`)",
-      "  - `https://en.wikipedia.org/w/index.php?search=<url-encoded query>` (use with `web_fetch_html`)",
-      "",
-      "## [lasso] MCP Servers",
-      "",
-      mcpServersLis,
       "",
       "## Filesystem actions via bash",
       "",
@@ -241,46 +142,6 @@ describe("prompts", () => {
         );
       });
 
-      it("formats the read-only subagent prompt with mcp server bullets", () => {
-        assert.strictEqual(
-          getSubagentPrompt("read-only", { alpha: makeFakeMcpClient() }),
-          readOnlySubagentPromptExpectation("- alpha"),
-        );
-      });
-
-      it("lists server instructions in the read-only subagent prompt", () => {
-        assert.strictEqual(
-          getSubagentPrompt("read-only", {
-            alpha: makeFakeMcpClient({
-              instructions: "Call the alpha tool for edits.",
-            }),
-          }),
-          readOnlySubagentPromptExpectation(
-            "- alpha\n  Instructions: Call the alpha tool for edits.",
-          ),
-        );
-      });
-
-      it("formats the read-write subagent prompt with mcp server bullets", () => {
-        assert.strictEqual(
-          getSubagentPrompt("read-write", { alpha: makeFakeMcpClient() }),
-          readWriteSubagentPromptExpectation("- alpha"),
-        );
-      });
-
-      it("lists server instructions in the read-write subagent prompt", () => {
-        assert.strictEqual(
-          getSubagentPrompt("read-write", {
-            alpha: makeFakeMcpClient({
-              instructions: "Call the alpha tool for edits.",
-            }),
-          }),
-          readWriteSubagentPromptExpectation(
-            "- alpha\n  Instructions: Call the alpha tool for edits.",
-          ),
-        );
-      });
-
       it("uses No available MCP servers as the list when there are none", () => {
         assert.strictEqual(
           getBaseAgentPrompt({ mcpClients: {}, subagentModels: [] }),
@@ -288,20 +149,6 @@ describe("prompts", () => {
         );
       });
     });
-  });
-
-  it("formats a read-only subagent prompt exactly", () => {
-    assert.strictEqual(
-      getSubagentPrompt("read-only", {}),
-      readOnlySubagentPromptExpectation("No available MCP servers"),
-    );
-  });
-
-  it("formats a read-write subagent prompt exactly", () => {
-    assert.strictEqual(
-      getSubagentPrompt("read-write", {}),
-      readWriteSubagentPromptExpectation("No available MCP servers"),
-    );
   });
 
   describe("compaction prompts", () => {
@@ -362,13 +209,70 @@ second`,
   });
 });
 
-describe("getLaunchSubagentPrompt", () => {
-  it("prepends the coordination instruction to the task", () => {
-    assert.strictEqual(
-      getLaunchSubagentPrompt("port the parser"),
-      `You are a non-blocking subagent. Before you change any file, send mail to your parent session announcing the files you intend to change. Read your inbox before touching a file another subagent has announced.
+describe("getSubagentPrompt", () => {
+  const splitPrompt = (prompt: string) => prompt.split(String.fromCharCode(10));
 
-port the parser`,
+  it("opens with the read-only role and the mail instruction", () => {
+    const lines = splitPrompt(
+      getSubagentPrompt({
+        access: "read-only",
+        mcpClients: {},
+        task: "port the parser",
+      }),
+    );
+
+    assert.deepStrictEqual(lines.slice(0, 7), [
+      "# [lasso] Base system prompt",
+      "",
+      "## [lasso] Core principles",
+      "",
+      "- You are a read-only subagent. Although you have access to a bash tool, you must NOT use it to perform any modifications to the file system.",
+      "",
+      "- Mail: before you change any file, send mail to your parent session announcing the files you intend to change; read your inbox before touching a file another subagent has announced.",
+    ]);
+    assert.deepStrictEqual(lines.slice(-2), ["", "port the parser"]);
+  });
+
+  it("adds the write instructions for a read-write subagent", () => {
+    const lines = splitPrompt(
+      getSubagentPrompt({
+        access: "read-write",
+        mcpClients: { alpha: makeFakeMcpClient() },
+        task: "port the parser",
+      }),
+    );
+
+    assert.deepStrictEqual(
+      lines.filter((line) => line.startsWith("### ")),
+      [
+        "### Read a range of lines",
+        "### Write content to an empty file",
+        "### Insert content starting after a line",
+        "### Replace a range of lines",
+        "### Delete a range of lines",
+      ],
+    );
+    assert.deepStrictEqual(lines.slice(-2), ["", "port the parser"]);
+  });
+
+  it("lists the mcp servers and their instructions", () => {
+    const lines = splitPrompt(
+      getSubagentPrompt({
+        access: "read-only",
+        mcpClients: {
+          alpha: makeFakeMcpClient({ instructions: "Call the alpha tool." }),
+        },
+        task: "port the parser",
+      }),
+    );
+
+    assert.deepStrictEqual(
+      lines.filter((line) => line.startsWith("- alpha")),
+      ["- alpha"],
+    );
+    assert.deepStrictEqual(
+      lines.filter((line) => line.startsWith("  Instructions:")),
+      ["  Instructions: Call the alpha tool."],
     );
   });
 });

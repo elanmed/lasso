@@ -6,6 +6,7 @@ import {
   runInBackground,
   stopAllProcesses,
   stopProcess,
+  waitForProcess,
 } from "./supervisor.ts";
 import {
   mockBackgroundSpawn,
@@ -205,6 +206,45 @@ describe("supervisor", () => {
 
     assert.strictEqual(stopProcess(id), false);
     assert.deepStrictEqual(signals, []);
+  });
+
+  it("resolves with the output when the process exits", async () => {
+    const { children } = mockBackgroundSpawn();
+    const id = startBackgroundProcess("npm test");
+    assert(children[0] !== undefined);
+
+    const exited = waitForProcess(id);
+    assert(exited !== null);
+    children[0].stdout.emit("data", Buffer.from("passed"));
+    children[0].emit("exit", 0, null);
+
+    assert.deepStrictEqual(await exited, {
+      stdout: "passed",
+      stderr: "",
+      isRunning: false,
+      exitCode: 0,
+    });
+  });
+
+  it("resolves immediately for a process that already exited", async () => {
+    const { children } = mockBackgroundSpawn();
+    const id = startBackgroundProcess("npm test");
+    assert(children[0] !== undefined);
+    children[0].emit("exit", 2, null);
+
+    const exited = waitForProcess(id);
+    assert(exited !== null);
+
+    assert.deepStrictEqual(await exited, {
+      stdout: "",
+      stderr: "",
+      isRunning: false,
+      exitCode: 2,
+    });
+  });
+
+  it("returns null when waiting on a process it does not know", () => {
+    assert.strictEqual(waitForProcess("99"), null);
   });
 
   it("lists every supervised process with its command and state", () => {

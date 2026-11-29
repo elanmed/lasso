@@ -1,9 +1,9 @@
 import os from "node:os";
 import { extname, join } from "node:path";
 import TurndownService from "turndown";
-import { type FilePart, type ModelMessage as AiModelMessage, tool } from "ai";
+import { type FilePart, tool } from "ai";
 import { z } from "zod";
-import { aiDeps, childProcessDeps, fsDeps } from "./deps.ts";
+import { childProcessDeps, fsDeps } from "./deps.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import {
@@ -14,10 +14,9 @@ import {
   stringify,
   normalizeNewline,
 } from "./utils.ts";
-import { getSubagentPrompt } from "./prompts.ts";
 import { listSessions } from "./sessions.ts";
 import { sendMail } from "./mail.ts";
-import { launchSubagent } from "./subagents.ts";
+import { launchSubagent, runSubagentTask } from "./subagents.ts";
 import {
   listProcesses,
   readProcessOutput,
@@ -32,8 +31,6 @@ import {
   createTempFile,
   execGitDiff,
 } from "./printing.ts";
-import { getLanguageModel } from "./config.ts";
-import { appendModelUsage } from "./usage.ts";
 
 const fencePrint = createFencePrint({ sessionInfoSegments: [] });
 
@@ -739,134 +736,22 @@ export async function createSubagentTool(
   { tasks }: CreateSubagentTool,
   signal?: AbortSignal,
 ): Promise<ToolResult> {
-  const subagentPromises = tasks.map(
-    async (subagentSchema): Promise<ToolResult> => {
-      const model = subagentSchema.model;
-
-      const systemContent = [
-        getSubagentPrompt(subagentSchema.access, getState().mcp.clients),
-        getState().content.contextStr,
-        getState().content.skillsStr,
-      ]
-        .filter((content) => content.length > 0)
-        .join("\n\n");
-
-      const toolCallDiffer = createToolCallDiffer();
-
-      const userMessage: AiModelMessage = {
-        role: "user",
-        content: subagentSchema.prompt,
-      };
-
-      const generateTextResult = await tryCatchAsync(
-        aiDeps.generateText({
-          // Subagents should always use the provider's default reasoning
-          model: getLanguageModel(model),
-          instructions: systemContent,
-          messages: [userMessage],
-          tools: {
-            ...subagentSafeTools,
-            ...mcpResourceTools,
-            ...getState().mcp.tools,
-          },
-          stopWhen: aiDeps.isLoopFinished(),
-          ...(signal === undefined ? {} : { abortSignal: signal }),
-          timeout: timeoutSettings,
-          onToolExecutionStart: async ({ toolCall }) => {
-            if (subagentSchema.access !== "read-write") return;
-            if (toolCall.toolName !== "bash") return;
-
-            const bashSchemaResult = bashToolInputSchema.parse(toolCall.input);
-            if (
-              bashSchemaResult.fileSystemAccessType === "create-update-delete"
-            ) {
-              await toolCallDiffer.setTempFiles(
-                toolCall.toolCallId,
-                bashSchemaResult.filePaths,
-              );
-            }
-          },
-          onToolExecutionEnd: async ({ toolCall, toolOutput }) => {
-            if (subagentSchema.access !== "read-write") return;
-            if (toolCall.toolName !== "bash") return;
-            const success = toolOutput.type === "tool-result";
-
-            const bashSchemaResult = bashToolInputSchema.parse(toolCall.input);
-
-            if (
-              bashSchemaResult.fileSystemAccessType === "create-update-delete"
-            ) {
-              if (!success) {
-                await toolCallDiffer.cleanupToolCallIdTempFiles(
-                  toolCall.toolCallId,
-                );
-                return;
-              }
-              await toolCallDiffer.diffAndCleanup(
-                toolCall.toolCallId,
-                bashSchemaResult.filePaths,
-              );
-            }
-          },
-        }),
-      );
-
-      if (!generateTextResult.ok) {
-        await toolCallDiffer.cleanupAllTempFiles();
-
-        const timeoutError = getTimeoutError(signal);
-        if (isAbortError(generateTextResult.error)) {
-          if (timeoutError !== null) {
-            return {
-              isError: true,
-              content: getMessageFromError(timeoutError),
-            };
-          }
-          throw generateTextResult.error;
-        }
-        return {
-          content: getMessageFromError(generateTextResult.error),
-          isError: true,
-        };
-      }
-
-      const { usage, text } = generateTextResult.value;
-      appendModelUsage(usage, model);
-      await toolCallDiffer.cleanupAllTempFiles();
-
-      return {
-        content: text,
-        isError: false,
-      };
-    },
+  const results = await Promise.all(
+    tasks.map((task) =>
+      runSubagentTask(
+        {
+          prompt: task.prompt,
+          model: task.model,
+          readOnly: task.access === "read-only",
+        },
+        signal,
+      ),
+    ),
   );
-
-  const results = await Promise.allSettled(subagentPromises);
-
-  const abortResult = results.find(
-    (result) => result.status === "rejected" && isAbortError(result.reason),
-  );
-  if (abortResult !== undefined) {
-    throw (abortResult as PromiseRejectedResult).reason;
-  }
 
   return {
-    isError: results.some(
-      (result) => result.status === "rejected" || result.value.isError,
-    ),
-    content: stringify(
-      results.map((result) => {
-        if (result.status === "rejected") {
-          const ret: ToolResult = {
-            isError: true,
-            content: getMessageFromError(result.reason),
-          };
-          return ret;
-        }
-        return result.value;
-      }),
-      { space: 2 },
-    ),
+    isError: results.some((result) => result.isError),
+    content: stringify(results, { space: 2 }),
   };
 }
 
