@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~8,800 lines of source code, ~20,100 lines of tests
+- **Minimal**: ~8,900 lines of source code, ~20,100 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -353,7 +353,9 @@ Slash commands are triggered with `/command` at the prompt.
 | `/reload`       | Reload config and context, diff the result in a pager                                                    |
 | `/initlocal`    | Create `./.lasso/settings.yaml` if it doesn't exist                                                      |
 | `/initglobal`   | Create `$XDG_CONFIG_HOME/lasso/settings.yaml` if it doesn't exist                                        |
-| `/resume`       | Resume latest or select by timestamp or zero-based index (newest first) (`/resume <timestamp-or-index>`) |
+| `/resume`       | View past sessions in a pager; resume one by timestamp or zero-based index (newest first) (`/resume <timestamp-or-index>`) |
+| `/sessions`     | List live sessions on this machine, marking the one being run, in a pager                                |
+| `/processes`    | Print the supervised background processes and non-blocking subagents                                     |
 | `/summaries`    | View conversation summaries in a pager                                                                   |
 | `/mcps`         | Print configured MCP servers                                                                             |
 | `/steer`        | Keymap-only: interrupt the active turn and send the editor's queued input                                |

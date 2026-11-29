@@ -1,6 +1,7 @@
 # Human-facing slash commands
 
 Type: task
+Status: resolved
 Blocked by: 15
 
 ## Goal
