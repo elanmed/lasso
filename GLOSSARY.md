@@ -84,8 +84,16 @@ A piece of information exposed by an **MCP server** for the agent to discover an
 ## Coordination between sessions
 
 **Mail**:
-A note one **Session** sends to one or more **Sessions**, kept until its recipient has read it, and distinct from the messages inside a **Conversation**.
+A note one **Session** sends to one or more **Sessions**, and distinct from the messages inside a **Conversation**; a note is kept for a week after it is sent, whether or not its recipients have read it.
 _Avoid_: Notification, channel, DM
+
+**Sent** and **Received**:
+The two directions of a **Mail** note from one **Session**'s point of view: sent when the session is its sender, received when the session is among its recipients. A note a session addressed to itself is both, and counts as sent.
+_Avoid_: Outbox, inbox item
+
+**Delivered**:
+A **Mail** note that a **Session**'s inbox poller has staged into its **Conversation**; the session's mail cursor records the id of the last delivered note, so notes past it are addressed to the session but not yet delivered to its **Agent**. Being delivered is not the same as being read: viewing mail leaves the cursor alone.
+_Avoid_: Seen, consumed
 
 **Usage limits**
 
