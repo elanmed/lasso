@@ -36,6 +36,7 @@ import {
   getAvailableCommandsStr,
   steerCommand,
   getStrFromAssistantContent,
+  slashCommandDescriptors,
 } from "./commands.ts";
 import { actions, getState } from "./state.ts";
 import {
@@ -88,6 +89,26 @@ import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
 import { defaultConfig, type Key } from "./schemas.ts";
 import { resolveSlashCommand } from "./app.ts";
 import { getRequestInputCharLength } from "./tokens.ts";
+
+describe("built-in slash command descriptors", () => {
+  beforeEach(() => {
+    setupTestContext();
+    actions.terminal.setRl(makeFakeRl({ line: "" }));
+  });
+
+  it("prints usage for every command that does not take arguments", async () => {
+    for (const command of Object.keys(slashCommandDescriptors)) {
+      if (command === "resume") continue;
+
+      const getWrites = mockStdoutWrites();
+      const result = await resolveSlashCommand(`/${command} unexpected`);
+      assert.strictEqual(result, null);
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}‼ Usage: /${command}${RESET}\n`,
+      ]);
+    }
+  });
+});
 
 describe("getAvailableSlashCommands", () => {
   afterEach(() => {
@@ -1402,7 +1423,7 @@ second
     });
 
     it("prints usage error when no session start date is provided", async () => {
-      const result = await resume("/resume");
+      const result = await resume("");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Usage: /resume [session start date or index]${RESET}\n`,
@@ -1410,7 +1431,7 @@ second
     });
 
     it("prints usage error when too many parts are provided", async () => {
-      const result = await resume("/resume 123 456");
+      const result = await resume("123 456");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Usage: /resume [session start date or index]${RESET}\n`,
@@ -1418,7 +1439,7 @@ second
     });
 
     it("prints usage error when session start date is not a number", async () => {
-      const result = await resume("/resume abc");
+      const result = await resume("abc");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Usage: /resume [session start date or index]${RESET}\n`,
@@ -1426,7 +1447,7 @@ second
     });
 
     it("prints error when sessions directory does not exist", async () => {
-      const result = await resume("/resume 1234567890000");
+      const result = await resume("1234567890000");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ No conversation found with session start date or index: 1234567890000${RESET}\n`,
@@ -1444,7 +1465,7 @@ second
         ],
       });
 
-      const result = await resume("/resume 1234567890000");
+      const result = await resume("1234567890000");
 
       assert.strictEqual(result, "Continue");
       assert.deepStrictEqual(getState().conversation.summaries, []);
@@ -1476,7 +1497,7 @@ second
         transcript: [],
       });
 
-      const result = await resume("/resume 0");
+      const result = await resume("0");
 
       assert.strictEqual(result, "Continue");
       assert.deepStrictEqual(getState().conversation.messages, [
@@ -1502,7 +1523,7 @@ second
         }),
       );
 
-      const result = await resume("/resume 0");
+      const result = await resume("0");
 
       assert.strictEqual(result, "Continue");
       assert.deepStrictEqual(getState().conversation.messages, [
@@ -1517,7 +1538,7 @@ second
         "/fake-home/.local/state/lasso/sessions/session-9999999999999.json",
         "transcript content",
       );
-      const result = await resume("/resume 1234567890000");
+      const result = await resume("1234567890000");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ No conversation found with session start date or index: 1234567890000${RESET}\n`,
@@ -1532,7 +1553,7 @@ second
         "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
         "not json",
       );
-      const result = await resume("/resume 1234567890000");
+      const result = await resume("1234567890000");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to parse the session file at /fake-home/.local/state/lasso/sessions/session-1234567890000.json${RESET}\n`,
@@ -1546,7 +1567,7 @@ second
         "/fake-home/.local/state/lasso/sessions/other-1234567890000.md",
         "other",
       );
-      const result = await resume("/resume 1234567890000");
+      const result = await resume("1234567890000");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ No conversation found with session start date or index: 1234567890000${RESET}\n`,

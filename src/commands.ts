@@ -94,36 +94,375 @@ import { printMcps } from "./mcp.ts";
 
 export const contextFileSkillNamePrefix = "__lasso-context-for";
 
-export const builtinSlashCommands = [
-  "edit",
-  "editpage",
-  "history",
-  "clear",
-  "paste",
-  "skills",
-  "context",
-  "commands",
-  "keymaps",
-  "usage",
-  "tokens",
-  "resume",
-  "config",
-  "reload",
-  "initlocal",
-  "initglobal",
-  "lastresponse",
-  "lastmessage",
-  "lastdiff",
-  "summaries",
-  "tools",
-  "record",
-  "mcps",
-  "sessions",
-  "processes",
-  "steer",
-] as const;
+interface SlashCommandTypedContext {
+  args: string;
+  reloadState: () => Promise<void>;
+}
 
-export type BuiltinSlashCommand = (typeof builtinSlashCommands)[number];
+interface SlashCommandKeypressContext {
+  rl: readline.Interface;
+  reloadState: () => Promise<void>;
+}
+
+export interface SlashCommandDescriptor {
+  onTyped: (
+    ctx: SlashCommandTypedContext,
+  ) => string | null | Promise<string | null>;
+  onKeypress?: (ctx: SlashCommandKeypressContext) => void | Promise<void>;
+  takesArgs?: true;
+}
+
+export const slashCommandDescriptors = {
+  edit: {
+    onTyped: async () => {
+      actions.terminal.setIsNonBlockingProcessOngoing(true);
+      const content = await spawnAndReadEditorContent();
+      actions.terminal.setIsNonBlockingProcessOngoing(false);
+
+      if (content !== null) {
+        await syncSessionFile({
+          transcript: getAppendedTranscript({
+            message: content,
+            role: "user",
+            timestamp: Date.now(),
+          }),
+        });
+      }
+      return content;
+    },
+    onKeypress: async ({ rl }) => {
+      await openEditor(rl, { clearReadlineLine: false });
+    },
+  },
+  editpage: {
+    onTyped: async () => {
+      await pageEditStr({ isTyped: true });
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageEditStr();
+      redrawPendingQuestion(rl);
+    },
+  },
+  history: {
+    onTyped: async () => {
+      await pageHistory({ isTyped: true });
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageHistory();
+      redrawPendingQuestion(rl);
+    },
+  },
+  clear: {
+    onTyped: async () => {
+      await clearCommand();
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      typeCommandIfQuestionPending(rl, "clear");
+    },
+  },
+  paste: {
+    onTyped: async () => {
+      actions.terminal.setIsNonBlockingProcessOngoing(true);
+      const content = await spawnAndReadEditorContent({
+        includeClipboardSuffix: true,
+      });
+      actions.terminal.setIsNonBlockingProcessOngoing(false);
+
+      if (content !== null) {
+        await syncSessionFile({
+          transcript: getAppendedTranscript({
+            message: content,
+            role: "user",
+            timestamp: Date.now(),
+          }),
+        });
+      }
+      return content;
+    },
+    onKeypress: async ({ rl }) => {
+      const editorContent = await wrapToOpenNonBlockingProcess(() =>
+        spawnAndReadEditorContent({ includeClipboardSuffix: true }),
+      );
+
+      if (editorContent === null) {
+        redrawPendingQuestion(rl);
+      } else {
+        abortRlQuestionForEditorIfActive(editorContent);
+      }
+    },
+  },
+  skills: {
+    onTyped: async () => {
+      await pageSkills();
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageSkills();
+      redrawPendingQuestion(rl);
+    },
+  },
+  context: {
+    onTyped: async () => {
+      await pageContext();
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageContext();
+      redrawPendingQuestion(rl);
+    },
+  },
+  commands: {
+    onTyped: async () => {
+      await pageCommands();
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageCommands();
+      redrawPendingQuestion(rl);
+    },
+  },
+  keymaps: {
+    onTyped: () => {
+      printKeymaps();
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      typeCommandIfQuestionPending(rl, "keymaps");
+    },
+  },
+  usage: {
+    onTyped: () => {
+      printUsage();
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      typeCommandIfQuestionPending(rl, "usage");
+    },
+  },
+  tokens: {
+    onTyped: () => {
+      printTokens();
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      typeCommandIfQuestionPending(rl, "tokens");
+    },
+  },
+  resume: {
+    takesArgs: true,
+    onTyped: async ({ args }) => {
+      if (args === "") {
+        await pageSavedSessions();
+        return null;
+      }
+
+      const inputFromCommand = await resume(args);
+      if (inputFromCommand !== null) {
+        await syncSessionFile({
+          transcript: getAppendedTranscript({
+            message: inputFromCommand,
+            role: "user",
+            timestamp: Date.now(),
+          }),
+        });
+      }
+      return inputFromCommand;
+    },
+    onKeypress: ({ rl }) => {
+      typeCommandIfQuestionPending(rl, "resume");
+    },
+  },
+  config: {
+    onTyped: async () => {
+      const initialContentStr = getAllPrettyConfig();
+      await openWithPager({
+        initialContentStr,
+        contentType: "markdown",
+      });
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      const initialContentStr = getAllPrettyConfig();
+
+      await openWithPager({
+        initialContentStr,
+        contentType: "markdown",
+      });
+      redrawPendingQuestion(rl);
+    },
+  },
+  reload: {
+    onTyped: async ({ reloadState }) => {
+      await reload(reloadState);
+      return null;
+    },
+    onKeypress: async ({ rl, reloadState }) => {
+      await reload(reloadState);
+      redrawPendingQuestion(rl);
+    },
+  },
+  initlocal: {
+    onTyped: async () => {
+      await initLocalConfig();
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      typeCommandIfQuestionPending(rl, "initlocal");
+    },
+  },
+  initglobal: {
+    onTyped: async () => {
+      await initGlobalConfig();
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      typeCommandIfQuestionPending(rl, "initglobal");
+    },
+  },
+  lastresponse: {
+    onTyped: async () => {
+      await pageLastResponse({ isTyped: true });
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageLastResponse();
+      redrawPendingQuestion(rl);
+    },
+  },
+  lastmessage: {
+    onTyped: async () => {
+      await pageLastMessage({ isTyped: true });
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageLastMessage();
+      redrawPendingQuestion(rl);
+    },
+  },
+  lastdiff: {
+    onTyped: async () => {
+      await pageLastDiff({ isTyped: true });
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageLastDiff();
+      redrawPendingQuestion(rl);
+    },
+  },
+  summaries: {
+    onTyped: async () => {
+      await pageSummaries({ isTyped: true });
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageSummaries();
+      redrawPendingQuestion(rl);
+    },
+  },
+  tools: {
+    onTyped: async () => {
+      await pageTools();
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageTools();
+      redrawPendingQuestion(rl);
+    },
+  },
+  record: {
+    onTyped: async () => {
+      actions.terminal.setIsRecording(true);
+      const inputFromCommand = await recordAndTranscribeInput({
+        isTyped: true,
+      });
+      actions.terminal.setIsRecording(false);
+
+      if (inputFromCommand !== null) {
+        await syncSessionFile({
+          transcript: getAppendedTranscript({
+            message: inputFromCommand,
+            role: "user",
+            timestamp: Date.now(),
+          }),
+        });
+      }
+      return inputFromCommand;
+    },
+    onKeypress: async ({ rl }) => {
+      if (isQuestionPending()) {
+        typeCommand(rl, "record");
+        return;
+      }
+
+      actions.terminal.setIsRecording(true);
+      const transcriptionInput = await wrapToOpenNonBlockingProcess(
+        recordAndTranscribeInput,
+        { pauseStdin: false }, // rl.question needs stdin to receive Enter and stop recording.
+      );
+      actions.terminal.setIsRecording(false);
+
+      if (transcriptionInput === null) return;
+
+      const { editorInputValue } = getState().terminal;
+      if (editorInputValue === null) {
+        actions.terminal.appendEditorInputValue(transcriptionInput);
+      } else {
+        actions.terminal.appendEditorInputValue(
+          `\n${getState().config.messageQueueDelimiter}${transcriptionInput}`,
+        );
+      }
+    },
+  },
+  mcps: {
+    onTyped: () => {
+      printMcps();
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      printMcps();
+      redrawPendingQuestion(rl);
+    },
+  },
+  sessions: {
+    onTyped: async () => {
+      await pageLiveSessions();
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageLiveSessions();
+      redrawPendingQuestion(rl);
+    },
+  },
+  processes: {
+    onTyped: () => {
+      printProcesses();
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      printProcesses();
+      redrawPendingQuestion(rl);
+    },
+  },
+  steer: {
+    onTyped: () => {
+      steerCommand({ isTyped: true });
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      steerCommand();
+      redrawPendingQuestion(rl);
+    },
+  },
+} satisfies Record<string, SlashCommandDescriptor>;
+
+export type BuiltinSlashCommand = keyof typeof slashCommandDescriptors;
+
+export const builtinSlashCommands = Object.keys(
+  slashCommandDescriptors,
+) as readonly BuiltinSlashCommand[];
 
 export function getAvailableCommandsStr({
   includeTokenCount = false,
@@ -465,14 +804,14 @@ ${formatted}`;
   await openWithPager({ contentType: "markdown", initialContentStr });
 }
 
-export async function resume(rawInput: string) {
-  const parts = splitArgs(rawInput);
+export async function resume(args: string) {
+  const parts = splitArgs(args);
 
-  if (parts.length !== 2) {
+  if (args === "" || parts.length !== 1) {
     print.error("Usage: /resume [session start date or index]");
     return null;
   }
-  const sessionStartDateOrIdx = parts[1];
+  const sessionStartDateOrIdx = parts[0];
   assertAtBuildtime(sessionStartDateOrIdx !== undefined);
 
   if (Number.isNaN(Number(sessionStartDateOrIdx))) {
@@ -1278,13 +1617,20 @@ interface SlashCommandOutcome {
   inputFromCommand: string | null;
 }
 
-function printUsageIfArgs(commandWithArgs: string) {
-  if (!hasArgs(commandWithArgs)) return false;
-  const [commandStr] = splitArgs(commandWithArgs);
-  assertAtBuildtime(commandStr !== undefined);
+function isBuiltinSlashCommand(
+  command: string,
+): command is BuiltinSlashCommand {
+  return Object.hasOwn(slashCommandDescriptors, command);
+}
 
-  print.error(`Usage: /${commandStr}`);
-  return true;
+function getSlashCommandDescriptor(
+  command: BuiltinSlashCommand,
+): SlashCommandDescriptor {
+  return slashCommandDescriptors[command];
+}
+
+function getCommandArgs(commandWithArgs: string) {
+  return splitArgs(commandWithArgs).slice(1).join(" ");
 }
 
 function resolveCustomSlashCommand(commandStr: string): SlashCommandOutcome {
@@ -1608,274 +1954,22 @@ async function resolveBuiltinSlashCommand(
   const [commandStr] = splitArgs(commandWithArgs);
   assertAtBuildtime(commandStr !== undefined);
 
-  const command = commandStr as BuiltinSlashCommand;
-  switch (command) {
-    case "edit": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
-      const content = await spawnAndReadEditorContent();
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
-
-      if (content !== null) {
-        await syncSessionFile({
-          transcript: getAppendedTranscript({
-            message: content,
-            role: "user",
-            timestamp: Date.now(),
-          }),
-        });
-      }
-      return { handled: true, inputFromCommand: content };
-    }
-    case "editpage": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageEditStr({ isTyped: true });
-      return { handled: true, inputFromCommand: null };
-    }
-    case "paste": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
-      const content = await spawnAndReadEditorContent({
-        includeClipboardSuffix: true,
-      });
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
-
-      if (content !== null)
-        await syncSessionFile({
-          transcript: getAppendedTranscript({
-            message: content,
-            role: "user",
-            timestamp: Date.now(),
-          }),
-        });
-      return { handled: true, inputFromCommand: content };
-    }
-    case "clear": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await clearCommand();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "history": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageHistory({ isTyped: true });
-      return { handled: true, inputFromCommand: null };
-    }
-    case "skills": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageSkills();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "context": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageContext();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "commands": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageCommands();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "keymaps": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      printKeymaps();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "usage": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      printUsage();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "tokens": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      printTokens();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "config": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      const initialContentStr = getAllPrettyConfig();
-      await openWithPager({
-        initialContentStr,
-        contentType: "markdown",
-      });
-
-      return { handled: true, inputFromCommand: null };
-    }
-    case "resume": {
-      if (!hasArgs(commandWithArgs)) {
-        await pageSavedSessions();
-        return { handled: true, inputFromCommand: null };
-      }
-
-      const inputFromCommand = await resume(commandWithArgs);
-      if (inputFromCommand !== null) {
-        await syncSessionFile({
-          transcript: getAppendedTranscript({
-            message: inputFromCommand,
-            role: "user",
-            timestamp: Date.now(),
-          }),
-        });
-      }
-      return { handled: true, inputFromCommand };
-    }
-    case "reload": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await reload(reloadState);
-      return { handled: true, inputFromCommand: null };
-    }
-    case "initlocal": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await initLocalConfig();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "initglobal": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await initGlobalConfig();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "lastresponse": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageLastResponse({ isTyped: true });
-      return { handled: true, inputFromCommand: null };
-    }
-    case "lastmessage": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageLastMessage({ isTyped: true });
-      return { handled: true, inputFromCommand: null };
-    }
-    case "lastdiff": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageLastDiff({ isTyped: true });
-      return { handled: true, inputFromCommand: null };
-    }
-    case "summaries": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageSummaries({ isTyped: true });
-      return { handled: true, inputFromCommand: null };
-    }
-    case "tools": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageTools();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "mcps": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      printMcps();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "sessions": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      await pageLiveSessions();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "processes": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      printProcesses();
-      return { handled: true, inputFromCommand: null };
-    }
-    case "steer": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-      steerCommand({ isTyped: true });
-      return { handled: true, inputFromCommand: null };
-    }
-    case "record": {
-      if (printUsageIfArgs(commandWithArgs)) {
-        return { handled: true, inputFromCommand: null };
-      }
-
-      actions.terminal.setIsRecording(true);
-      const inputFromCommand = await recordAndTranscribeInput({
-        isTyped: true,
-      });
-      actions.terminal.setIsRecording(false);
-
-      if (inputFromCommand !== null) {
-        await syncSessionFile({
-          transcript: getAppendedTranscript({
-            message: inputFromCommand,
-            role: "user",
-            timestamp: Date.now(),
-          }),
-        });
-      }
-      return { handled: true, inputFromCommand };
-    }
-    default: {
-      command satisfies never;
-      return { handled: false, inputFromCommand: null };
-    }
+  if (!isBuiltinSlashCommand(commandStr)) {
+    return { handled: false, inputFromCommand: null };
   }
+
+  const descriptor = getSlashCommandDescriptor(commandStr);
+
+  if (descriptor.takesArgs !== true && hasArgs(commandWithArgs)) {
+    print.error(`Usage: /${commandStr}`);
+    return { handled: true, inputFromCommand: null };
+  }
+
+  const inputFromCommand = await descriptor.onTyped({
+    args: getCommandArgs(commandWithArgs),
+    reloadState,
+  });
+  return { handled: true, inputFromCommand };
 }
 
 async function resolveSlashCommand(
@@ -1907,6 +2001,14 @@ function typeCommand(rl: readline.Interface, command: string) {
   actions.terminal.appendStdoutTail(output);
 }
 
+function typeCommandIfQuestionPending(
+  rl: readline.Interface,
+  command: BuiltinSlashCommand,
+) {
+  if (!isQuestionPending()) return;
+  typeCommand(rl, command);
+}
+
 // Reprints the readline prompt line and any half-typed input after pager
 // commands so the pending question and its input stay visible and editable
 export function redrawPendingQuestion(rl: readline.Interface) {
@@ -1924,6 +2026,29 @@ export function isPrintableCharacter(char: string | undefined, key: Key) {
   return codePoint >= 32 && (codePoint < 127 || codePoint >= 160);
 }
 
+async function openEditor(
+  rl: readline.Interface,
+  { clearReadlineLine }: { clearReadlineLine: boolean },
+) {
+  const editorContentPromise = wrapToOpenNonBlockingProcess(
+    spawnAndReadEditorContent,
+  );
+  if (clearReadlineLine) {
+    rl.write(null, { ctrl: true, name: "u" });
+  }
+  const editorContent = await editorContentPromise;
+  if (clearReadlineLine) {
+    // `\r` returns to column 0
+    // `\u001b[2K` erases the line without redrawing the prompt
+    mutedStdout.write("\r\u001b[2K");
+  }
+  if (editorContent === null) {
+    redrawPendingQuestion(rl);
+  } else {
+    abortRlQuestionForEditorIfActive(editorContent);
+  }
+}
+
 function initKeypress(
   {
     reloadState,
@@ -1934,30 +2059,6 @@ function initKeypress(
   },
   rl: readline.Interface,
 ) {
-  async function openEditor({
-    clearReadlineLine = false,
-  }: {
-    clearReadlineLine?: boolean;
-  } = {}) {
-    const editorContentPromise = wrapToOpenNonBlockingProcess(
-      spawnAndReadEditorContent,
-    );
-    if (clearReadlineLine) {
-      rl.write(null, { ctrl: true, name: "u" });
-    }
-    const editorContent = await editorContentPromise;
-    if (clearReadlineLine) {
-      // `\r` returns to column 0
-      // `\u001b[2K` erases the line without redrawing the prompt
-      mutedStdout.write("\r\u001b[2K");
-    }
-    if (editorContent === null) {
-      redrawPendingQuestion(rl);
-    } else {
-      abortRlQuestionForEditorIfActive(editorContent);
-    }
-  }
-
   stdin.on("keypress", (char: string | undefined, key: Key) => {
     void (async () => {
       if (key.ctrl === true && key.name === "d") {
@@ -1971,7 +2072,7 @@ function initKeypress(
 
       if (getState().terminal.isInitializing) {
         if (isPrintableCharacter(char, key)) {
-          await openEditor({ clearReadlineLine: true });
+          await openEditor(rl, { clearReadlineLine: true });
         }
         return;
       }
@@ -1983,150 +2084,11 @@ function initKeypress(
         if (keymap === undefined) continue;
         if (!isSameKey(key, keymap)) continue;
 
-        switch (command) {
-          case "edit": {
-            await openEditor();
-            return;
-          }
-          case "record": {
-            if (isQuestionPending()) {
-              typeCommand(rl, command);
-              return;
-            }
+        const onKeypress = getSlashCommandDescriptor(command).onKeypress;
+        if (onKeypress === undefined) continue;
 
-            actions.terminal.setIsRecording(true);
-            const transcriptionInput = await wrapToOpenNonBlockingProcess(
-              recordAndTranscribeInput,
-              { pauseStdin: false }, // rl.question needs stdin to receive Enter and stop recording.
-            );
-            actions.terminal.setIsRecording(false);
-
-            if (transcriptionInput === null) return;
-
-            const { editorInputValue } = getState().terminal;
-            if (editorInputValue === null) {
-              actions.terminal.appendEditorInputValue(transcriptionInput);
-            } else {
-              actions.terminal.appendEditorInputValue(
-                `\n${getState().config.messageQueueDelimiter}${transcriptionInput}`,
-              );
-            }
-            return;
-          }
-          case "editpage": {
-            await pageEditStr();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "paste": {
-            const editorContent = await wrapToOpenNonBlockingProcess(() =>
-              spawnAndReadEditorContent({ includeClipboardSuffix: true }),
-            );
-
-            if (editorContent === null) {
-              redrawPendingQuestion(rl);
-            } else {
-              abortRlQuestionForEditorIfActive(editorContent);
-            }
-            return;
-          }
-          case "history": {
-            await pageHistory();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "config": {
-            const initialContentStr = getAllPrettyConfig();
-
-            await openWithPager({
-              initialContentStr,
-              contentType: "markdown",
-            });
-            redrawPendingQuestion(rl);
-
-            return;
-          }
-          case "lastresponse": {
-            await pageLastResponse();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "lastmessage": {
-            await pageLastMessage();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "lastdiff": {
-            await pageLastDiff();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "summaries": {
-            await pageSummaries();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "reload": {
-            await reload(reloadState);
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "commands": {
-            await pageCommands();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "tools": {
-            await pageTools();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "skills": {
-            await pageSkills();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "context": {
-            await pageContext();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "mcps": {
-            printMcps();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "sessions": {
-            await pageLiveSessions();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "processes": {
-            printProcesses();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "steer": {
-            steerCommand();
-            redrawPendingQuestion(rl);
-            return;
-          }
-          case "initlocal":
-          case "initglobal":
-          case "keymaps":
-          case "usage":
-          case "tokens":
-          case "resume":
-          case "clear": {
-            if (isQuestionPending()) {
-              typeCommand(rl, command);
-            }
-            return;
-          }
-          default: {
-            command satisfies never;
-          }
-        }
+        await onKeypress({ rl, reloadState });
+        return;
       }
 
       for (const slashCommand of getState().content.slashCommands) {
@@ -2144,7 +2106,7 @@ function initKeypress(
         getState().abortControllers.apiStream !== null &&
         isPrintableCharacter(char, key)
       ) {
-        await openEditor({ clearReadlineLine: true });
+        await openEditor(rl, { clearReadlineLine: true });
         return;
       }
 
