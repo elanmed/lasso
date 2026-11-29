@@ -12,6 +12,23 @@ export interface Mail {
   createdAt: number;
 }
 
+type SessionMail =
+  | {
+      id: number;
+      direction: "sent";
+      recipients: string[];
+      body: string;
+      createdAt: number;
+    }
+  | {
+      id: number;
+      direction: "received";
+      senderSessionId: string;
+      body: string;
+      createdAt: number;
+      delivered: boolean;
+    };
+
 export function sendMail({
   senderSessionId,
   recipients,
@@ -71,6 +88,60 @@ export function readNewMail(sessionId: string) {
     body: String(row["body"]),
     createdAt: Number(row["created_at"]),
   }));
+}
+
+export function readSessionMail(sessionId: string) {
+  const rowsResult = tryCatch(() =>
+    getDatabase()
+      .prepare(
+        `SELECT id, sender_session_id, recipients, body, created_at,
+                id <= (
+                  SELECT last_read_id FROM sessions WHERE session_id = ?
+                ) AS delivered
+         FROM mail
+         WHERE sender_session_id = ?
+           OR EXISTS (
+             SELECT 1 FROM json_each(mail.recipients) WHERE value = ?
+           )
+         ORDER BY id`,
+      )
+      .all(sessionId, sessionId, sessionId),
+  );
+
+  if (!rowsResult.ok) {
+    print.error(
+      `Failed to read the mail. Error: ${getMessageFromError(rowsResult.error)}`,
+    );
+    return null;
+  }
+
+  return rowsResult.value.map((row): SessionMail => {
+    const id = Number(row["id"]);
+    const senderSessionId = String(row["sender_session_id"]);
+    const body = String(row["body"]);
+    const createdAt = Number(row["created_at"]);
+
+    if (senderSessionId === sessionId) {
+      return {
+        id,
+        direction: "sent",
+        recipients: recipientsSchema.parse(
+          JSON.parse(String(row["recipients"])),
+        ),
+        body,
+        createdAt,
+      };
+    }
+
+    return {
+      id,
+      direction: "received",
+      senderSessionId,
+      body,
+      createdAt,
+      delivered: row["delivered"] === 1,
+    };
+  });
 }
 
 export function advanceCursorTo(id: number, sessionId: string) {

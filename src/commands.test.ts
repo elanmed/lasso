@@ -26,6 +26,7 @@ import {
   pageSummaries,
   pageTools,
   pageHistory,
+  pageMail,
   pageLiveSessions,
   pageProcesses,
   pageSavedSessions,
@@ -81,8 +82,12 @@ import {
   mockTranscription,
   stripAnsi,
   mockProcessExit,
+  mockFailingDatabase,
+  mockPager,
 } from "./test-helpers.ts";
 import { interruptContent } from "./session.ts";
+import { advanceCursorTo, readNewMail, sendMail } from "./mail.ts";
+import { registerSession } from "./sessions.ts";
 import { fsDeps, aiDeps, processDeps } from "./deps.ts";
 import { print } from "./printing.ts";
 import { sleep } from "./utils.ts";
@@ -1995,6 +2000,172 @@ older content
     });
   });
 
+  describe("pageMail", () => {
+    beforeEach(() => {
+      resetTestState();
+      actions.terminal.resetStdout();
+    });
+
+    it("prints that there is no mail when the session has none", () => {
+      pageMail({ isTyped: true });
+
+      assert.deepStrictEqual(getWrites(), [
+        `${YELLOW}▲ No mail${RESET}\n`,
+        "\n",
+      ]);
+    });
+
+    it("opens sent and received mail newest first in a pager", async () => {
+      const { spawned } = mockPager();
+      registerSession("test-uuid");
+      registerSession("other-session");
+
+      mock.method(Date, "now", () => 1_000);
+      sendMail({
+        senderSessionId: "other-session",
+        recipients: ["test-uuid"],
+        body: "ping",
+      });
+      advanceCursorTo(1, "test-uuid");
+      mock.method(Date, "now", () => 2_000);
+      sendMail({
+        senderSessionId: "test-uuid",
+        recipients: ["other-session"],
+        body: "pong",
+      });
+      mock.method(Date, "now", () => 3_000);
+      sendMail({
+        senderSessionId: "other-session",
+        recipients: ["test-uuid"],
+        body: "still there?",
+      });
+
+      await pageMail();
+
+      assert.strictEqual(spawned[0], "nano /tmp/lasso-test-uuid.txt");
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Mail
+
+← received from other-session · Jan 1, 1970, 12:00:03 AM · not yet delivered
+still there?
+
+---
+
+→ sent to other-session · Jan 1, 1970, 12:00:02 AM
+pong
+
+---
+
+← received from other-session · Jan 1, 1970, 12:00:01 AM
+ping
+
+`,
+      );
+    });
+
+    it("surrounds the warning with blank lines when isTyped is false", async () => {
+      await pageMail();
+
+      assert.deepStrictEqual(getWrites(), [
+        "\n",
+        `${YELLOW}▲ No mail${RESET}\n`,
+        "\n",
+      ]);
+    });
+
+    it("prints the error and opens nothing when the log cannot be read", async () => {
+      const { spawned } = mockPager();
+      registerSession("test-uuid");
+      sendMail({
+        senderSessionId: "other-session",
+        recipients: ["test-uuid"],
+        body: "ping",
+      });
+      mockFailingDatabase();
+      actions.terminal.resetStdout();
+      const getFailureWrites = mockStdoutWrites();
+
+      await pageMail();
+
+      assert.deepStrictEqual(spawned, []);
+      assert.deepStrictEqual(getFailureWrites(), [
+        `${RED}‼ Failed to read the mail. Error: database is locked${RESET}\n`,
+      ]);
+    });
+
+    it("separates every recipient when the session sent the mail", async () => {
+      const { spawned } = mockPager();
+      registerSession("test-uuid");
+      registerSession("other-session");
+      registerSession("third-session");
+      sendMail({
+        senderSessionId: "test-uuid",
+        recipients: ["other-session", "third-session"],
+        body: "fyi",
+      });
+
+      await pageMail();
+
+      assert.strictEqual(spawned[0], "nano /tmp/lasso-test-uuid.txt");
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Mail
+
+→ sent to other-session, third-session · Jan 1, 1970, 12:00:00 AM
+fyi
+
+`,
+      );
+    });
+
+    it("leaves the mail unread so the agent is still told about it", async () => {
+      mockPager();
+      registerSession("test-uuid");
+      sendMail({
+        senderSessionId: "other-session",
+        recipients: ["test-uuid"],
+        body: "ping",
+      });
+
+      await pageMail();
+
+      assert.deepStrictEqual(readNewMail("test-uuid"), [
+        {
+          id: 1,
+          senderSessionId: "other-session",
+          body: "ping",
+          createdAt: 0,
+        },
+      ]);
+    });
+
+    it("uses ASCII arrows when asciiOnly is set", async () => {
+      const { spawned } = mockPager();
+      actions.config.setAsciiOnly(true);
+      registerSession("test-uuid");
+      registerSession("other-session");
+      sendMail({
+        senderSessionId: "test-uuid",
+        recipients: ["other-session"],
+        body: "pong",
+      });
+
+      await pageMail();
+
+      assert.strictEqual(spawned[0], "nano /tmp/lasso-test-uuid.txt");
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Mail
+
+> sent to other-session · Jan 1, 1970, 12:00:00 AM
+pong
+
+`,
+      );
+    });
+  });
+
   describe("pageLastResponse", () => {
     beforeEach(() => {
       resetTestState();
@@ -3016,6 +3187,7 @@ editor input
         `- /edit
 - /editpage
 - /history
+- /mail
 - /clear
 - /paste
 - /skills
@@ -3056,6 +3228,7 @@ editor input
         `- /edit
 - /editpage
 - /history
+- /mail
 - /clear
 - /paste
 - /skills
@@ -3107,6 +3280,7 @@ editor input
 - /edit
 - /editpage
 - /history
+- /mail
 - /clear
 - /paste
 - /skills
@@ -3911,6 +4085,7 @@ editor input
 - /edit
 - /editpage
 - /history
+- /mail
 - /clear
 - /paste
 - /skills
@@ -4410,6 +4585,7 @@ log content
 - /edit
 - /editpage
 - /history
+- /mail
 - /clear
 - /paste
 - /skills
@@ -5149,6 +5325,7 @@ Analyze carefully.`,
 - /edit
 - /editpage
 - /history
+- /mail
 - /clear
 - /paste
 - /skills

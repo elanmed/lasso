@@ -4,6 +4,7 @@ import {
   advanceCursorTo,
   purgeExpiredMail,
   readNewMail,
+  readSessionMail,
   removeSessionRecipients,
   sendMail,
 } from "./mail.ts";
@@ -154,6 +155,133 @@ describe("messages", () => {
         },
       ]);
     });
+  });
+});
+
+describe("readSessionMail", () => {
+  beforeEach(() => {
+    setupTestContext({ now: 1_000 });
+    registerSession("test-uuid");
+    registerSession("other-session");
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("returns the mail the session sent and received, oldest first", () => {
+    sendMail({
+      senderSessionId: "other-session",
+      recipients: ["test-uuid"],
+      body: "ping",
+    });
+    sendMail({
+      senderSessionId: "test-uuid",
+      recipients: ["other-session"],
+      body: "pong",
+    });
+
+    assert.deepStrictEqual(readSessionMail("test-uuid"), [
+      {
+        id: 1,
+        direction: "received",
+        senderSessionId: "other-session",
+        body: "ping",
+        createdAt: 1_000,
+        delivered: false,
+      },
+      {
+        id: 2,
+        direction: "sent",
+        recipients: ["other-session"],
+        body: "pong",
+        createdAt: 1_000,
+      },
+    ]);
+  });
+
+  it("counts a message the session sent to itself as sent", () => {
+    sendMail({
+      senderSessionId: "test-uuid",
+      recipients: ["test-uuid"],
+      body: "note to self",
+    });
+
+    assert.deepStrictEqual(readSessionMail("test-uuid"), [
+      {
+        id: 1,
+        direction: "sent",
+        recipients: ["test-uuid"],
+        body: "note to self",
+        createdAt: 1_000,
+      },
+    ]);
+  });
+
+  it("marks received mail up to the cursor as delivered", () => {
+    sendMail({
+      senderSessionId: "other-session",
+      recipients: ["test-uuid"],
+      body: "first",
+    });
+    sendMail({
+      senderSessionId: "other-session",
+      recipients: ["test-uuid"],
+      body: "second",
+    });
+    advanceCursorTo(1, "test-uuid");
+
+    assert.deepStrictEqual(readSessionMail("test-uuid"), [
+      {
+        id: 1,
+        direction: "received",
+        senderSessionId: "other-session",
+        body: "first",
+        createdAt: 1_000,
+        delivered: true,
+      },
+      {
+        id: 2,
+        direction: "received",
+        senderSessionId: "other-session",
+        body: "second",
+        createdAt: 1_000,
+        delivered: false,
+      },
+    ]);
+  });
+
+  it("returns an empty array when the session has no mail", () => {
+    assert.deepStrictEqual(readSessionMail("test-uuid"), []);
+  });
+
+  it("marks mail as undelivered when the session is not in the registry", () => {
+    sendMail({
+      senderSessionId: "other-session",
+      recipients: ["unregistered-session"],
+      body: "anyone?",
+    });
+
+    assert.deepStrictEqual(readSessionMail("unregistered-session"), [
+      {
+        id: 1,
+        direction: "received",
+        senderSessionId: "other-session",
+        body: "anyone?",
+        createdAt: 1_000,
+        delivered: false,
+      },
+    ]);
+  });
+
+  it("returns null and prints the error when reading fails", () => {
+    mockFailingDatabase();
+    const getWrites = mockStdoutWrites();
+
+    assert.strictEqual(readSessionMail("test-uuid"), null);
+    assert.deepStrictEqual(getWrites(), [
+      `${RED}‼ Failed to read the mail. Error: database is locked${RESET}\n`,
+    ]);
   });
 });
 

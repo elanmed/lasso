@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~9,000 lines of source code, ~20,300 lines of tests
+- **Minimal**: ~9,100 lines of source code, ~20,500 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -337,6 +337,7 @@ Slash commands are triggered with `/command` at the prompt.
 | `/editpage`     | View the current editor input in a pager                                                                                   |
 | `/clear`        | Clear conversation context                                                                                                 |
 | `/history`      | View chat history in a pager                                                                                               |
+| `/mail`         | View the mail this session sent and received in a pager                                                                    |
 | `/lastresponse` | View the latest assistant response in a pager                                                                              |
 | `/lastmessage`  | View the last user message in a pager                                                                                      |
 | `/lastdiff`     | View the last turn's tool edit diffs in a pager                                                                            |
@@ -537,6 +538,7 @@ Sessions reach each other by mail addressed to session ids:
 - `send_mail({ recipients, body })` records one message for every recipient and returns its id. Ids can be read from `list_sessions`.
 - While a session is idle it checks its inbox once a second for anything past its cursor. Each batch of new mail runs as a single turn; for a non-blocking subagent the answer goes to stdout, which the parent reads with `read_process_output`.
 - Mail older than seven days is pruned at startup, so the database stays small.
+- `/mail` shows the mail this session sent and received in a pager. It never advances the cursor, so reading it cannot consume mail the agent has not been told about; anything undelivered is marked as such.
 
 ### Working alongside the parent
 

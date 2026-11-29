@@ -91,6 +91,7 @@ import {
 } from "./tokens.ts";
 import { isSameKey, type Key, type TranscriptEntry } from "./schemas.ts";
 import { printMcps } from "./mcp.ts";
+import { readSessionMail } from "./mail.ts";
 
 export const contextFileSkillNamePrefix = "__lasso-context-for";
 
@@ -151,6 +152,16 @@ export const slashCommandDescriptors = {
     },
     onKeypress: async ({ rl }) => {
       await pageHistory();
+      redrawPendingQuestion(rl);
+    },
+  },
+  mail: {
+    onTyped: async () => {
+      await pageMail({ isTyped: true });
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageMail();
       redrawPendingQuestion(rl);
     },
   },
@@ -953,6 +964,37 @@ ${formattedTranscript}`;
 
   await openWithPager({
     initialContentStr,
+    contentType: "markdown",
+  });
+}
+
+export async function pageMail({ isTyped = false }: SpacingOpts = {}) {
+  const { sessionId } = getState().session;
+  const entries = readSessionMail(sessionId);
+
+  if (entries === null) return;
+
+  if (entries.length === 0) {
+    streamingSupportedWithSpacing(isTyped, () => print.warning("No mail"));
+    return;
+  }
+
+  const formattedMail = entries
+    .map((entry) => {
+      const body = normalizeNewline(entry.body, { count: 0 });
+
+      if (entry.direction === "sent") {
+        return `${getUnicodeChar("→")} sent to ${entry.recipients.join(", ")} · ${getPrettyDate(entry.createdAt)}\n${body}`;
+      }
+
+      const deliveredSuffix = entry.delivered ? "" : " · not yet delivered";
+      return `${getUnicodeChar("←")} received from ${entry.senderSessionId} · ${getPrettyDate(entry.createdAt)}${deliveredSuffix}\n${body}`;
+    })
+    .toReversed()
+    .join("\n\n---\n\n");
+
+  await openWithPager({
+    initialContentStr: `# [lasso] Mail\n\n${formattedMail}`,
     contentType: "markdown",
   });
 }

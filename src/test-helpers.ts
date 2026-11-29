@@ -915,6 +915,12 @@ export function mockPagerSpawn({ spawnError }: { spawnError?: Error } = {}) {
   return { spawned, spawnOptions, unlinked };
 }
 
+export function mockPager() {
+  const { spawned } = mockPagerSpawn();
+  testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
+  return { spawned };
+}
+
 export function mockEditorSpawn(
   onSpawn?: (cmd: string, child: EventEmitter) => void,
 ) {
