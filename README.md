@@ -331,34 +331,34 @@ usageLimit:
 
 Slash commands are triggered with `/command` at the prompt.
 
-| Command         | Description                                                                                              |
-| --------------- | -------------------------------------------------------------------------------------------------------- |
-| `/edit`         | Call the `edit` keymap                                                                                   |
-| `/editpage`     | View the current editor input in a pager                                                                 |
-| `/clear`        | Clear conversation context                                                                               |
-| `/history`      | View chat history in a pager                                                                             |
-| `/lastresponse` | View the latest assistant response in a pager                                                            |
-| `/lastmessage`  | View the last user message in a pager                                                                    |
-| `/lastdiff`     | View the last turn's tool edit diffs in a pager                                                          |
-| `/paste`        | Call the `paste` keymap                                                                                  |
-| `/record`       | Record audio and transcribe it into the prompt                                                           |
-| `/skills`       | List available skills                                                                                    |
-| `/tools`        | List available harness and MCP tools in a pager                                                          |
-| `/context`      | List available context files                                                                             |
-| `/commands`     | List available slash commands (builtin and custom)                                                       |
-| `/keymaps`      | List configured keybindings                                                                              |
-| `/usage`        | Show current session usage                                                                               |
-| `/tokens`       | Show current token count by area                                                                         |
-| `/config`       | View global, local, and applied config in a pager                                                        |
-| `/reload`       | Reload config and context, diff the result in a pager                                                    |
-| `/initlocal`    | Create `./.lasso/settings.yaml` if it doesn't exist                                                      |
-| `/initglobal`   | Create `$XDG_CONFIG_HOME/lasso/settings.yaml` if it doesn't exist                                        |
+| Command         | Description                                                                                                                |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `/edit`         | Call the `edit` keymap                                                                                                     |
+| `/editpage`     | View the current editor input in a pager                                                                                   |
+| `/clear`        | Clear conversation context                                                                                                 |
+| `/history`      | View chat history in a pager                                                                                               |
+| `/lastresponse` | View the latest assistant response in a pager                                                                              |
+| `/lastmessage`  | View the last user message in a pager                                                                                      |
+| `/lastdiff`     | View the last turn's tool edit diffs in a pager                                                                            |
+| `/paste`        | Call the `paste` keymap                                                                                                    |
+| `/record`       | Record audio and transcribe it into the prompt                                                                             |
+| `/skills`       | List available skills                                                                                                      |
+| `/tools`        | List available harness and MCP tools in a pager                                                                            |
+| `/context`      | List available context files                                                                                               |
+| `/commands`     | List available slash commands (builtin and custom)                                                                         |
+| `/keymaps`      | List configured keybindings                                                                                                |
+| `/usage`        | Show current session usage                                                                                                 |
+| `/tokens`       | Show current token count by area                                                                                           |
+| `/config`       | View global, local, and applied config in a pager                                                                          |
+| `/reload`       | Reload config and context, diff the result in a pager                                                                      |
+| `/initlocal`    | Create `./.lasso/settings.yaml` if it doesn't exist                                                                        |
+| `/initglobal`   | Create `$XDG_CONFIG_HOME/lasso/settings.yaml` if it doesn't exist                                                          |
 | `/resume`       | View past sessions in a pager; resume one by timestamp or zero-based index (newest first) (`/resume <timestamp-or-index>`) |
-| `/sessions`     | List live sessions on this machine, marking the one being run, in a pager                                |
-| `/processes`    | Print the supervised background processes and non-blocking subagents                                     |
-| `/summaries`    | View conversation summaries in a pager                                                                   |
-| `/mcps`         | Print configured MCP servers                                                                             |
-| `/steer`        | Keymap-only: interrupt the active turn and send the editor's queued input                                |
+| `/sessions`     | List live sessions on this machine, marking the one being run, in a pager                                                  |
+| `/processes`    | Print the supervised background processes and non-blocking subagents                                                       |
+| `/summaries`    | View conversation summaries in a pager                                                                                     |
+| `/mcps`         | Print configured MCP servers                                                                                               |
+| `/steer`        | Keymap-only: interrupt the active turn and send the editor's queued input                                                  |
 
 ### Custom Slash Commands
 
@@ -410,12 +410,12 @@ messageQueueDelimiter: "ll\n"
 echo "summarise README.md" | lasso --headless
 ```
 
-| Flag              | Description                                                                     |
-| ----------------- | ------------------------------------------------------------------------------- |
-| `--headless`      | Run one turn and exit, reading the task from stdin                              |
-| `--model <name>`  | Model to run, overriding the configured one                                     |
-| `--read-only`     | Narrow the tool set: `bash` may only read, and no subagent tool is offered      |
-| `--wait-for-mail` | Implies `--headless`, then stays alive to answer mail                          |
+| Flag              | Description                                                                |
+| ----------------- | -------------------------------------------------------------------------- |
+| `--headless`      | Run one turn and exit, reading the task from stdin                         |
+| `--model <name>`  | Model to run, overriding the configured one                                |
+| `--read-only`     | Narrow the tool set: `bash` may only read, and no subagent tool is offered |
+| `--wait-for-mail` | Implies `--headless`, then stays alive to answer mail                      |
 
 Flags are long-form only. An unrecognised flag or a positional argument exits `1` with the reason on stderr.
 
@@ -521,6 +521,26 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 - `launch_blocking_subagent` — launch parallel subagents for independent investigation or implementation
 - `mcp_list_resources` — list resources exposed by an MCP server
 - `mcp_read_resource` — read an MCP resource
+
+## Subagents
+
+A subagent is a Lasso session started by another Lasso session. It gets its own headless process, its own conversation, and the parent's working directory and environment.
+
+**Blocking.** `launch_blocking_subagent` takes a list of tasks, each with a `prompt`, a `model` and an `access` of `read-only` or `read-write`. Every task runs as its own headless process, in parallel, and each answer comes back on its own, so parallel work stays independent.
+
+**Non-blocking.** `launch_non_blocking_subagent({ prompt, model, readOnly })` starts one headless process — `--headless --wait-for-mail` — and hands back its **process id** straight away. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Because the child inherits the parent's session id, `list_sessions` and `/sessions` report it as that session's child.
+
+### Mail
+
+Sessions reach each other by mail addressed to session ids:
+
+- `send_mail({ recipients, body })` records one message for every recipient and returns its id. Ids can be read from `list_sessions`.
+- While a session is idle it checks its inbox once a second for anything past its cursor. Each batch of new mail runs as a single turn; for a non-blocking subagent the answer goes to stdout, which the parent reads with `read_process_output`.
+- Mail older than seven days is pruned at startup, so the database stays small.
+
+### Working alongside the parent
+
+Subagents share the parent's working directory, so all of their work lands in the same checkout. Each task prompt carries a standing instruction to match — announce the files you intend to change to your parent before changing them, and read your inbox before touching a file another subagent has announced — which keeps parallel edits coordinated.
 
 ## Conversation compaction
 
