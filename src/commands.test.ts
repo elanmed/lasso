@@ -1791,17 +1791,84 @@ second
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Sessions
 
+- **test-uuid** (this session)
+  - _cwd_: /test-cwd
+  - _last heartbeat_: Jan 1, 1970, 12:01:09 AM
+  - _alive_: yes
+  - _parent_: parent-uuid
+
 - **parent-uuid**
   - _cwd_: /parent
   - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
   - _alive_: no
   - _parent_: none
 
-- **test-uuid** (this session)
-  - _cwd_: /test-cwd
+`,
+      );
+    });
+
+    it("lists the live sessions before the unalive ones", async () => {
+      actions.content.setBatAvailable(true);
+      mockPagerSpawn();
+      addSessionRow({
+        sessionId: "stale-first-uuid",
+        cwd: "/stale-first",
+        startedAt: 0,
+        lastAliveAt: 0,
+        parentSessionId: null,
+      });
+      addSessionRow({
+        sessionId: "live-second-uuid",
+        cwd: "/live-second",
+        startedAt: 1_000,
+        lastAliveAt: 69_000,
+        parentSessionId: null,
+      });
+      addSessionRow({
+        sessionId: "stale-third-uuid",
+        cwd: "/stale-third",
+        startedAt: 2_000,
+        lastAliveAt: 1_000,
+        parentSessionId: null,
+      });
+      addSessionRow({
+        sessionId: "live-fourth-uuid",
+        cwd: "/live-fourth",
+        startedAt: 3_000,
+        lastAliveAt: 69_500,
+        parentSessionId: null,
+      });
+      mock.method(Date, "now", () => 70_000);
+
+      await pageLiveSessions();
+
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Sessions
+
+- **live-second-uuid**
+  - _cwd_: /live-second
   - _last heartbeat_: Jan 1, 1970, 12:01:09 AM
   - _alive_: yes
-  - _parent_: parent-uuid
+  - _parent_: none
+
+- **live-fourth-uuid**
+  - _cwd_: /live-fourth
+  - _last heartbeat_: Jan 1, 1970, 12:01:09 AM
+  - _alive_: yes
+  - _parent_: none
+
+- **stale-first-uuid**
+  - _cwd_: /stale-first
+  - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
+  - _alive_: no
+  - _parent_: none
+
+- **stale-third-uuid**
+  - _cwd_: /stale-third
+  - _last heartbeat_: Jan 1, 1970, 12:00:01 AM
+  - _alive_: no
+  - _parent_: none
 
 `,
       );

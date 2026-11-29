@@ -1530,7 +1530,9 @@ export async function pageLiveSessions() {
   }
 
   const currentSessionId = getState().session.sessionId;
-  const contentStr = sessions
+  const liveSessions = sessions.filter(({ isAlive }) => isAlive);
+  const unaliveSessions = sessions.filter(({ isAlive }) => !isAlive);
+  const contentStr = [...liveSessions, ...unaliveSessions]
     .map(({ sessionId, cwd, parentSessionId, lastAliveAt, isAlive }) => {
       const marker = sessionId === currentSessionId ? " (this session)" : "";
       return [
