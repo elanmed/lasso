@@ -228,7 +228,7 @@ describe("getSubagentPrompt", () => {
       "",
       "- You are a read-only subagent. Although you have access to a bash tool, you must NOT use it to perform any modifications to the file system.",
       "",
-      "- Mail: before you change any file, send mail to your parent session announcing the files you intend to change; read your inbox before touching a file another subagent has announced.",
+      "- Mail: your parent session reads mail, not your logs. Before you change any file, announce the files you intend to change, and read your inbox before touching a file another subagent has announced. At the end of each turn, report what you changed and what you need from your parent next, in under 100 words.",
     ]);
     assert.deepStrictEqual(lines.slice(-2), ["", "port the parser"]);
   });
