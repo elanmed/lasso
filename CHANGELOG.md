@@ -1,5 +1,12 @@
 # Changelog
 
+## v0.21.0 - 2026-11-29
+
+- Add `/mail` to page the mail this session sent and received, marking anything undelivered.
+- Add `/processes` to page the supervised background processes and non-blocking subagents as a numbered list.
+- List live sessions before dead ones in the `/sessions` pager.
+- Print mail lines with an envelope and direction arrow, truncating tool and mail details into a separate grey write.
+
 ## v0.20.0 - 2026-11-29
 
 - Add a headless mode: `--headless` takes one task on stdin and writes only the answer to stdout, keeping diagnostics on stderr;
