@@ -9,6 +9,7 @@
   "scripts": {
     "start": "node src/index.ts",
     "test": "CI=true node --test",
+    "test-counts": "CI=true node scripts/check-test-counts.ts",
     "lint": "eslint src scripts",
     "types": "tsc",
     "prettier-format": "./scripts/prettier.sh write",
@@ -16,7 +17,7 @@
     "cloc-source": "node scripts/cloc.ts source",
     "cloc-tests": "node scripts/cloc.ts tests",
     "cloc": "pnpm run cloc-source && pnpm run cloc-tests",
-    "ci": "CI=true pnpm run test && pnpm run lint && pnpm run types && pnpm run prettier-format",
+    "ci": "CI=true pnpm run test && pnpm run test-counts && pnpm run lint && pnpm run types && pnpm run prettier-format",
     "pre-push": "pnpm run test && pnpm run lint && pnpm run types && pnpm run prettier-check",
     "compile": "./scripts/compile.sh"
   },

@@ -25,6 +25,8 @@ Or all at once:
 ./agent-pnpm-run.sh ci
 ```
 
+`test-counts` fails when a test file declares more `it(...)` blocks than `node --test` actually runs, which is how a silently truncated suite (a run that exits 0 part-way through a file) gets caught. `scripts/test-count-baseline.json` records the gaps that predate the check.
+
 Use `./agent-pnpm-run.sh <script> [args...]` instead of calling `pnpm run` directly.
 
 ## Line counts
