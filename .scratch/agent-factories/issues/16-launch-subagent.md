@@ -1,6 +1,7 @@
 # Launch subagent
 
 Type: task
+Status: resolved
 Blocked by: 14, 15
 
 ## Goal
