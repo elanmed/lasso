@@ -437,12 +437,12 @@ export const slashCommandDescriptors = {
     },
   },
   processes: {
-    onTyped: () => {
-      printProcesses();
+    onTyped: async () => {
+      await pageProcesses();
       return null;
     },
-    onKeypress: ({ rl }) => {
-      printProcesses();
+    onKeypress: async ({ rl }) => {
+      await pageProcesses();
       redrawPendingQuestion(rl);
     },
   },
@@ -1490,19 +1490,33 @@ ${contentStr}`;
   });
 }
 
-export function printProcesses() {
+export async function pageProcesses() {
   const processes = listProcesses();
   if (processes.length === 0) {
     print.warning("No background processes");
     return;
   }
 
-  for (const { id, command, isRunning, exitCode } of processes) {
-    const state = isRunning
-      ? "running"
-      : `exit code ${exitCode === null ? "unknown" : String(exitCode)}`;
-    print.plain(`- ${id}: ${command} (${state})`);
-  }
+  const contentStr = processes
+    .map(({ id, command, isRunning, exitCode }, idx) => {
+      const state = isRunning
+        ? "running"
+        : `exit code ${exitCode === null ? "unknown" : String(exitCode)}`;
+
+      return [
+        `${String(idx + 1)}. \`${command}\``,
+        `    - _id_: ${id}`,
+        `    - _state_: ${state}`,
+      ].join("\n");
+    })
+    .join("\n\n");
+
+  await openWithPager({
+    initialContentStr: `# [lasso] Processes
+
+${contentStr}`,
+    contentType: "markdown",
+  });
 }
 
 export async function pageLiveSessions() {

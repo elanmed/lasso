@@ -27,7 +27,7 @@ import {
   pageTools,
   pageHistory,
   pageLiveSessions,
-  printProcesses,
+  pageProcesses,
   pageSavedSessions,
   pageLastMessage,
   pageLastResponse,
@@ -1803,25 +1803,26 @@ second
     });
   });
 
-  describe("printProcesses", () => {
+  describe("pageProcesses", () => {
     beforeEach(() => {
       resetTestState();
       actions.terminal.resetStdout();
     });
 
-    it("prints that there are no background processes", () => {
-      const getWrites = mockStdoutWrites();
+    it("warns without opening a pager when there are no background processes", async () => {
+      const { spawned } = mockPagerSpawn();
 
-      printProcesses();
+      await pageProcesses();
 
       assert.deepStrictEqual(getWrites(), [
         `${YELLOW}▲ No background processes${RESET}\n`,
       ]);
+      assert.deepStrictEqual(spawned, []);
     });
 
-    it("prints a running command and a finished one with its exit code", () => {
+    it("pages a running command and a finished one with its exit code", async () => {
+      actions.content.setBatAvailable(true);
       const { children } = mockBackgroundSpawn();
-      const getWrites = mockStdoutWrites();
       startBackgroundProcess("npm run dev");
       startBackgroundProcess("tail -f log");
       startBackgroundProcess("sleep 1");
@@ -1829,14 +1830,31 @@ second
       assert(children[2] !== undefined);
       children[1].emit("exit", 2, null);
       children[2].emit("exit", null, "SIGTERM");
+      const { spawned } = mockPagerSpawn();
 
-      printProcesses();
+      await pageProcesses();
 
-      assert.deepStrictEqual(getWrites(), [
-        "- 1: npm run dev (running)\n",
-        "- 2: tail -f log (exit code 2)\n",
-        "- 3: sleep 1 (exit code unknown)\n",
+      assert.deepStrictEqual(spawned, [
+        batPagerCmd("/tmp/lasso-test-uuid.txt"),
       ]);
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Processes
+
+1. \`npm run dev\`
+    - _id_: 1
+    - _state_: running
+
+2. \`tail -f log\`
+    - _id_: 2
+    - _state_: exit code 2
+
+3. \`sleep 1\`
+    - _id_: 3
+    - _state_: exit code unknown
+
+`,
+      );
     });
   });
 

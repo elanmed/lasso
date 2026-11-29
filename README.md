@@ -355,7 +355,7 @@ Slash commands are triggered with `/command` at the prompt.
 | `/initglobal`   | Create `$XDG_CONFIG_HOME/lasso/settings.yaml` if it doesn't exist                                                          |
 | `/resume`       | View past sessions in a pager; resume one by timestamp or zero-based index (newest first) (`/resume <timestamp-or-index>`) |
 | `/sessions`     | List live sessions on this machine, marking the one being run, in a pager                                                  |
-| `/processes`    | Print the supervised background processes and non-blocking subagents                                                       |
+| `/processes`    | View the supervised background processes and non-blocking subagents in a pager                                              |
 | `/summaries`    | View conversation summaries in a pager                                                                                     |
 | `/mcps`         | Print configured MCP servers                                                                                               |
 | `/steer`        | Keymap-only: interrupt the active turn and send the editor's queued input                                                  |
