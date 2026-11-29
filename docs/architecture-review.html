@@ -1,0 +1,1209 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Architecture review for lasso</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({
+        startOnLoad: true,
+        theme: "neutral",
+        securityLevel: "loose",
+        flowchart: { curve: "basis" },
+      });
+    </script>
+    <style>
+      .seam {
+        stroke-dasharray: 4 4;
+      }
+      .deep {
+        background: linear-gradient(135deg, #0f172a, #1e293b);
+      }
+      .label {
+        font-size: 0.65rem;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+      .mermaid {
+        display: flex;
+        justify-content: center;
+      }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans antialiased">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-14">
+      <header class="border-b border-slate-200 pb-8">
+        <p class="label text-slate-500">Architecture review</p>
+        <h1 class="font-serif text-4xl mt-2">lasso</h1>
+        <p class="text-slate-600 mt-2 font-mono text-sm">
+          2026-11-29 &middot; 7 candidates &middot; scoped to the hot spots of
+          the last 120 commits
+        </p>
+        <ul class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-600">
+          <li class="flex items-center gap-2">
+            <span
+              class="inline-block w-5 h-3 border-2 border-slate-400 bg-white"
+            ></span>
+            module
+          </li>
+          <li class="flex items-center gap-2">
+            <span
+              class="inline-block w-5 h-0 border-t-2 border-dashed border-slate-400"
+            ></span>
+            seam
+          </li>
+          <li class="flex items-center gap-2">
+            <span class="inline-block w-5 h-0 border-t-2 border-red-600"></span>
+            leakage
+          </li>
+          <li class="flex items-center gap-2">
+            <span class="inline-block w-5 h-3 deep"></span> deep module
+          </li>
+        </ul>
+        <p class="mt-4 text-sm text-slate-500 max-w-2xl">
+          Churn concentrates in
+          <span class="font-mono text-xs">app.ts</span> (59 commits),
+          <span class="font-mono text-xs">commands.ts</span> (44),
+          <span class="font-mono text-xs">printing.ts</span> and
+          <span class="font-mono text-xs">state.ts</span> (22 each),
+          <span class="font-mono text-xs">tools.ts</span> (21). Those four paths
+          carry every candidate below.
+        </p>
+      </header>
+
+      <section id="candidates" class="space-y-16">
+        <!-- ============ CANDIDATE 1 ============ -->
+        <article id="turn" class="scroll-mt-8">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">
+              Deepen the turn into one Turn module
+            </h2>
+            <div class="flex gap-2">
+              <span
+                class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800"
+                >Strong</span
+              >
+              <span
+                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
+                >mock</span
+              >
+            </div>
+          </div>
+
+          <p class="mt-3 font-mono text-xs text-slate-500">
+            src/app.ts:444&ndash;631 &middot; src/tools.ts:94&ndash;520,
+            508&ndash;904 &middot; src/state.ts:137&ndash;144 &middot;
+            src/test-helpers.ts:526&ndash;620
+          </p>
+
+          <div class="mt-6 grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="label text-slate-400 mb-2">
+                Before &mdash; the turn reaches into everywhere
+              </p>
+              <pre class="mermaid">
+flowchart LR
+  A["resolveApiCall<br/>one 188-line module"] --> B["tools.ts<br/>8 schemas re-parsed"]
+  A --> C["state<br/>6 abort slots"]
+  A --> D["session.syncSessionFile"]
+  A --> E["createToolCallDiffer"]
+  A --> F["printing.toolPrint"]
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
+  class B,C,D leak
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-900 p-4">
+              <p class="label text-slate-400 mb-2">
+                After &mdash; task in, turn out
+              </p>
+              <pre class="mermaid">
+flowchart LR
+  U["index.ts / headless.ts"] --> T
+  subgraph T["Turn &mdash; runTurn(task) &rarr; TurnResult"]
+    M["model adapter<br/>(injected)"]:::inner
+    P["call presentation<br/>(owned by each Tool)"]:::inner
+    S["conversation append"]:::inner
+  end
+  classDef inner fill:#1e293b,stroke:#475569,color:#94a3b8;
+              </pre>
+            </div>
+          </div>
+
+          <p class="mt-5 text-sm">
+            <span class="font-semibold">Problem.</span> The turn&rsquo;s
+            interface is
+            <span class="font-mono text-xs"
+              >(userInput: string) =&gt; Promise&lt;string | null&gt;</span
+            >, but using it correctly also requires a live apiStream abort
+            controller, a prior reset of the tool edit diffs, the mutable
+            Conversation in global state, and an eight-case switch that
+            re-parses schemas
+            <span class="font-mono text-xs">tools.ts</span> already owns &mdash;
+            so a Tool&rsquo;s interface is split across two modules and two test
+            files.
+          </p>
+          <p class="mt-2 text-sm">
+            <span class="font-semibold">Solution.</span> One Turn module whose
+            interface is a value: a task in, one turn&rsquo;s messages,
+            transcript entries, usage and tool outcomes out, with the model call
+            injected as an adapter and each Tool carrying its own call
+            presentation.
+          </p>
+
+          <ul
+            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
+          >
+            <li>&bull; interface stops being ambient state</li>
+            <li>&bull; Tool gains one home, not two</li>
+            <li>&bull; tests call one function, not an SDK loop</li>
+            <li>&bull; delete the eight-case switch</li>
+            <li>&bull; 10 inline callback casts in app.test.ts go</li>
+            <li>&bull; compaction stops impersonating the turn</li>
+          </ul>
+
+          <div
+            class="mt-4 rounded border-l-4 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            <span class="font-semibold">Related gap.</span> AGENTS.md points at
+            <span class="font-mono text-xs">ARCHITECTURE.md</span> for
+            &ldquo;the main loop, the
+            <span class="font-mono text-xs">null</span> vs
+            <span class="font-mono text-xs">""</span> return conventions, and
+            the abort controllers&rdquo; &mdash; that file does not exist. Those
+            are exactly the invariants this interface has to state.
+          </div>
+        </article>
+
+        <!-- ============ CANDIDATE 2 ============ -->
+        <article id="slash-commands" class="scroll-mt-8">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">
+              One descriptor per Slash command
+            </h2>
+            <div class="flex gap-2">
+              <span
+                class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800"
+                >Strong</span
+              >
+              <span
+                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <p class="mt-3 font-mono text-xs text-slate-500">
+            src/commands.ts:95&ndash;121 &middot; :1580&ndash;1845 &middot;
+            :1951&ndash;2082 &middot; :1219&ndash;1255 &middot;
+            src/commands.test.ts
+          </p>
+
+          <div class="mt-6 grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="label text-slate-400 mb-3">
+                Before &mdash; 25 commands, 4 parallel enumerations
+              </p>
+              <div
+                class="grid grid-cols-4 gap-2 text-[10px] font-mono text-slate-600 leading-tight"
+              >
+                <div class="border border-slate-300 rounded p-2 bg-stone-50">
+                  <p class="label text-slate-400 mb-1">names</p>
+                  edit<br />editpage<br />history<br />clear<br />&hellip; 25
+                </div>
+                <div class="border border-slate-300 rounded p-2 bg-stone-50">
+                  <p class="label text-slate-400 mb-1">resolver</p>
+                  switch<br />case edit<br />case paste<br />case history<br />&hellip;
+                  25
+                </div>
+                <div class="border border-slate-300 rounded p-2 bg-stone-50">
+                  <p class="label text-slate-400 mb-1">keymap</p>
+                  switch<br />case edit<br />case paste<br />case record<br />&hellip;
+                  25
+                </div>
+                <div class="border border-slate-300 rounded p-2 bg-stone-50">
+                  <p class="label text-slate-400 mb-1">args</p>
+                  takesArgs<br />takesArgs<br />takesArgs<br />takesArgs<br />&hellip;
+                  25
+                </div>
+              </div>
+              <div
+                class="mt-3 flex items-center gap-2 text-[11px] text-red-700"
+              >
+                <svg width="100%" height="10">
+                  <line
+                    x1="0"
+                    y1="5"
+                    x2="100%"
+                    y2="5"
+                    stroke="#dc2626"
+                    stroke-width="2"
+                    stroke-dasharray="4 4"
+                  />
+                </svg>
+              </div>
+              <p class="text-[11px] text-red-700 font-semibold">
+                adding one command = 4 edits, 4 drift points
+              </p>
+            </div>
+
+            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
+              <p class="label text-slate-400 mb-3">
+                After &mdash; one table, one row per command
+              </p>
+              <div
+                class="border-2 border-slate-800 rounded overflow-hidden text-[11px] font-mono"
+              >
+                <div
+                  class="grid grid-cols-4 bg-slate-900 text-slate-200 px-2 py-1"
+                >
+                  <span>command</span><span>takesArgs</span><span>run</span
+                  ><span>onKeymap</span>
+                </div>
+                <div
+                  class="grid grid-cols-4 px-2 py-1 border-t border-slate-200 bg-stone-50"
+                >
+                  <span>edit</span><span class="text-slate-400">false</span
+                  ><span class="text-slate-400">fn</span
+                  ><span class="text-slate-400">editor</span>
+                </div>
+                <div
+                  class="grid grid-cols-4 px-2 py-1 border-t border-slate-200"
+                >
+                  <span>history</span><span class="text-slate-400">false</span
+                  ><span class="text-slate-400">fn</span
+                  ><span class="text-slate-400">document</span>
+                </div>
+                <div
+                  class="grid grid-cols-4 px-2 py-1 border-t border-slate-200 bg-stone-50"
+                >
+                  <span>record</span><span class="text-slate-400">false</span
+                  ><span class="text-slate-400">fn</span
+                  ><span class="text-slate-400">record</span>
+                </div>
+                <div
+                  class="grid grid-cols-4 px-2 py-1 border-t border-slate-200 text-slate-400"
+                >
+                  <span>&hellip; 25</span><span></span><span></span
+                  ><span></span>
+                </div>
+              </div>
+              <p class="mt-3 text-[11px] text-emerald-700 font-semibold">
+                adding one command = one entry;
+                <span class="font-mono">satisfies never</span> keeps it
+                exhaustive
+              </p>
+            </div>
+          </div>
+
+          <p class="mt-5 text-sm">
+            <span class="font-semibold">Problem.</span> A Slash command is
+            enumerated four times &mdash; the name list, the resolver switch,
+            the keymap switch and the args check &mdash; so adding one means
+            four edits and two new test blocks, while 24 identical usage
+            prologues and 45 identical
+            <span class="font-mono text-xs"
+              >{ handled: true, inputFromCommand: null }</span
+            >
+            literals carry no behaviour at all.
+          </p>
+          <p class="mt-2 text-sm">
+            <span class="font-semibold">Solution.</span> A single descriptor
+            record keyed by command name, holding
+            <span class="font-mono text-xs">takesArgs</span>,
+            <span class="font-mono text-xs">run(input)</span> and its keymap
+            behaviour, so both switches become one lookup and the per-command
+            prologue disappears.
+          </p>
+
+          <ul
+            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
+          >
+            <li>&bull; leverage: one entry, N dispatch sites</li>
+            <li>&bull; locality: dispatch bugs in one table</li>
+            <li>&bull; ~300 lines of switch arms deleted</li>
+            <li>&bull; keymap and resolver cannot drift apart</li>
+            <li>&bull; dispatch tests become table-driven</li>
+            <li>&bull; new-command cost drops to one row</li>
+          </ul>
+        </article>
+
+        <!-- ============ CANDIDATE 3 ============ -->
+        <article id="conversation" class="scroll-mt-8">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">Give the Conversation a module</h2>
+            <div class="flex gap-2">
+              <span
+                class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800"
+                >Strong</span
+              >
+              <span
+                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
+                >local-substitutable</span
+              >
+            </div>
+          </div>
+
+          <p class="mt-3 font-mono text-xs text-slate-500">
+            src/app.ts:633&ndash;912 &middot; src/session.ts:70&ndash;131
+            &middot; src/state.ts:288&ndash;298 &middot; 10 syncSessionFile call
+            sites
+          </p>
+
+          <div class="mt-6 grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="label text-slate-400 mb-2">
+                Before &mdash; one positional invariant, three homes
+              </p>
+              <svg viewBox="0 0 380 240" class="w-full">
+                <rect
+                  x="10"
+                  y="10"
+                  width="360"
+                  height="40"
+                  rx="4"
+                  fill="#f8fafc"
+                  stroke="#cbd5e1"
+                />
+                <text
+                  x="20"
+                  y="35"
+                  class="font-mono"
+                  font-size="11"
+                  fill="#475569"
+                >
+                  app.ts maybeCompact / splitMessagesToCompact
+                </text>
+                <rect
+                  x="10"
+                  y="90"
+                  width="170"
+                  height="40"
+                  rx="4"
+                  fill="#f8fafc"
+                  stroke="#cbd5e1"
+                />
+                <text
+                  x="20"
+                  y="115"
+                  font-size="11"
+                  fill="#475569"
+                  class="font-mono"
+                >
+                  session.ts syncSessionFile
+                </text>
+                <rect
+                  x="200"
+                  y="90"
+                  width="170"
+                  height="40"
+                  rx="4"
+                  fill="#f8fafc"
+                  stroke="#cbd5e1"
+                />
+                <text
+                  x="210"
+                  y="115"
+                  font-size="11"
+                  fill="#475569"
+                  class="font-mono"
+                >
+                  state.ts setMessages
+                </text>
+                <rect
+                  x="60"
+                  y="175"
+                  width="260"
+                  height="44"
+                  rx="4"
+                  fill="#fff5f5"
+                  stroke="#dc2626"
+                  stroke-width="2"
+                />
+                <text
+                  x="72"
+                  y="195"
+                  font-size="11"
+                  font-family="monospace"
+                  fill="#991b1b"
+                >
+                  messages.slice(summaries.length)
+                </text>
+                <text x="72" y="210" font-size="10" fill="#b91c1c">
+                  the offset is the API
+                </text>
+                <line
+                  x1="190"
+                  y1="50"
+                  x2="95"
+                  y2="90"
+                  stroke="#dc2626"
+                  stroke-width="2"
+                  stroke-dasharray="4 4"
+                />
+                <line
+                  x1="95"
+                  y1="130"
+                  x2="150"
+                  y2="175"
+                  stroke="#dc2626"
+                  stroke-width="2"
+                  stroke-dasharray="4 4"
+                />
+                <line
+                  x1="285"
+                  y1="130"
+                  x2="240"
+                  y2="175"
+                  stroke="#dc2626"
+                  stroke-width="2"
+                  stroke-dasharray="4 4"
+                />
+                <line
+                  x1="200"
+                  y1="50"
+                  x2="285"
+                  y2="90"
+                  stroke="#dc2626"
+                  stroke-width="2"
+                  stroke-dasharray="4 4"
+                />
+              </svg>
+            </div>
+            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
+              <p class="label text-slate-400 mb-2">
+                After &mdash; the invariant inside the module
+              </p>
+              <svg viewBox="0 0 380 240" class="w-full">
+                <rect
+                  x="70"
+                  y="20"
+                  width="240"
+                  height="200"
+                  rx="6"
+                  fill="#0f172a"
+                />
+                <text
+                  x="86"
+                  y="46"
+                  font-size="11"
+                  fill="#e2e8f0"
+                  class="font-mono"
+                >
+                  Conversation
+                </text>
+                <text
+                  x="86"
+                  y="70"
+                  font-size="10"
+                  fill="#94a3b8"
+                  class="font-mono"
+                >
+                  append(entry)
+                </text>
+                <text
+                  x="86"
+                  y="90"
+                  font-size="10"
+                  fill="#94a3b8"
+                  class="font-mono"
+                >
+                  compacted(summary)
+                </text>
+                <text
+                  x="86"
+                  y="110"
+                  font-size="10"
+                  fill="#94a3b8"
+                  class="font-mono"
+                >
+                  unsummarized()
+                </text>
+                <text
+                  x="86"
+                  y="130"
+                  font-size="10"
+                  fill="#94a3b8"
+                  class="font-mono"
+                >
+                  persist()
+                </text>
+                <rect
+                  x="86"
+                  y="150"
+                  width="208"
+                  height="56"
+                  rx="4"
+                  fill="#1e293b"
+                  stroke="#475569"
+                  stroke-dasharray="4 4"
+                />
+                <text
+                  x="96"
+                  y="168"
+                  font-size="10"
+                  fill="#64748b"
+                  class="font-mono"
+                >
+                  messages
+                </text>
+                <text
+                  x="96"
+                  y="184"
+                  font-size="10"
+                  fill="#64748b"
+                  class="font-mono"
+                >
+                  summaries
+                </text>
+                <text
+                  x="96"
+                  y="200"
+                  font-size="10"
+                  fill="#64748b"
+                  class="font-mono"
+                >
+                  transcript
+                </text>
+                <text
+                  x="10"
+                  y="230"
+                  font-size="10"
+                  fill="#64748b"
+                  class="font-mono"
+                >
+                  offset, ordering, and persistence are implementation
+                </text>
+              </svg>
+            </div>
+          </div>
+
+          <p class="mt-5 text-sm">
+            <span class="font-semibold">Problem.</span> &ldquo;<span
+              class="font-mono text-xs"
+              >messages[i]</span
+            >
+            below <span class="font-mono text-xs">summaries.length</span> is the
+            assistant projection of
+            <span class="font-mono text-xs">summaries[i]</span>&rdquo; is
+            enforced by index arithmetic in four places, and
+            <span class="font-mono text-xs">syncSessionFile</span> defaults its
+            arrays to global state &mdash; so a transcript-only append silently
+            rewrites the entire Conversation.
+          </p>
+          <p class="mt-2 text-sm">
+            <span class="font-semibold">Solution.</span> A Conversation value
+            that owns messages, summaries and Transcript persistence behind
+            append, compact, unsummarized and persist, so no caller can hand it
+            a mismatched array.
+          </p>
+
+          <ul
+            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
+          >
+            <li>&bull; Compaction's invariant in one module</li>
+            <li>&bull; one call mutates and persists</li>
+            <li>
+              &bull;
+              <span class="font-mono text-xs">unsummarizedMessages</span> field
+              disappears
+            </li>
+            <li>&bull; 870 lines of compaction tests get one value</li>
+            <li>&bull; 10 call sites stop pairing two calls</li>
+            <li>&bull; transcript can never clobber messages</li>
+          </ul>
+        </article>
+
+        <!-- ============ CANDIDATE 4 ============ -->
+        <article id="storage" class="scroll-mt-8">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">
+              One storage module instead of three SQL owners
+            </h2>
+            <div class="flex gap-2">
+              <span
+                class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800"
+                >Strong</span
+              >
+              <span
+                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
+                >local-substitutable</span
+              >
+            </div>
+          </div>
+
+          <p class="mt-3 font-mono text-xs text-slate-500">
+            src/db.ts &middot; src/mail.ts &middot; src/sessions.ts &middot;
+            src/usage.ts &middot; src/inbox.ts
+          </p>
+
+          <div class="mt-6 grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="label text-slate-400 mb-2">
+                Before &mdash; connection hidden, data not
+              </p>
+              <pre class="mermaid">
+flowchart TB
+  M["mail.ts<br/>6 statements"] --> DB[("db.ts<br/>connection only")]
+  S["sessions.ts<br/>4 statements"] --> DB
+  X["usage.ts<br/>3 statements"] --> DB
+  M -.->|"UPDATE sessions.last_read_id"| S
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
+  class M,S leak
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-800 bg-slate-900 p-4">
+              <p class="label text-slate-400 mb-2">
+                After &mdash; records at the seam
+              </p>
+              <pre class="mermaid">
+flowchart TB
+  M2["mail.ts"] --> ST
+  S2["sessions.ts"] --> ST
+  X2["usage.ts"] --> ST
+  subgraph ST["Storage &mdash; SessionRecord, MailMessage, UsageEntry"]
+    Q["one error mode<br/>one row mapping"]
+  end
+  ST --> DB2[("SQLite<br/>implementation")]
+  classDef inner fill:#1e293b,stroke:#475569,color:#94a3b8;
+  class Q inner
+              </pre>
+            </div>
+          </div>
+
+          <p class="mt-5 text-sm">
+            <span class="font-semibold">Problem.</span>
+            <span class="font-mono text-xs">db.ts</span> hides the connection
+            but not the data: fifteen prepared statements live in three modules
+            that each re-implement catch/print/null, and
+            <span class="font-mono text-xs">mail.ts</span> writes
+            <span class="font-mono text-xs">sessions.last_read_id</span> &mdash;
+            a column of the table
+            <span class="font-mono text-xs">sessions.ts</span> owns &mdash; so
+            understanding Mail or the Session registry means reading three
+            modules.
+          </p>
+          <p class="mt-2 text-sm">
+            <span class="font-semibold">Solution.</span> One storage module
+            whose interface is records and one documented error mode, leaving
+            the connection, schema and row shape as its implementation.
+          </p>
+
+          <ul
+            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
+          >
+            <li>&bull; the per-statement error tests become one</li>
+            <li>&bull; row mapping tested once, not thrice</li>
+            <li>&bull; Mail stops writing the registry's table</li>
+            <li>&bull; one place knows the schema</li>
+            <li>&bull; two recipient encodings collapse to one</li>
+            <li>
+              &bull; <span class="font-mono text-xs">usage.ts</span> joins the
+              null contract
+            </li>
+          </ul>
+
+          <div
+            class="mt-4 rounded border-l-4 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+          >
+            <span class="font-semibold">Deletion test.</span>
+            <span class="font-mono text-xs">db.ts</span> fails it &mdash;
+            deleting it would triple the schema and the singleton. The seam
+            belongs at records, not at one repository per concept.
+          </div>
+        </article>
+
+        <!-- ============ CANDIDATE 5 ============ -->
+        <article id="printing" class="scroll-mt-8">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">
+              Split the output sink from the bat runner
+            </h2>
+            <div class="flex gap-2">
+              <span
+                class="px-2 py-1 rounded text-xs font-semibold bg-amber-100 text-amber-800"
+                >Worth exploring</span
+              >
+              <span
+                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <p class="mt-3 font-mono text-xs text-slate-500">
+            src/printing.ts (613 lines, 33 exports) &middot; 134 call sites
+            across 14 modules &middot; src/printing.test.ts (1,347 lines)
+          </p>
+
+          <div class="mt-6 grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="label text-slate-400 mb-2">
+                Before &mdash; six modules in one file
+              </p>
+              <div class="space-y-1">
+                <div
+                  class="h-8 border-l-4 border-slate-300 bg-stone-50 px-3 flex items-center justify-between text-[11px] font-mono text-slate-600"
+                >
+                  <span>text fitting</span
+                  ><span class="text-slate-400">:38&ndash;490</span>
+                </div>
+                <div
+                  class="h-8 border-l-4 border-slate-300 bg-stone-50 px-3 flex items-center justify-between text-[11px] font-mono text-slate-600"
+                >
+                  <span>output routing &middot; print</span
+                  ><span class="text-slate-400">:72&ndash;226</span>
+                </div>
+                <div
+                  class="h-8 border-l-4 border-slate-300 bg-stone-50 px-3 flex items-center justify-between text-[11px] font-mono text-slate-600"
+                >
+                  <span>spinner &amp; buffering</span
+                  ><span class="text-slate-400">:242&ndash;273</span>
+                </div>
+                <div
+                  class="h-8 border-l-4 border-slate-300 bg-stone-50 px-3 flex items-center justify-between text-[11px] font-mono text-slate-600"
+                >
+                  <span>performance loggers</span
+                  ><span class="text-slate-400">:145&ndash;224</span>
+                </div>
+                <div
+                  class="h-8 border-l-4 border-red-300 bg-red-50 px-3 flex items-center justify-between text-[11px] font-mono text-red-800"
+                >
+                  <span>temp files</span
+                  ><span class="text-red-600">:356&ndash;421</span>
+                </div>
+                <div
+                  class="h-8 border-l-4 border-red-300 bg-red-50 px-3 flex items-center justify-between text-[11px] font-mono text-red-800"
+                >
+                  <span>bat / delta / git diff</span
+                  ><span class="text-red-600">:423&ndash;613</span>
+                </div>
+              </div>
+              <p class="mt-3 text-[11px] text-red-700">
+                red bands are what tools.ts and commands.ts actually import
+                &mdash; nothing to do with formatting
+              </p>
+            </div>
+            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
+              <p class="label text-slate-400 mb-2">
+                After &mdash; two modules at two seams
+              </p>
+              <div class="space-y-3">
+                <div
+                  class="h-24 rounded border-2 border-slate-800 bg-slate-900 px-3 py-2 flex flex-col justify-center"
+                >
+                  <p class="text-[11px] font-mono text-slate-200">
+                    Output sink
+                  </p>
+                  <p class="text-[10px] text-slate-400 font-mono mt-1">
+                    created once per Session, passed where output happens
+                  </p>
+                  <p class="text-[10px] text-slate-500 font-mono">
+                    modes and buffering are implementation
+                  </p>
+                </div>
+                <div
+                  class="h-24 rounded border-2 border-slate-400 bg-white px-3 py-2 flex flex-col justify-center"
+                >
+                  <p class="text-[11px] font-mono text-slate-700">
+                    Process helpers
+                  </p>
+                  <p class="text-[10px] text-slate-500 font-mono mt-1">
+                    temp files, bat, delta, git diff
+                  </p>
+                  <p class="text-[10px] text-slate-500 font-mono">
+                    sit beside their callers
+                  </p>
+                </div>
+              </div>
+              <p class="mt-3 text-[11px] text-emerald-700">
+                tests use a fake sink instead of mocking the process stdout
+              </p>
+            </div>
+          </div>
+
+          <p class="mt-5 text-sm">
+            <span class="font-semibold">Problem.</span> Output cannot be
+            produced without owning the process stdout and a global mode
+            machine, so every test mocks stdout and asserts exact ANSI, while
+            277 lines of temp-file and bat helpers sit in the same file for no
+            reason but history.
+          </p>
+          <p class="mt-2 text-sm">
+            <span class="font-semibold">Solution.</span> Split the sink, created
+            once with its modes and passed as a value, from the process helpers
+            that live next to their callers.
+          </p>
+
+          <ul
+            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
+          >
+            <li>&bull; formatting tests need no global setup</li>
+            <li>&bull; routing tested against a fake sink</li>
+            <li>&bull; 8 dead performance-logger tests deleted</li>
+            <li>
+              &bull; <span class="font-mono text-xs">print</span> stops being a
+              singleton
+            </li>
+            <li>&bull; two adapters justify the sink seam</li>
+            <li>&bull; one file, one reason to change</li>
+          </ul>
+        </article>
+
+        <!-- ============ CANDIDATE 6 ============ -->
+        <article id="pages" class="scroll-mt-8">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">Page functions return documents</h2>
+            <div class="flex gap-2">
+              <span
+                class="px-2 py-1 rounded text-xs font-semibold bg-amber-100 text-amber-800"
+                >Worth exploring</span
+              >
+              <span
+                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <p class="mt-3 font-mono text-xs text-slate-500">
+            src/commands.ts:172&ndash;814 (12 page functions + openWithPager)
+            &middot; src/commands.test.ts (133 pager-file assertions)
+          </p>
+
+          <div class="mt-6 grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="label text-slate-400 mb-3">
+                Before &mdash; twelve funnels, one invisible sink
+              </p>
+              <div class="grid grid-cols-4 gap-1 text-[10px] font-mono">
+                <div
+                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
+                >
+                  history
+                </div>
+                <div
+                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
+                >
+                  sessions
+                </div>
+                <div
+                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
+                >
+                  tools
+                </div>
+                <div
+                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
+                >
+                  skills
+                </div>
+              </div>
+              <div class="flex justify-center my-1">
+                <svg width="220" height="34">
+                  <line
+                    x1="20"
+                    y1="0"
+                    x2="110"
+                    y2="28"
+                    stroke="#94a3b8"
+                    stroke-width="1"
+                  />
+                  <line
+                    x1="80"
+                    y1="0"
+                    x2="110"
+                    y2="28"
+                    stroke="#94a3b8"
+                    stroke-width="1"
+                  />
+                  <line
+                    x1="140"
+                    y1="0"
+                    x2="110"
+                    y2="28"
+                    stroke="#94a3b8"
+                    stroke-width="1"
+                  />
+                  <line
+                    x1="200"
+                    y1="0"
+                    x2="110"
+                    y2="28"
+                    stroke="#94a3b8"
+                    stroke-width="1"
+                  />
+                </svg>
+              </div>
+              <div
+                class="border-2 border-red-500 bg-red-50 rounded p-2 text-center"
+              >
+                <p class="text-[11px] font-mono text-red-800">
+                  openWithPager &times; 16
+                </p>
+                <p class="text-[10px] text-red-700 mt-1">
+                  temp file is the only observable
+                </p>
+              </div>
+              <p class="mt-2 text-[10px] font-mono text-slate-500">
+                each also: warn-if-empty &middot; spacing &middot; isTyped
+              </p>
+            </div>
+            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
+              <p class="label text-slate-400 mb-3">
+                After &mdash; twelve returns, one dispatcher
+              </p>
+              <div class="grid grid-cols-4 gap-1 text-[10px] font-mono">
+                <div
+                  class="border border-slate-400 rounded bg-white p-1 text-center"
+                >
+                  &rarr; body
+                </div>
+                <div
+                  class="border border-slate-400 rounded bg-white p-1 text-center"
+                >
+                  &rarr; body
+                </div>
+                <div
+                  class="border border-slate-400 rounded bg-white p-1 text-center"
+                >
+                  &rarr; body
+                </div>
+                <div
+                  class="border border-slate-400 rounded bg-white p-1 text-center"
+                >
+                  &rarr; null
+                </div>
+              </div>
+              <div class="flex justify-center my-1">
+                <svg width="220" height="34">
+                  <line
+                    x1="20"
+                    y1="0"
+                    x2="110"
+                    y2="28"
+                    stroke="#0f172a"
+                    stroke-width="1.5"
+                  />
+                  <line
+                    x1="80"
+                    y1="0"
+                    x2="110"
+                    y2="28"
+                    stroke="#0f172a"
+                    stroke-width="1.5"
+                  />
+                  <line
+                    x1="140"
+                    y1="0"
+                    x2="110"
+                    y2="28"
+                    stroke="#0f172a"
+                    stroke-width="1.5"
+                  />
+                  <line
+                    x1="200"
+                    y1="0"
+                    x2="110"
+                    y2="28"
+                    stroke="#0f172a"
+                    stroke-width="1.5"
+                  />
+                </svg>
+              </div>
+              <div
+                class="border-2 border-slate-800 bg-slate-900 rounded p-2 text-center"
+              >
+                <p class="text-[11px] font-mono text-slate-200">dispatcher</p>
+                <p class="text-[10px] text-slate-400 mt-1">
+                  warn-vs-page &middot; spacing &middot; pager
+                </p>
+              </div>
+              <p class="mt-2 text-[10px] font-mono text-emerald-700">
+                tests assert the returned document
+              </p>
+            </div>
+          </div>
+
+          <p class="mt-5 text-sm">
+            <span class="font-semibold">Problem.</span> Every page function
+            fuses reading state, formatting markdown, the empty-state warning
+            and pager spawning behind
+            <span class="font-mono text-xs"
+              >async () =&gt; Promise&lt;void&gt;</span
+            >, so the only way to observe a document is the pager temp file, and
+            the presentation flag
+            <span class="font-mono text-xs">isTyped</span> is threaded through
+            ten signatures.
+          </p>
+          <p class="mt-2 text-sm">
+            <span class="font-semibold">Solution.</span> Page functions return
+            the document or nothing; one dispatcher owns the warning, the
+            spacing and the pager.
+          </p>
+
+          <ul
+            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
+          >
+            <li>&bull; 133 temp-file assertions become strings</li>
+            <li>&bull; warn/spacing matrix tested once</li>
+            <li>
+              &bull; <span class="font-mono text-xs">isTyped</span> threading
+              deleted
+            </li>
+            <li>&bull; lastresponse / lastmessage collapse</li>
+            <li>&bull; pager adapter sits with print</li>
+            <li>&bull; document rendering gains a seam</li>
+          </ul>
+        </article>
+
+        <!-- ============ CANDIDATE 7 ============ -->
+        <article id="reload" class="scroll-mt-8">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="font-serif text-2xl">
+              A Reload module owns Session startup
+            </h2>
+            <div class="flex gap-2">
+              <span
+                class="px-2 py-1 rounded text-xs font-semibold bg-amber-100 text-amber-800"
+                >Worth exploring</span
+              >
+              <span
+                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
+                >in-process</span
+              >
+            </div>
+          </div>
+
+          <p class="mt-3 font-mono text-xs text-slate-500">
+            src/app.ts:123, :358&ndash;433 &middot;
+            src/commands.ts:2119&ndash;2133, :1499&ndash;1578 &middot;
+            src/headless.ts:22&ndash;35 &middot; src/index.ts:33&ndash;97
+          </p>
+
+          <div class="mt-6 grid md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-4">
+              <p class="label text-slate-400 mb-2">
+                Before &mdash; the same step list, twice, relayed
+              </p>
+              <div class="border border-slate-300 rounded p-2 bg-stone-50">
+                <p class="font-mono text-[10px] text-slate-500 mb-1">
+                  initState
+                </p>
+                <div class="border border-slate-300 rounded p-1 bg-white ml-2">
+                  <p class="font-mono text-[10px] text-slate-500 mb-1">
+                    initStateRepeatable
+                  </p>
+                  <div
+                    class="border border-slate-200 rounded p-1 bg-stone-50 ml-2 text-[10px] font-mono text-slate-600"
+                  >
+                    config &middot; context &middot; skills &middot; mcp
+                    &middot; tokens &middot; temp paths
+                  </div>
+                </div>
+                <p class="font-mono text-[10px] text-red-700 mt-1 ml-2">
+                  + 12 lines that drifted
+                </p>
+              </div>
+              <div class="mt-2 grid grid-cols-3 gap-1 text-[10px] font-mono">
+                <div
+                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
+                >
+                  fencePrint<br /><span class="text-slate-400">app</span>
+                </div>
+                <div
+                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
+                >
+                  fencePrint<br /><span class="text-slate-400">tools</span>
+                </div>
+                <div
+                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
+                >
+                  fencePrint<br /><span class="text-slate-400">tests</span>
+                </div>
+              </div>
+              <p class="mt-2 text-[10px] font-mono text-red-700">
+                reloadState relayed 2119 &rarr; 1853 &rarr; 1510 (import cycle)
+              </p>
+            </div>
+            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
+              <p class="label text-slate-400 mb-2">
+                After &mdash; one ordered step list, one printer
+              </p>
+              <div class="rounded border-2 border-slate-800 bg-slate-900 p-3">
+                <p class="font-mono text-[11px] text-slate-200">
+                  initSession({ mode })
+                </p>
+                <div
+                  class="mt-2 space-y-1 text-[10px] font-mono text-slate-400"
+                >
+                  <p>1 config &rarr; 2 Context &rarr; 3 Skills</p>
+                  <p>4 mcp &rarr; 5 tokens &rarr; 6 temp paths</p>
+                  <p class="text-slate-500">
+                    implementation: one list, called twice
+                  </p>
+                </div>
+              </div>
+              <div
+                class="mt-2 border border-slate-400 rounded bg-white p-1 text-center text-[10px] font-mono text-slate-700"
+              >
+                one default fence printer, exported once
+              </div>
+              <p class="mt-2 text-[10px] font-mono text-emerald-700">
+                input loop leaves commands.ts &mdash; relay disappears
+              </p>
+            </div>
+          </div>
+
+          <p class="mt-5 text-sm">
+            <span class="font-semibold">Problem.</span> Reload is in the
+            glossary but has no module: the same ordered step list is written
+            twice with subtle drift, the fence printer is constructed three
+            times, and <span class="font-mono text-xs">reloadState</span> is
+            relayed through three hops purely to break an import cycle.
+          </p>
+          <p class="mt-2 text-sm">
+            <span class="font-semibold">Solution.</span> One
+            <span class="font-mono text-xs">initSession</span> owning the
+            ordered steps for both modes, one exported default printer, and the
+            stdin/keymap loop moved out of
+            <span class="font-mono text-xs">commands.ts</span>.
+          </p>
+
+          <ul
+            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
+          >
+            <li>&bull; Reload becomes one tested step list</li>
+            <li>&bull; three printer constructions deleted</li>
+            <li>&bull; initState vs Repeatable indistinguishable</li>
+            <li>&bull; startup ordering hazard gone</li>
+            <li>&bull; commands.ts sheds 770 lines</li>
+            <li>&bull; one place answers &ldquo;what is a Session?&rdquo;</li>
+          </ul>
+        </article>
+      </section>
+
+      <section id="top-recommendation">
+        <div class="rounded-lg border-2 border-slate-800 bg-white p-6">
+          <p class="label text-slate-400">Top recommendation</p>
+          <h2 class="font-serif text-2xl mt-2">
+            <a
+              href="#turn"
+              class="underline decoration-slate-300 hover:decoration-slate-800"
+              >Deepen the turn into one Turn module</a
+            >
+          </h2>
+          <p class="mt-3 text-sm text-slate-700 max-w-2xl">
+            It is the hottest module in the repo and the only candidate that
+            fixes a split interface: a Tool&rsquo;s declaration, its call
+            presentation and its diff snapshotting live in two modules today, so
+            every new Tool is two edits and two test files. Take the Slash
+            command descriptor first if you want a small slice to build
+            confidence &mdash; it is in-process, mechanical, and shrinks the
+            test suite by roughly the same amount per unit of risk.
+          </p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
