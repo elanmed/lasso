@@ -50,6 +50,7 @@ import {
   mockExecCalls,
   mockBackgroundSpawn,
   mockProcessKill,
+  mockSubagentPaths,
   mockSetTimeout,
 } from "./test-helpers.ts";
 
@@ -938,6 +939,7 @@ describe("tools", () => {
         "read_process_output",
         "stop_process",
         "list_processes",
+        "launch_subagent",
         "create_subagent",
       ]);
     });
@@ -1178,6 +1180,69 @@ describe("tools", () => {
         content:
           '[{"id":"1","command":"npm run dev","startedAt":0,"isRunning":true}]',
         isError: false,
+      });
+    });
+  });
+
+  describe("launch_subagent", () => {
+    beforeEach(() => {
+      stopAllProcesses();
+      mockSubagentPaths();
+    });
+
+    it("starts a non-blocking subagent and returns its process id", async () => {
+      const { spawnCalls } = mockBackgroundSpawn();
+
+      const result = await harnessTools.launch_subagent.execute(
+        { prompt: "port the parser", model: "subagent-model" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, { content: "1", isError: false });
+      assert.deepStrictEqual(spawnCalls, [
+        {
+          command:
+            "'/usr/local/bin/lasso' --headless --wait-for-mail --model 'subagent-model'",
+          options: {
+            shell: "/bin/bash",
+            detached: true,
+            stdio: ["pipe", "pipe", "pipe"],
+            env: {
+              LASSO_API_KEY: "api-key",
+              LASSO_PARENT_SESSION_ID: "test-uuid",
+            },
+          },
+        },
+      ]);
+    });
+
+    it("passes --read-only for a read-only task", async () => {
+      const { spawnCalls } = mockBackgroundSpawn();
+
+      await harnessTools.launch_subagent.execute(
+        { prompt: "read the parser", model: "subagent-model", readOnly: true },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(
+        spawnCalls.map((call) => call.command),
+        [
+          "'/usr/local/bin/lasso' --headless --wait-for-mail --model 'subagent-model' --read-only",
+        ],
+      );
+    });
+
+    it("returns an error result when the subagent cannot be started", async () => {
+      mockBackgroundSpawn({ withPid: false });
+
+      const result = await harnessTools.launch_subagent.execute(
+        { prompt: "port the parser", model: "subagent-model" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "Failed to start the subagent",
+        isError: true,
       });
     });
   });

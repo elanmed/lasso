@@ -2,6 +2,7 @@ import { actions, getState } from "./state.ts";
 import { processDeps } from "./deps.ts";
 import type { CliOptions } from "./cli.ts";
 import { initState, resolveApiCall } from "./app.ts";
+import { initInbox } from "./inbox.ts";
 
 export function applyCliOptions(options: CliOptions) {
   actions.terminal.setIsHeadless(true);
@@ -22,6 +23,7 @@ export async function runHeadless(options: CliOptions) {
   actions.terminal.setIsHeadless(true);
   await initState();
   applyCliOptions(options);
+  initInbox();
 
   const task = await readStdin();
   const answer = await resolveApiCall(task);

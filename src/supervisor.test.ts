@@ -10,6 +10,7 @@ import {
 import {
   mockBackgroundSpawn,
   mockProcessKill,
+  testProcessEnv,
   mockSetTimeout,
   setupTestContext,
   startBackgroundProcess,
@@ -28,7 +29,7 @@ describe("supervisor", () => {
   it("runs a command detached from the turn and reports it as running", () => {
     const { spawnCalls } = mockBackgroundSpawn();
 
-    assert.strictEqual(runInBackground("sleep 10"), "1");
+    assert.strictEqual(runInBackground("sleep 10", {}), "1");
     assert.deepStrictEqual(spawnCalls, [
       {
         command: "sleep 10",
@@ -40,6 +41,50 @@ describe("supervisor", () => {
       },
     ]);
     assert.deepStrictEqual(readProcessOutput("1"), {
+      stdout: "",
+      stderr: "",
+      isRunning: true,
+      exitCode: null,
+    });
+  });
+
+  it("feeds stdin and the given environment to the command", () => {
+    const { spawnCalls, children } = mockBackgroundSpawn();
+    testProcessEnv._set("PATH", "/usr/bin");
+
+    runInBackground("lasso", {
+      stdin: "hello",
+      env: { LASSO_PARENT_SESSION_ID: "test-uuid" },
+    });
+
+    assert(children[0] !== undefined);
+    assert.deepStrictEqual(spawnCalls, [
+      {
+        command: "lasso",
+        options: {
+          shell: "/bin/bash",
+          detached: true,
+          stdio: ["pipe", "pipe", "pipe"],
+          env: {
+            PATH: "/usr/bin",
+            LASSO_API_KEY: "api-key",
+            LASSO_PARENT_SESSION_ID: "test-uuid",
+          },
+        },
+      },
+    ]);
+    assert.deepStrictEqual(children[0].stdin.writes, ["hello"]);
+    assert.strictEqual(children[0].stdin.ended, true);
+  });
+
+  it("survives an error writing to the command's stdin", () => {
+    const { children } = mockBackgroundSpawn();
+    const id = startBackgroundProcess("lasso", { stdin: "hello" });
+    assert(children[0] !== undefined);
+
+    children[0].stdin.emit("error", new Error("EPIPE"));
+
+    assert.deepStrictEqual(readProcessOutput(id), {
       stdout: "",
       stderr: "",
       isRunning: true,
@@ -146,7 +191,7 @@ describe("supervisor", () => {
   it("refuses a command it could not start", () => {
     mockBackgroundSpawn({ withPid: false });
 
-    assert.strictEqual(runInBackground("nope"), null);
+    assert.strictEqual(runInBackground("nope", {}), null);
     assert.deepStrictEqual(listProcesses(), []);
   });
 

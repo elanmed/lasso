@@ -1319,9 +1319,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2551,
+        value: 2708,
         stale: true,
-        charLength: 7657,
+        charLength: 8128,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1343,10 +1343,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,563 (2.005% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,720 (2.127% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,618
+- Harness and MCP tools: 1,775
 - Base system prompt: 930
 - Skill descriptions: 1
 `,
@@ -1363,11 +1363,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,495 (1.172% of context window)${RESET}\n`,
+        `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 6
 - Context files: 1
-- Harness and MCP tools: 945
-- Base system prompt: 543
+- Harness and MCP tools: 977
+- Base system prompt: 512
 - Skill descriptions: 0
 `,
         "\n",
@@ -1380,10 +1380,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,563 (25.66% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,720 (27.23% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,618
+- Harness and MCP tools: 1,775
 - Base system prompt: 930
 - Skill descriptions: 1
 `,
@@ -2755,6 +2755,7 @@ editor input
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
+- **[lasso] launch_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 
 `,
@@ -2800,6 +2801,7 @@ editor input
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
+- **[lasso] launch_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 - **[first mcp] mcp_tool** _(22 tokens)_: [no description available]
 - **[first mcp] described_tool** _(35 tokens)_: A described MCP tool
@@ -2847,6 +2849,7 @@ editor input
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
+- **[lasso] launch_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 - **[second mcp] mcp_tool** _(22 tokens)_: [no description available]
 
@@ -3931,6 +3934,7 @@ editor input
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
+- **[lasso] launch_subagent** _(150 tokens)_: Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 
 `,

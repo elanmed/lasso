@@ -92,6 +92,10 @@ async function gitLsFiles(regex: string) {
 export const processDeps = {
   env: {
     get: (key: string) => process.env[key],
+    merge: (overrides: Record<string, string>) => ({
+      ...process.env,
+      ...overrides,
+    }),
   },
   stdin: {
     readAll: () =>
@@ -116,6 +120,8 @@ export const processDeps = {
     },
   },
   cwd: () => process.cwd(),
+  execPath: () => process.execPath,
+  scriptPath: () => process.argv[1] ?? "",
   kill: (pid: number, signal: number) => process.kill(pid, signal),
 };
 

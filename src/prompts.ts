@@ -166,6 +166,11 @@ ${readInstructions}
 ${writeInstructions}`;
 };
 
+export const getLaunchSubagentPrompt = (task: string) =>
+  `You are a non-blocking subagent. Before you change any file, send mail to your parent session announcing the files you intend to change. Read your inbox before touching a file another subagent has announced.
+
+${task}`;
+
 const sharedLis = `- Summarize into exactly two sections: "## Key facts" and "## Everything else".
 - Key facts are details that must survive all future compactions, such as decisions, file paths, task state, and user preferences.
 - Write "## Key facts" as a flat bullet list of short, self-contained facts.

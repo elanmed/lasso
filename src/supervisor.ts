@@ -60,11 +60,25 @@ interface SupervisedProcess {
 const processes = new Map<string, SupervisedProcess>();
 let nextProcessId = 0;
 
-export function runInBackground(command: string): string | null {
+export interface RunInBackgroundOptions {
+  stdin?: string;
+  env?: Record<string, string>;
+}
+
+export function runInBackground(
+  command: string,
+  options: RunInBackgroundOptions,
+): string | null {
   const child = childProcessDeps.spawn(command, {
     shell: "/bin/bash",
     detached: true,
-    stdio: ["ignore", "pipe", "pipe"],
+    stdio:
+      options.stdin === undefined
+        ? ["ignore", "pipe", "pipe"]
+        : ["pipe", "pipe", "pipe"],
+    ...(options.env === undefined
+      ? {}
+      : { env: processDeps.env.merge(options.env) }),
   });
   const pid = child.pid;
   if (pid === undefined) return null;
@@ -85,12 +99,17 @@ export function runInBackground(command: string): string | null {
   };
   processes.set(id, supervisedProcess);
 
-  child.stdout.on("data", (chunk: Buffer) => {
+  child.stdout?.on("data", (chunk: Buffer) => {
     supervisedProcess.stdout.push(chunk);
   });
-  child.stderr.on("data", (chunk: Buffer) => {
+  child.stderr?.on("data", (chunk: Buffer) => {
     supervisedProcess.stderr.push(chunk);
   });
+  child.stdin?.on("error", () => undefined);
+  if (options.stdin !== undefined) {
+    child.stdin?.write(options.stdin);
+    child.stdin?.end();
+  }
   child.on("exit", (code: number | null) => {
     supervisedProcess.isRunning = false;
     supervisedProcess.exitCode = code;

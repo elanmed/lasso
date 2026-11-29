@@ -17,6 +17,7 @@ import {
 import { getSubagentPrompt } from "./prompts.ts";
 import { listSessions } from "./sessions.ts";
 import { sendMail } from "./mail.ts";
+import { launchSubagent } from "./subagents.ts";
 import {
   listProcesses,
   readProcessOutput,
@@ -585,6 +586,19 @@ export function createSubagentSafeTools(output: ToolOutput) {
   };
 }
 
+const subagentModelSchema = z
+  .string()
+  .min(1)
+  .describe("The model the subagent runs on")
+  .superRefine((value, ctx) => {
+    if (!getState().config.subagentModels.includes(value)) {
+      ctx.addIssue({
+        code: "custom",
+        message: `Invalid model: ${value}`,
+      });
+    }
+  });
+
 export const createSubagentTaskSchema = z.object({
   prompt: z
     .string()
@@ -594,18 +608,7 @@ export const createSubagentTaskSchema = z.object({
     .describe(
       "Whether the subagent may make changes (read-write) or only investigate (read-only)",
     ),
-  model: z
-    .string()
-    .min(1)
-    .describe("The model the subagent runs on")
-    .superRefine((value, ctx) => {
-      if (!getState().config.subagentModels.includes(value)) {
-        ctx.addIssue({
-          code: "custom",
-          message: `Invalid model: ${value}`,
-        });
-      }
-    }),
+  model: subagentModelSchema,
 });
 
 export const createSubagentToolSchema = z.object({
@@ -923,7 +926,7 @@ const backgroundProcessTools = {
       command: z.string().describe("The bash command to run"),
     }),
     execute: ({ command }) => {
-      const id = runInBackground(command);
+      const id = runInBackground(command, {});
       if (id === null) {
         return { content: "Failed to start the command", isError: true };
       }
@@ -969,6 +972,34 @@ const backgroundProcessTools = {
   }),
 };
 
+const launchSubagentTools = {
+  launch_subagent: tool({
+    description:
+      "Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately",
+    inputSchema: z.object({
+      prompt: z.string().describe("The task for the non-blocking subagent"),
+      model: subagentModelSchema,
+      readOnly: z
+        .boolean()
+        .optional()
+        .describe(
+          "Whether the subagent may only investigate, without any write tools",
+        ),
+    }),
+    execute: ({ prompt, model, readOnly }) => {
+      const id = launchSubagent({
+        prompt,
+        model,
+        readOnly: readOnly === true,
+      });
+      if (id === null) {
+        return { content: "Failed to start the subagent", isError: true };
+      }
+      return { content: id, isError: false };
+    },
+  }),
+};
+
 const createSubagentTools = {
   create_subagent: tool({
     description:
@@ -987,6 +1018,7 @@ const baseAgentTools = {
 export const harnessTools = {
   ...baseAgentTools,
   ...backgroundProcessTools,
+  ...launchSubagentTools,
   ...createSubagentTools,
 };
 

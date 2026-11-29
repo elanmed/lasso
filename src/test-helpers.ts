@@ -26,7 +26,7 @@ import {
 } from "./deps.ts";
 import { closeDatabase } from "./db.ts";
 import { initKeypress, maybeCompact } from "./app.ts";
-import { runInBackground } from "./supervisor.ts";
+import { runInBackground, type RunInBackgroundOptions } from "./supervisor.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
 import {
   type Key,
@@ -223,6 +223,9 @@ function makeFakeProcessEnv() {
     get(key: string) {
       return map.get(key);
     },
+    all() {
+      return Object.fromEntries(map);
+    },
     _set(key: string, value: string) {
       return map.set(key, value);
     },
@@ -364,6 +367,14 @@ export function setupTestContext({
 
   testProcessEnv._clear();
   mock.method(processDeps.env, "get", (key: string) => testProcessEnv.get(key));
+  mock.method(
+    processDeps.env,
+    "merge",
+    (overrides: Record<string, string>) => ({
+      ...testProcessEnv.all(),
+      ...overrides,
+    }),
+  );
   mock.method(processDeps, "cwd", () => testCwd.get());
   mock.method(processDeps.stdout, "write", () => true);
   mock.method(processDeps.stdout, "isTTY", () => true);
@@ -745,16 +756,27 @@ export function mockUserInputSpawn({
   return { spawned, spawnArgs, spawnOptions, children };
 }
 
-export function startBackgroundProcess(command: string) {
-  const id = runInBackground(command);
+export function startBackgroundProcess(
+  command: string,
+  options: RunInBackgroundOptions = {},
+) {
+  const id = runInBackground(command, options);
   if (id === null) throw new Error("Failed to start the background process");
   return id;
+}
+
+export interface FakeBackgroundStdin extends EventEmitter {
+  writes: string[];
+  ended: boolean;
+  write: (chunk: string) => void;
+  end: () => void;
 }
 
 export interface FakeBackgroundChild extends EventEmitter {
   pid?: number;
   stdout: EventEmitter;
   stderr: EventEmitter;
+  stdin: FakeBackgroundStdin;
   unref: () => void;
 }
 
@@ -769,10 +791,21 @@ export function mockBackgroundSpawn({
     "spawn",
     (command: string, options: unknown) => {
       spawnCalls.push({ command, options });
+      const stdin: FakeBackgroundStdin = Object.assign(new EventEmitter(), {
+        writes: [] as string[],
+        ended: false,
+        write: (chunk: string) => {
+          stdin.writes.push(chunk);
+        },
+        end: () => {
+          stdin.ended = true;
+        },
+      });
       const child: FakeBackgroundChild = Object.assign(new EventEmitter(), {
         ...(withPid ? { pid: pid + children.length } : {}),
         stdout: new EventEmitter(),
         stderr: new EventEmitter(),
+        stdin,
         unref: () => undefined,
       });
       children.push(child);
@@ -963,6 +996,14 @@ export function makeErrnoError(
   const err = new Error(message) as NodeJS.ErrnoException;
   err.code = code;
   return err;
+}
+
+export function mockSubagentPaths({
+  execPath = "/usr/local/bin/lasso",
+  scriptPath = "/usr/local/bin/lasso",
+}: { execPath?: string; scriptPath?: string } = {}) {
+  mock.method(processDeps, "execPath", () => execPath);
+  mock.method(processDeps, "scriptPath", () => scriptPath);
 }
 
 export function mockProcessKill() {

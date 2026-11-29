@@ -7,6 +7,7 @@ import {
   writeAnswer,
 } from "./headless.ts";
 import { getState } from "./state.ts";
+import { listSessions } from "./sessions.ts";
 import { getGlobalConfigPath } from "./paths.ts";
 import { aiDeps, processDeps } from "./deps.ts";
 import {
@@ -17,6 +18,7 @@ import {
   setupTestContext,
   testConfig,
   testFs,
+  testProcessEnv,
 } from "./test-helpers.ts";
 
 describe("applyCliOptions", () => {
@@ -153,5 +155,38 @@ describe("runHeadlessAndExit", () => {
     assert.deepStrictEqual(getStderrWrites(), []);
     assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
     assert.strictEqual(getState().config.model, "main-model");
+  });
+
+  it("registers the headless session under its parent", async () => {
+    testFs._files.set(
+      getGlobalConfigPath(),
+      JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
+    );
+    mockProcessExit();
+    mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
+    mock.method(aiDeps, "generateText", () =>
+      Promise.resolve(makeGenerateTextResult({ text: "the answer" })),
+    );
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+
+    await assert.rejects(
+      runHeadlessAndExit({
+        headless: true,
+        model: "main-model",
+        readOnly: false,
+        waitForMail: false,
+      }),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(listSessions(), [
+      {
+        sessionId: "test-uuid",
+        cwd: "/test-cwd",
+        parentSessionId: "parent-session",
+        lastAliveAt: 0,
+        isAlive: true,
+      },
+    ]);
   });
 });

@@ -4,6 +4,7 @@ import {
   getBaseAgentPrompt,
   getConversationSummaryPrompt,
   getMergeSummariesPrompt,
+  getLaunchSubagentPrompt,
   getSubagentPrompt,
 } from "./prompts.ts";
 import { makeFakeMcpClient } from "./test-helpers.ts";
@@ -358,5 +359,16 @@ second`,
         ].join("\n"),
       );
     });
+  });
+});
+
+describe("getLaunchSubagentPrompt", () => {
+  it("prepends the coordination instruction to the task", () => {
+    assert.strictEqual(
+      getLaunchSubagentPrompt("port the parser"),
+      `You are a non-blocking subagent. Before you change any file, send mail to your parent session announcing the files you intend to change. Read your inbox before touching a file another subagent has announced.
+
+port the parser`,
+    );
   });
 });
