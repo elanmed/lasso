@@ -20,6 +20,7 @@ import {
   createToolCallDiffer,
 } from "./tools.ts";
 import { registerSession } from "./sessions.ts";
+import { stopAllProcesses } from "./supervisor.ts";
 import { print, toolPrint } from "./printing.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
@@ -47,6 +48,9 @@ import {
   mockExecRecordingOptions,
   RED,
   mockExecCalls,
+  mockBackgroundSpawn,
+  mockProcessKill,
+  mockSetTimeout,
 } from "./test-helpers.ts";
 
 const toolOutput = {
@@ -930,6 +934,10 @@ describe("tools", () => {
         "mcp_read_resource",
         "send_mail",
         "list_sessions",
+        "run_in_background",
+        "read_process_output",
+        "stop_process",
+        "list_processes",
         "create_subagent",
       ]);
     });
@@ -1043,6 +1051,132 @@ describe("tools", () => {
       assert.deepStrictEqual(result, {
         content:
           '[{"sessionId":"test-uuid","cwd":"/test-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true}]',
+        isError: false,
+      });
+    });
+  });
+
+  describe("background process tools", () => {
+    beforeEach(() => {
+      stopAllProcesses();
+    });
+
+    it("returns an error result when the command cannot be started", async () => {
+      mockBackgroundSpawn({ withPid: false });
+
+      const result = await harnessTools.run_in_background.execute(
+        { command: "nope" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "Failed to start the command",
+        isError: true,
+      });
+    });
+
+    it("starts a command in the background and returns its id", async () => {
+      mockBackgroundSpawn();
+
+      const result = await harnessTools.run_in_background.execute(
+        { command: "sleep 10" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, { content: "1", isError: false });
+    });
+
+    it("returns the captured output and state of a process", async () => {
+      const { children } = mockBackgroundSpawn();
+      await harnessTools.run_in_background.execute(
+        { command: "printf hello" },
+        {} as never,
+      );
+      children[0]?.stdout.emit("data", Buffer.from("hello"));
+
+      const result = await harnessTools.read_process_output.execute(
+        { id: "1" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content:
+          '{"stdout":"hello","stderr":"","isRunning":true,"exitCode":null}',
+        isError: false,
+      });
+    });
+
+    it("returns an error result for a process it does not know", async () => {
+      const readResult = await harnessTools.read_process_output.execute(
+        { id: "99" },
+        {} as never,
+      );
+      const stopResult = await harnessTools.stop_process.execute(
+        { id: "99" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(readResult, {
+        content: "No process with id 99",
+        isError: true,
+      });
+      assert.deepStrictEqual(stopResult, {
+        content: "No process with id 99",
+        isError: true,
+      });
+    });
+
+    it("refuses to stop a process that already exited", async () => {
+      const { children } = mockBackgroundSpawn();
+      await harnessTools.run_in_background.execute(
+        { command: "echo done" },
+        {} as never,
+      );
+      children[0]?.emit("exit", 0, null);
+
+      const result = await harnessTools.stop_process.execute(
+        { id: "1" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "Process 1 is not running",
+        isError: true,
+      });
+    });
+
+    it("stops a running command", async () => {
+      mockBackgroundSpawn({ pid: 4_242 });
+      mockProcessKill();
+      mockSetTimeout();
+      await harnessTools.run_in_background.execute(
+        { command: "npm run dev" },
+        {} as never,
+      );
+
+      const result = await harnessTools.stop_process.execute(
+        { id: "1" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "Stopped process 1",
+        isError: false,
+      });
+    });
+
+    it("lists the supervised processes as compact json", async () => {
+      mockBackgroundSpawn();
+      await harnessTools.run_in_background.execute(
+        { command: "npm run dev" },
+        {} as never,
+      );
+
+      const result = await harnessTools.list_processes.execute({}, {} as never);
+
+      assert.deepStrictEqual(result, {
+        content:
+          '[{"id":"1","command":"npm run dev","startedAt":0,"isRunning":true}]',
         isError: false,
       });
     });

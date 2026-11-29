@@ -1,0 +1,199 @@
+import assert from "node:assert/strict";
+import { describe, it, beforeEach, afterEach, mock } from "node:test";
+import {
+  listProcesses,
+  readProcessOutput,
+  runInBackground,
+  stopAllProcesses,
+  stopProcess,
+} from "./supervisor.ts";
+import {
+  mockBackgroundSpawn,
+  mockProcessKill,
+  mockSetTimeout,
+  setupTestContext,
+  startBackgroundProcess,
+} from "./test-helpers.ts";
+
+describe("supervisor", () => {
+  beforeEach(() => {
+    setupTestContext();
+    stopAllProcesses();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("runs a command detached from the turn and reports it as running", () => {
+    const { spawnCalls } = mockBackgroundSpawn();
+
+    assert.strictEqual(runInBackground("sleep 10"), "1");
+    assert.deepStrictEqual(spawnCalls, [
+      {
+        command: "sleep 10",
+        options: {
+          shell: "/bin/bash",
+          detached: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      },
+    ]);
+    assert.deepStrictEqual(readProcessOutput("1"), {
+      stdout: "",
+      stderr: "",
+      isRunning: true,
+      exitCode: null,
+    });
+  });
+
+  it("captures stdout and stderr while the command runs", () => {
+    const { children } = mockBackgroundSpawn();
+    const id = startBackgroundProcess("printf hello");
+    assert(children[0] !== undefined);
+
+    children[0].stdout.emit("data", Buffer.from("hello "));
+    children[0].stdout.emit("data", Buffer.from("world"));
+    children[0].stderr.emit("data", Buffer.from("warning"));
+
+    assert.deepStrictEqual(readProcessOutput(id), {
+      stdout: "hello world",
+      stderr: "warning",
+      isRunning: true,
+      exitCode: null,
+    });
+  });
+
+  it("reports the exit code once the command exits", () => {
+    const { children } = mockBackgroundSpawn();
+    const id = startBackgroundProcess("exit 3");
+    assert(children[0] !== undefined);
+
+    children[0].stdout.emit("data", Buffer.from("done"));
+    children[0].emit("exit", 3, null);
+
+    assert.deepStrictEqual(readProcessOutput(id), {
+      stdout: "done",
+      stderr: "",
+      isRunning: false,
+      exitCode: 3,
+    });
+  });
+
+  it("keeps only the last megabyte of each stream", () => {
+    const { children } = mockBackgroundSpawn();
+    const id = startBackgroundProcess("yes");
+    assert(children[0] !== undefined);
+
+    children[0].stdout.emit("data", Buffer.from("12345678"));
+    children[0].stdout.emit("data", Buffer.from("x".repeat(1_048_576)));
+    children[0].stdout.emit("data", Buffer.from("END"));
+    children[0].stderr.emit("data", Buffer.from("y".repeat(2_097_152)));
+
+    assert.deepStrictEqual(readProcessOutput(id), {
+      stdout: `${"x".repeat(1_048_573)}END`,
+      stderr: "y".repeat(1_048_576),
+      isRunning: true,
+      exitCode: null,
+    });
+  });
+
+  it("stops a command with SIGTERM then SIGKILL when it ignores it", () => {
+    mockBackgroundSpawn({ pid: 4_242 });
+    const signals = mockProcessKill();
+    const timeouts = mockSetTimeout();
+    const id = startBackgroundProcess("sleep 100");
+
+    assert.strictEqual(stopProcess(id), true);
+    assert.deepStrictEqual(signals, [{ pid: -4_242, signal: 15 }]);
+    assert(timeouts[0] !== undefined);
+
+    timeouts[0]();
+
+    assert.deepStrictEqual(signals, [
+      { pid: -4_242, signal: 15 },
+      { pid: -4_242, signal: 9 },
+    ]);
+    assert.deepStrictEqual(readProcessOutput(id), {
+      stdout: "",
+      stderr: "",
+      isRunning: true,
+      exitCode: null,
+    });
+  });
+
+  it("does not escalate when the command exits after SIGTERM", () => {
+    const { children } = mockBackgroundSpawn({ pid: 4_242 });
+    const signals = mockProcessKill();
+    const timeouts = mockSetTimeout();
+    const id = startBackgroundProcess("npm run dev");
+    assert(children[0] !== undefined);
+
+    stopProcess(id);
+    assert(timeouts[0] !== undefined);
+    children[0].emit("exit", 0, null);
+    timeouts[0]();
+
+    assert.deepStrictEqual(signals, [{ pid: -4_242, signal: 15 }]);
+    assert.deepStrictEqual(readProcessOutput(id), {
+      stdout: "",
+      stderr: "",
+      isRunning: false,
+      exitCode: 0,
+    });
+  });
+
+  it("refuses a command it could not start", () => {
+    mockBackgroundSpawn({ withPid: false });
+
+    assert.strictEqual(runInBackground("nope"), null);
+    assert.deepStrictEqual(listProcesses(), []);
+  });
+
+  it("leaves an exited command alone", () => {
+    const { children } = mockBackgroundSpawn();
+    const signals = mockProcessKill();
+    const id = startBackgroundProcess("exit 0");
+    assert(children[0] !== undefined);
+
+    children[0].emit("exit", 0, null);
+
+    assert.strictEqual(stopProcess(id), false);
+    assert.deepStrictEqual(signals, []);
+  });
+
+  it("lists every supervised process with its command and state", () => {
+    const { children } = mockBackgroundSpawn();
+    startBackgroundProcess("npm run dev");
+    startBackgroundProcess("tail -f log");
+    assert(children[1] !== undefined);
+
+    children[1].emit("exit", 0, null);
+
+    assert.deepStrictEqual(listProcesses(), [
+      { id: "1", command: "npm run dev", startedAt: 0, isRunning: true },
+      { id: "2", command: "tail -f log", startedAt: 0, isRunning: false },
+    ]);
+  });
+
+  it("returns null for a process it does not know", () => {
+    assert.strictEqual(readProcessOutput("99"), null);
+  });
+
+  it("stops every running process when the parent exits", () => {
+    mockBackgroundSpawn({ pid: 4_242 });
+    const signals = mockProcessKill();
+    mockSetTimeout();
+    startBackgroundProcess("npm run dev");
+    startBackgroundProcess("npm run build");
+
+    stopAllProcesses();
+
+    assert.deepStrictEqual(signals, [
+      { pid: -4_242, signal: 15 },
+      { pid: -4_242, signal: 9 },
+      { pid: -4_243, signal: 15 },
+      { pid: -4_243, signal: 9 },
+    ]);
+  });
+});

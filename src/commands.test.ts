@@ -1319,9 +1319,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2243,
+        value: 2551,
         stale: true,
-        charLength: 6731,
+        charLength: 7657,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1343,10 +1343,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,255 (1.763% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,563 (2.005% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,310
+- Harness and MCP tools: 1,618
 - Base system prompt: 930
 - Skill descriptions: 1
 `,
@@ -1363,11 +1363,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
-        `- Chat messages: 7
+        `${BLUE}Token count: 1,495 (1.172% of context window)${RESET}\n`,
+        `- Chat messages: 6
 - Context files: 1
-- Harness and MCP tools: 870
-- Base system prompt: 618
+- Harness and MCP tools: 945
+- Base system prompt: 543
 - Skill descriptions: 0
 `,
         "\n",
@@ -1380,10 +1380,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,255 (22.57% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,563 (25.66% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,310
+- Harness and MCP tools: 1,618
 - Base system prompt: 930
 - Skill descriptions: 1
 `,
@@ -2751,6 +2751,10 @@ editor input
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
+- **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
+- **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 
 `,
@@ -2792,6 +2796,10 @@ editor input
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
+- **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
+- **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 - **[first mcp] mcp_tool** _(22 tokens)_: [no description available]
 - **[first mcp] described_tool** _(35 tokens)_: A described MCP tool
@@ -2835,6 +2843,10 @@ editor input
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
+- **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
+- **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 - **[second mcp] mcp_tool** _(22 tokens)_: [no description available]
 
@@ -3915,6 +3927,10 @@ editor input
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last activity, and whether they are still alive
+- **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
+- **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
 - **[lasso] create_subagent** _(391 tokens)_: Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.
 
 `,

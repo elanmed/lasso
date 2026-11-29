@@ -18,6 +18,12 @@ import { getSubagentPrompt } from "./prompts.ts";
 import { listSessions } from "./sessions.ts";
 import { sendMail } from "./mail.ts";
 import {
+  listProcesses,
+  readProcessOutput,
+  runInBackground,
+  stopProcess,
+} from "./supervisor.ts";
+import {
   createFencePrint,
   print,
   printNewline,
@@ -905,6 +911,64 @@ const mailAndSessionTools = {
   }),
 };
 
+const processIdSchema = z
+  .string()
+  .describe("The process id returned by run_in_background");
+
+const backgroundProcessTools = {
+  run_in_background: tool({
+    description:
+      "Start a bash command that keeps running after this turn returns, and get its process id",
+    inputSchema: z.object({
+      command: z.string().describe("The bash command to run"),
+    }),
+    execute: ({ command }) => {
+      const id = runInBackground(command);
+      if (id === null) {
+        return { content: "Failed to start the command", isError: true };
+      }
+      return { content: id, isError: false };
+    },
+  }),
+  read_process_output: tool({
+    description:
+      "Read the captured stdout, stderr, running state, and exit code of a background process",
+    inputSchema: z.object({ id: processIdSchema }),
+    execute: ({ id }) => {
+      const output = readProcessOutput(id);
+      if (output === null) {
+        return { content: `No process with id ${id}`, isError: true };
+      }
+      return { content: stringify(output, { space: 0 }), isError: false };
+    },
+  }),
+  stop_process: tool({
+    description:
+      "Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period",
+    inputSchema: z.object({ id: processIdSchema }),
+    execute: ({ id }) => {
+      const output = readProcessOutput(id);
+      if (output === null) {
+        return { content: `No process with id ${id}`, isError: true };
+      }
+      if (!output.isRunning) {
+        return { content: `Process ${id} is not running`, isError: true };
+      }
+      stopProcess(id);
+      return { content: `Stopped process ${id}`, isError: false };
+    },
+  }),
+  list_processes: tool({
+    description:
+      "List the background processes this session supervises, with their command, start time, and state",
+    inputSchema: z.object({}),
+    execute: () => ({
+      content: stringify(listProcesses(), { space: 0 }),
+      isError: false,
+    }),
+  }),
+};
+
 const createSubagentTools = {
   create_subagent: tool({
     description:
@@ -922,6 +986,7 @@ const baseAgentTools = {
 
 export const harnessTools = {
   ...baseAgentTools,
+  ...backgroundProcessTools,
   ...createSubagentTools,
 };
 

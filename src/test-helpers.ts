@@ -26,6 +26,7 @@ import {
 } from "./deps.ts";
 import { closeDatabase } from "./db.ts";
 import { initKeypress, maybeCompact } from "./app.ts";
+import { runInBackground } from "./supervisor.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
 import {
   type Key,
@@ -744,6 +745,43 @@ export function mockUserInputSpawn({
   return { spawned, spawnArgs, spawnOptions, children };
 }
 
+export function startBackgroundProcess(command: string) {
+  const id = runInBackground(command);
+  if (id === null) throw new Error("Failed to start the background process");
+  return id;
+}
+
+export interface FakeBackgroundChild extends EventEmitter {
+  pid?: number;
+  stdout: EventEmitter;
+  stderr: EventEmitter;
+  unref: () => void;
+}
+
+export function mockBackgroundSpawn({
+  pid = 4_242,
+  withPid = true,
+}: { pid?: number; withPid?: boolean } = {}) {
+  const spawnCalls: { command: string; options: unknown }[] = [];
+  const children: FakeBackgroundChild[] = [];
+  mock.method(
+    childProcessDeps,
+    "spawn",
+    (command: string, options: unknown) => {
+      spawnCalls.push({ command, options });
+      const child: FakeBackgroundChild = Object.assign(new EventEmitter(), {
+        ...(withPid ? { pid: pid + children.length } : {}),
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter(),
+        unref: () => undefined,
+      });
+      children.push(child);
+      return child as unknown as ChildProcess;
+    },
+  );
+  return { spawnCalls, children };
+}
+
 export function mockPagerSpawn({ spawnError }: { spawnError?: Error } = {}) {
   const spawned: string[] = [];
   const spawnOptions: unknown[] = [];
@@ -903,7 +941,11 @@ export function mockSetTimeout() {
   const callbacks: (() => void)[] = [];
   mock.method(globalThis, "setTimeout", (cb: () => void) => {
     callbacks.push(cb);
-    return callbacks.length as unknown as ReturnType<typeof setTimeout>;
+    const handle: ReturnType<typeof setTimeout> = Object.assign(
+      {},
+      { unref: () => undefined },
+    ) as unknown as ReturnType<typeof setTimeout>;
+    return handle;
   });
   return callbacks;
 }
@@ -921,6 +963,15 @@ export function makeErrnoError(
   const err = new Error(message) as NodeJS.ErrnoException;
   err.code = code;
   return err;
+}
+
+export function mockProcessKill() {
+  const signals: { pid: number; signal: number }[] = [];
+  mock.method(processDeps, "kill", (pid: number, signal: number) => {
+    signals.push({ pid, signal });
+    return true;
+  });
+  return signals;
 }
 
 export function mockKillWithDeadPid(deadPid: number) {

@@ -28,6 +28,7 @@ import {
 } from "./app.ts";
 import { getCliOptionsOrExit } from "./cli.ts";
 import { runHeadlessAndExit } from "./headless.ts";
+import { stopAllProcesses } from "./supervisor.ts";
 
 async function runInteractive() {
   actions.terminal.setIsInitializing(true);
@@ -75,6 +76,7 @@ async function runInteractive() {
 }
 
 async function main() {
+  process.on("exit", stopAllProcesses);
   const options = getCliOptionsOrExit(process.argv.slice(2));
   if (options.headless) {
     await runHeadlessAndExit(options);
