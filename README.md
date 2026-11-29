@@ -427,7 +427,7 @@ echo "list the TODO comments" | lasso --headless > todos.txt
 
 stderr carries warnings and errors only; tool prints, diffs, and loading states are suppressed. The exit code is`0` when the turn produced an answer and `1` when it did not.
 
-`--wait-for-mail` keeps the process alive after its task so other sessions can reach it by mail. It polls its inbox every second, and each batch of new mail becomes one turn whose answer goes on stdout. The heartbeat keeps running throughout, and the process exits on `SIGTERM` — how a parent stops a non-blocking subagent — deleting its session row on the way out.
+`--wait-for-mail` keeps the process alive after its task so other sessions can reach it by mail. It polls its inbox every second, and each batch of new mail becomes one turn whose answer goes on stdout.
 
 ## AGENTS.md Context
 
