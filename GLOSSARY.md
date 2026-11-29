@@ -67,6 +67,10 @@ Focused agent guidance the agent can load when relevant. Some directory-scoped *
 **Tool**:
 A capability the model can invoke during a response to perform an action or retrieve information.
 
+**Background process**:
+A command a **Tool** starts that outlives the turn; the harness keeps its most recent output, reports whether it is still running, and kills it when the **Session** exits.
+_Avoid_: Job, task, session
+
 **Subagent**:
 A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. A blocking subagent's **Tool** call waits for its result, and several may run in parallel; a non-blocking subagent returns immediately from its launch, outlives its first turn by waiting for messages, and reports back by messaging.
 _Avoid_: Worker

@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~8,400 lines of source code, ~19,500 lines of tests
+- **Minimal**: ~8,600 lines of source code, ~19,900 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -508,6 +508,10 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 - `load_skill` — load a skill to get specialized instructions
 - `send_mail` — send mail to one or more sessions on this machine
 - `list_sessions` — list sessions on this machine with their working directory and liveness
+- `run_in_background` — start a bash command that outlives the turn and get its process id
+- `read_process_output` — read a background process's captured output, running state, and exit code
+- `stop_process` — stop a background process with SIGTERM, then SIGKILL after a grace period
+- `list_processes` — list the background processes this session supervises
 - `create_subagent` — launch parallel subagents for independent investigation or implementation
 - `mcp_list_resources` — list resources exposed by an MCP server
 - `mcp_read_resource` — read an MCP resource

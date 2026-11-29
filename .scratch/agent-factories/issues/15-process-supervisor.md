@@ -1,6 +1,7 @@
 # Process supervisor
 
 Type: task
+Status: resolved
 Blocked by: --
 
 ## Goal
