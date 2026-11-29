@@ -1,6 +1,6 @@
 # Rename the subagent launch tools after their mode
 
-Status: ready-for-agent
+Status: resolved
 
 ## Problem
 

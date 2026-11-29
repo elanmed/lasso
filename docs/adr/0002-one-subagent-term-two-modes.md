@@ -9,4 +9,4 @@ Delegated work had two names: **Subagent** for the kind whose **Tool** call wait
 
 ## Consequences
 
-The launch tool is `launch_subagent`, not `launch_worker`, and the glossary lists Worker under `_Avoid_`. The distinction now lives in prose: a non-blocking subagent is the one that waits for mail after its first turn.
+The subagent tools are `launch_non_blocking_subagent`, `launch_blocking_subagent` and `stop_non_blocking_subagent`, not `launch_worker`, and the glossary lists Worker under `_Avoid_`. The distinction now lives in prose: a non-blocking subagent is the one that waits for mail after its first turn.

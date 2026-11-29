@@ -414,7 +414,7 @@ echo "summarise README.md" | lasso --headless
 | ----------------- | ------------------------------------------------------------------------------- |
 | `--headless`      | Run one turn and exit, reading the task from stdin                              |
 | `--model <name>`  | Model to run, overriding the configured one                                     |
-| `--read-only`     | Narrow the tool set: `bash` may only read, and `create_subagent` is not offered |
+| `--read-only`     | Narrow the tool set: `bash` may only read, and no subagent tool is offered      |
 | `--wait-for-mail` | Implies `--headless`, then stays alive to answer mail                          |
 
 Flags are long-form only. An unrecognised flag or a positional argument exits `1` with the reason on stderr.
@@ -516,8 +516,9 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 - `read_process_output` — read a background process's captured output, running state, and exit code
 - `stop_process` — stop a background process with SIGTERM, then SIGKILL after a grace period
 - `list_processes` — list the background processes this session supervises
-- `launch_subagent` — start a non-blocking subagent that runs a task, then waits for mail
-- `create_subagent` — launch parallel subagents for independent investigation or implementation
+- `launch_non_blocking_subagent` — start a non-blocking subagent that runs a task, then waits for mail
+- `stop_non_blocking_subagent` — stop a non-blocking subagent by the process id its launch returned
+- `launch_blocking_subagent` — launch parallel subagents for independent investigation or implementation
 - `mcp_list_resources` — list resources exposed by an MCP server
 - `mcp_read_resource` — read an MCP resource
 

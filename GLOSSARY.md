@@ -72,7 +72,7 @@ A command a **Tool** starts that outlives the turn; the harness keeps its most r
 _Avoid_: Job, task, session
 
 **Subagent**:
-A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. A blocking subagent's **Tool** call waits for its result, and several may run in parallel; a non-blocking subagent returns immediately from its launch, outlives its first turn by waiting for messages, and reports back by messaging.
+A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. A blocking subagent's **Tool** call waits for its result, and several may run in parallel; a non-blocking subagent returns, immediately from its launch, a **Background process** id that the process tools accept, outlives its first turn by waiting for messages, reports back by messaging, and is stopped through the same signal path the other process tools use.
 _Avoid_: Worker
 
 **MCP server**:
