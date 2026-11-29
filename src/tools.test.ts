@@ -11,6 +11,7 @@ import {
   bashToolInputSchema,
   executeBashTool,
   getBaseAgentTools,
+  isBuiltinToolName,
   executeMcpListResourcesTool,
   executeMcpReadResourceTool,
   executeReadImageTool,
@@ -373,6 +374,14 @@ describe("tools", () => {
       toolPrint("bash", "hello");
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}hello${RESET}\n`,
+      ]);
+    });
+
+    it("prints only the label when the detail is empty", () => {
+      const getWrites = mockStdoutWrites();
+      toolPrint("list_sessions", "");
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}⚙ ${BOLD}list_sessions${BOLD_RESET}${RESET}\n`,
       ]);
     });
 
@@ -965,6 +974,13 @@ describe("tools", () => {
         "stop_non_blocking_subagent",
         "launch_blocking_subagent",
       ]);
+    });
+
+    it("identifies builtin tool names and rejects mcp tool names", () => {
+      assert.strictEqual(isBuiltinToolName("run_in_background"), true);
+      assert.strictEqual(isBuiltinToolName("list_sessions"), true);
+      assert.strictEqual(isBuiltinToolName("mcp_tool"), false);
+      assert.strictEqual(isBuiltinToolName("toString"), false);
     });
 
     it("drops the subagent launch and stop tools in read-only mode", () => {

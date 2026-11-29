@@ -92,13 +92,17 @@ import {
   getBaseAgentTools,
   createToolCallDiffer,
   bashToolInputSchema,
+  isBuiltinToolName,
   loadSkillToolSchema,
   mcpListResourcesSchema,
   mcpReadResourceSchema,
+  processIdToolSchema,
   readImageSchema,
+  runInBackgroundToolSchema,
   sendMailToolSchema,
   timeoutSettings,
   webFetchToolSchema,
+  type BuiltinToolName,
 } from "./tools.ts";
 import {
   getSystemContent,
@@ -445,6 +449,96 @@ export function getProviderOptions() {
   return {};
 }
 
+interface ToolCallStart {
+  toolCallId: string;
+  input: unknown;
+}
+
+type ToolCallStartPrinter = (
+  toolCall: ToolCallStart,
+  context: { toolCallDiffer: ReturnType<typeof createToolCallDiffer> },
+) => Promise<void> | void;
+
+const builtinToolCallStartPrinters: Record<
+  BuiltinToolName,
+  ToolCallStartPrinter
+> = {
+  bash: async ({ toolCallId, input }, { toolCallDiffer }) => {
+    const parsedInput = bashToolInputSchema.parse(input);
+    toolPrint("bash", parsedInput.command);
+    if (parsedInput.fileSystemAccessType === "create-update-delete") {
+      await toolCallDiffer.setTempFiles(toolCallId, parsedInput.filePaths);
+    }
+  },
+  web_fetch_html: ({ input }) => {
+    toolPrint("web_fetch_html", webFetchToolSchema.parse(input).href);
+  },
+  web_fetch_json: ({ input }) => {
+    toolPrint("web_fetch_json", webFetchToolSchema.parse(input).href);
+  },
+  load_skill: ({ input }) => {
+    toolPrint("load_skill", loadSkillToolSchema.parse(input).name);
+  },
+  read_image: ({ input }) => {
+    toolPrint("read_image", readImageSchema.parse(input).filePath);
+  },
+  mcp_list_resources: ({ input }) => {
+    toolPrint("mcp_list_resources", mcpListResourcesSchema.parse(input).server);
+  },
+  mcp_read_resource: ({ input }) => {
+    const parsedInput = mcpReadResourceSchema.parse(input);
+    toolPrint("mcp_read_resource", `${parsedInput.server} ${parsedInput.uri}`);
+  },
+  send_mail: ({ input }) => {
+    const parsedInput = sendMailToolSchema.parse(input);
+    mailPrint(
+      "outgoing",
+      `Mail to ${formatCount("session", "sessions", parsedInput.recipients.length)}`,
+      parsedInput.body,
+    );
+  },
+  list_sessions: () => {
+    toolPrint("list_sessions", "");
+  },
+  run_in_background: ({ input }) => {
+    toolPrint(
+      "run_in_background",
+      runInBackgroundToolSchema.parse(input).command,
+    );
+  },
+  read_process_output: ({ input }) => {
+    toolPrint("read_process_output", processIdToolSchema.parse(input).id);
+  },
+  stop_process: ({ input }) => {
+    toolPrint("stop_process", processIdToolSchema.parse(input).id);
+  },
+  list_processes: () => {
+    toolPrint("list_processes", "");
+  },
+  launch_non_blocking_subagent: ({ input }) => {
+    const parsedInput = launchNonBlockingSubagentToolSchema.parse(input);
+    toolPrint(
+      "launch_non_blocking_subagent",
+      `[${parsedInput.model}] ${parsedInput.prompt}`,
+      { maxLines: 2 },
+    );
+  },
+  stop_non_blocking_subagent: ({ input }) => {
+    toolPrint(
+      "stop_non_blocking_subagent",
+      processIdToolSchema.parse(input).id,
+    );
+  },
+  launch_blocking_subagent: ({ input }) => {
+    const parsedInput = launchBlockingSubagentToolSchema.parse(input);
+    for (const task of parsedInput.tasks) {
+      toolPrint("launch_blocking_subagent", `[${task.model}] ${task.prompt}`, {
+        maxLines: 2,
+      });
+    }
+  },
+};
+
 export async function resolveApiCall(userInput: string) {
   const toolCallDiffer = createToolCallDiffer();
   const userMessage: AiModelMessage = {
@@ -475,89 +569,16 @@ export async function resolveApiCall(userInput: string) {
       abortSignal: abortController.signal,
       timeout: timeoutSettings,
       onToolExecutionStart: async ({ toolCall }) => {
-        switch (toolCall.toolName) {
-          case "bash": {
-            const input = bashToolInputSchema.parse(toolCall.input);
-            toolPrint("bash", input.command);
-            if (input.fileSystemAccessType === "create-update-delete") {
-              await toolCallDiffer.setTempFiles(
-                toolCall.toolCallId,
-                input.filePaths,
-              );
-            }
-            break;
-          }
-          case "web_fetch_html": {
-            const input = webFetchToolSchema.parse(toolCall.input);
-            toolPrint("web_fetch_html", input.href);
-            break;
-          }
-          case "web_fetch_json": {
-            const input = webFetchToolSchema.parse(toolCall.input);
-            toolPrint("web_fetch_json", input.href);
-            break;
-          }
-          case "mcp_list_resources": {
-            const input = mcpListResourcesSchema.parse(toolCall.input);
-            toolPrint("mcp_list_resources", input.server);
-            break;
-          }
-          case "mcp_read_resource": {
-            const input = mcpReadResourceSchema.parse(toolCall.input);
-            toolPrint("mcp_read_resource", `${input.server} ${input.uri}`);
-            break;
-          }
-          case "load_skill": {
-            const input = loadSkillToolSchema.parse(toolCall.input);
-            toolPrint("load_skill", input.name);
-            break;
-          }
-          case "read_image": {
-            const input = readImageSchema.parse(toolCall.input);
-            toolPrint("read_image", input.filePath);
-            break;
-          }
-          case "send_mail": {
-            const input = sendMailToolSchema.parse(toolCall.input);
-            mailPrint(
-              "outgoing",
-              `Mail to ${formatCount("session", "sessions", input.recipients.length)}`,
-              input.body,
-            );
-            break;
-          }
-          case "launch_non_blocking_subagent": {
-            const input = launchNonBlockingSubagentToolSchema.parse(
-              toolCall.input,
-            );
-            toolPrint(
-              "launch_non_blocking_subagent",
-              `[${input.model}] ${input.prompt}`,
-              { maxLines: 2 },
-            );
-            break;
-          }
-          case "launch_blocking_subagent": {
-            const input = launchBlockingSubagentToolSchema.parse(
-              toolCall.input,
-            );
-            for (const task of input.tasks) {
-              toolPrint(
-                "launch_blocking_subagent",
-                `[${task.model}] ${task.prompt}`,
-                {
-                  maxLines: 2,
-                },
-              );
-            }
-            break;
-          }
-          default:
-            toolPrint(
-              `[mcp] ${toolCall.toolName}`,
-              stringify(toolCall.input, { space: 0 }),
-            );
+        if (!isBuiltinToolName(toolCall.toolName)) {
+          toolPrint(
+            `[mcp] ${toolCall.toolName}`,
+            stringify(toolCall.input, { space: 0 }),
+          );
+          return;
         }
+        await builtinToolCallStartPrinters[toolCall.toolName](toolCall, {
+          toolCallDiffer,
+        });
       },
       onToolExecutionEnd: async ({ toolCall, toolOutput }) => {
         if (toolCall.toolName !== "bash") return;

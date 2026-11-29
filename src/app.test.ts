@@ -648,6 +648,42 @@ describe("api", () => {
         ]);
       });
 
+      it("prints background process and session details on tool call start", async () => {
+        const getWrites = mockStdoutWrites();
+        mockGenerateText(async (options: Record<string, unknown>) => {
+          const onStart = options["onToolExecutionStart"] as (
+            arg: Record<string, unknown>,
+          ) => Promise<unknown>;
+          const toolNames: [string, Record<string, unknown>][] = [
+            ["list_sessions", {}],
+            ["run_in_background", { command: "sleep 30" }],
+            ["read_process_output", { id: "proc-1" }],
+            ["stop_process", { id: "proc-1" }],
+            ["list_processes", {}],
+            ["stop_non_blocking_subagent", { id: "proc-2" }],
+          ];
+          for (const [index, [toolName, input]] of toolNames.entries()) {
+            await onStart({
+              toolCall: {
+                toolName,
+                toolCallId: `call-${String(index)}`,
+                input,
+              },
+            });
+          }
+          return Promise.resolve(makeGenerateTextResult());
+        });
+        await resolveApiCall("hello");
+        assert.deepStrictEqual(getWrites(), [
+          `${BLUE}⚙ ${BOLD}list_sessions${BOLD_RESET}${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}run_in_background${BOLD_RESET}: ${RESET}${GREY}sleep 30${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}read_process_output${BOLD_RESET}: ${RESET}${GREY}proc-1${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}stop_process${BOLD_RESET}: ${RESET}${GREY}proc-1${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}list_processes${BOLD_RESET}${RESET}\n`,
+          `${BLUE}⚙ ${BOLD}stop_non_blocking_subagent${BOLD_RESET}: ${RESET}${GREY}proc-2${RESET}\n`,
+        ]);
+      });
+
       it("prints outgoing mail on send_mail tool call start", async () => {
         const getWrites = mockStdoutWrites();
         mockGenerateText(async (options: Record<string, unknown>) => {

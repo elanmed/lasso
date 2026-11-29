@@ -808,11 +808,17 @@ const mailAndSessionTools = {
   }),
 };
 
-const processIdSchema = z
-  .string()
-  .describe(
-    "The process id returned by run_in_background or launch_non_blocking_subagent",
-  );
+export const runInBackgroundToolSchema = z.object({
+  command: z.string().describe("The bash command to run"),
+});
+
+export const processIdToolSchema = z.object({
+  id: z
+    .string()
+    .describe(
+      "The process id returned by run_in_background or launch_non_blocking_subagent",
+    ),
+});
 
 function stopSupervisedProcess(id: string): ToolResult {
   const output = readProcessOutput(id);
@@ -830,9 +836,7 @@ const backgroundProcessTools = {
   run_in_background: tool({
     description:
       "Start a bash command that keeps running after this turn returns, and get its process id",
-    inputSchema: z.object({
-      command: z.string().describe("The bash command to run"),
-    }),
+    inputSchema: runInBackgroundToolSchema,
     execute: ({ command }) => {
       const id = runInBackground(command, {});
       if (id === null) {
@@ -844,7 +848,7 @@ const backgroundProcessTools = {
   read_process_output: tool({
     description:
       "Read the captured stdout, stderr, running state, and exit code of a background process",
-    inputSchema: z.object({ id: processIdSchema }),
+    inputSchema: processIdToolSchema,
     execute: ({ id }) => {
       const output = readProcessOutput(id);
       if (output === null) {
@@ -856,7 +860,7 @@ const backgroundProcessTools = {
   stop_process: tool({
     description:
       "Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period",
-    inputSchema: z.object({ id: processIdSchema }),
+    inputSchema: processIdToolSchema,
     execute: ({ id }) => stopSupervisedProcess(id),
   }),
   list_processes: tool({
@@ -890,7 +894,7 @@ const nonBlockingSubagentTools = {
   stop_non_blocking_subagent: tool({
     description:
       "Stop a non-blocking subagent by the process id launch_non_blocking_subagent returned; this is the same signal path as stop_process",
-    inputSchema: z.object({ id: processIdSchema }),
+    inputSchema: processIdToolSchema,
     execute: ({ id }) => stopSupervisedProcess(id),
   }),
 };
@@ -916,6 +920,12 @@ export const harnessTools = {
   ...nonBlockingSubagentTools,
   ...blockingSubagentTools,
 };
+
+export type BuiltinToolName = keyof typeof harnessTools;
+
+export function isBuiltinToolName(name: string): name is BuiltinToolName {
+  return Object.hasOwn(harnessTools, name);
+}
 
 export function getBaseAgentTools() {
   const tools = getState().terminal.isReadOnly ? baseAgentTools : harnessTools;
