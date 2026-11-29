@@ -490,8 +490,9 @@ export function toolPrint(
   const prefixWidth = `⚙ ${label}: `.length;
   const maxChars = Math.max(1, maxLines * 100 - prefixWidth);
 
-  print.tool(`${bold(label)}: `, { appendNewline: false });
-  print.infoSubtle(truncateLines(detail, { maxLines, maxChars }));
+  print.plain(
+    `${wrapInColor(`${getUnicodeChar("⚙")} ${bold(label)}: `, "blue")}${wrapInColor(truncateLines(detail, { maxLines, maxChars }), "grey")}`,
+  );
 }
 
 export type ToolPrint = typeof toolPrint;
@@ -508,8 +509,9 @@ export function mailPrint(
   const prefixWidth = `✉ ${arrow} ${label}: `.length;
   const maxChars = Math.max(1, maxLines * 100 - prefixWidth);
 
-  print.mail(`${arrow} ${bold(label)}`);
-  print.infoSubtle(truncateLines(detail, { maxLines, maxChars }));
+  print.plain(
+    `${wrapInColor(`${getUnicodeChar("✉")} ${arrow} ${bold(label)}`, "blue")}\n${wrapInColor(truncateLines(detail, { maxLines, maxChars }), "grey")}`,
+  );
 }
 
 export async function wrapToOpenNonBlockingProcess<T>(

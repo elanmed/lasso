@@ -88,6 +88,7 @@ import {
 } from "./usage.ts";
 import {
   launchBlockingSubagentToolSchema,
+  launchNonBlockingSubagentToolSchema,
   getBaseAgentTools,
   createToolCallDiffer,
   bashToolInputSchema,
@@ -522,6 +523,17 @@ export async function resolveApiCall(userInput: string) {
               "outgoing",
               `Mail to ${formatCount("session", "sessions", input.recipients.length)}`,
               input.body,
+            );
+            break;
+          }
+          case "launch_non_blocking_subagent": {
+            const input = launchNonBlockingSubagentToolSchema.parse(
+              toolCall.input,
+            );
+            toolPrint(
+              "launch_non_blocking_subagent",
+              `[${input.model}] ${input.prompt}`,
+              { maxLines: 2 },
             );
             break;
           }

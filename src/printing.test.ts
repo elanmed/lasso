@@ -132,8 +132,7 @@ describe("print", () => {
       const getWrites = mockStdoutWrites();
       mailPrint("outgoing", "Mail to 2 sessions", "port the parser");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}✉ → ${BOLD}Mail to 2 sessions${BOLD_RESET}${RESET}\n`,
-        `${GREY}port the parser${RESET}\n`,
+        `${BLUE}✉ → ${BOLD}Mail to 2 sessions${BOLD_RESET}${RESET}\n${GREY}port the parser${RESET}\n`,
       ]);
     });
 
@@ -141,8 +140,7 @@ describe("print", () => {
       const getWrites = mockStdoutWrites();
       mailPrint("incoming", "Mail: 1 message from 1 session", "on it");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}✉ ← ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n`,
-        `${GREY}on it${RESET}\n`,
+        `${BLUE}✉ ← ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n${GREY}on it${RESET}\n`,
       ]);
     });
 
@@ -151,8 +149,7 @@ describe("print", () => {
       const getWrites = mockStdoutWrites();
       mailPrint("incoming", "Mail: 1 message from 1 session", "on it");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}@ < ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n`,
-        `${GREY}on it${RESET}\n`,
+        `${BLUE}@ < ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n${GREY}on it${RESET}\n`,
       ]);
     });
   });

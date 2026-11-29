@@ -604,6 +604,17 @@ export const createSubagentTaskSchema = z.object({
   model: subagentModelSchema,
 });
 
+export const launchNonBlockingSubagentToolSchema = z.object({
+  prompt: z.string().describe("The task for the non-blocking subagent"),
+  model: subagentModelSchema,
+  readOnly: z
+    .boolean()
+    .optional()
+    .describe(
+      "Whether the subagent may only investigate, without any write tools",
+    ),
+});
+
 export const launchBlockingSubagentToolSchema = z.object({
   tasks: z
     .array(createSubagentTaskSchema)
@@ -863,16 +874,7 @@ const nonBlockingSubagentTools = {
   launch_non_blocking_subagent: tool({
     description:
       "Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately",
-    inputSchema: z.object({
-      prompt: z.string().describe("The task for the non-blocking subagent"),
-      model: subagentModelSchema,
-      readOnly: z
-        .boolean()
-        .optional()
-        .describe(
-          "Whether the subagent may only investigate, without any write tools",
-        ),
-    }),
+    inputSchema: launchNonBlockingSubagentToolSchema,
     execute: ({ prompt, model, readOnly }) => {
       const id = launchNonBlockingSubagent({
         prompt,
