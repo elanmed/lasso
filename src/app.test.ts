@@ -15,6 +15,7 @@ import {
   initSigInt,
 } from "./commands.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
+import { getUnsummarizedMessages } from "./conversation.ts";
 import { markdownFence, stringify, parseFrontMatter } from "./utils.ts";
 import { defaultConfig } from "./schemas.ts";
 import { sendMail } from "./mail.ts";
@@ -2025,7 +2026,7 @@ describe("api", () => {
       actions.conversation.setMessages([priorSummary, ...messages]);
 
       assert.deepStrictEqual(
-        splitMessagesToCompact(getState().conversation.unsummarizedMessages),
+        splitMessagesToCompact(getUnsummarizedMessages()),
         [
           [
             '{"role":"user","content":"first message"}',
@@ -2042,9 +2043,7 @@ describe("api", () => {
       ];
       actions.conversation.setMessages(messages);
 
-      const chunks = splitMessagesToCompact(
-        getState().conversation.unsummarizedMessages,
-      );
+      const chunks = splitMessagesToCompact(getUnsummarizedMessages());
       assert.deepStrictEqual(
         chunks.map((chunk) => chunk.length),
         [1, 1],
@@ -2067,9 +2066,7 @@ describe("api", () => {
       ]);
       actions.conversation.setMessages([priorSummary, ...messages]);
 
-      const chunks = splitMessagesToCompact(
-        getState().conversation.unsummarizedMessages,
-      );
+      const chunks = splitMessagesToCompact(getUnsummarizedMessages());
       assert.deepStrictEqual(
         chunks.map((chunk) => chunk.length),
         [1, 1, 1],
@@ -2085,9 +2082,7 @@ describe("api", () => {
         { role: "user", content: "a".repeat(300_000) },
       ]);
 
-      const chunks = splitMessagesToCompact(
-        getState().conversation.unsummarizedMessages,
-      );
+      const chunks = splitMessagesToCompact(getUnsummarizedMessages());
       assert.deepStrictEqual(
         chunks.map((chunk) => chunk.length),
         [1],
@@ -2221,7 +2216,7 @@ describe("api", () => {
           );
         });
         const imageMessageChunk = splitMessagesToCompact(
-          getState().conversation.unsummarizedMessages,
+          getUnsummarizedMessages(),
         )[0];
         assert(imageMessageChunk !== undefined);
         await getConversationSummary({

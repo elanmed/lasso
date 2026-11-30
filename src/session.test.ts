@@ -6,10 +6,10 @@ import {
   initSessionFile,
   deleteExpiredSessionFiles,
   deleteExpiredWebpageFiles,
-  syncSessionFile,
   resumeFromSessionFile,
   parseSessionFile,
 } from "./session.ts";
+import { resetConversation } from "./conversation.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import {
@@ -160,7 +160,7 @@ describe("log", () => {
 
     it("creates the session file on the first sync", async () => {
       initSessionFile();
-      await syncSessionFile({ messages: [], summaries: [], transcript: [] });
+      await resetConversation();
       assert.equal(
         testFs._files.get(
           "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
@@ -307,146 +307,6 @@ describe("log", () => {
         ),
         true,
       );
-    });
-  });
-
-  describe("syncSessionFile", () => {
-    beforeEach(() => {
-      mock.restoreAll();
-      setupTestContext({ now: 1_234_567_890_000 });
-      actions.session.setFilePath(
-        "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-      );
-    });
-
-    it("writes the current state to the session file", async () => {
-      testFs._dirs.add("/fake-home/.local/state/lasso/sessions");
-      actions.conversation.setMessages([{ role: "user", content: "hello" }]);
-      actions.conversation.setTranscript([
-        {
-          timestamp: 0,
-          role: "user",
-          message: "hi",
-        },
-      ]);
-
-      await syncSessionFile();
-
-      assert.equal(
-        testFs._files.get(
-          "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-        ),
-        '{"messages":[{"role":"user","content":"hello"}],"summaries":[],"transcript":[{"timestamp":0,"role":"user","message":"hi"}]}',
-      );
-    });
-
-    it("replaces the provided fields and updates state", async () => {
-      actions.conversation.setMessages([{ role: "user", content: "old" }]);
-      await syncSessionFile({
-        messages: [{ role: "assistant", content: "reply" }],
-      });
-
-      assert.equal(
-        testFs._files.get(
-          "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-        ),
-        '{"messages":[{"role":"assistant","content":"reply"}],"summaries":[],"transcript":[]}',
-      );
-      assert.deepStrictEqual(getState().conversation.summaries, []);
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "assistant", content: "reply" },
-      ]);
-    });
-
-    it("prints the error and does not write when the session directory cannot be checked", async () => {
-      mock.method(fsDeps, "existsSync", () => {
-        throw makeErrnoError("EACCES");
-      });
-      const messages = [{ role: "assistant", content: "compacted" }];
-      const summaries = [
-        { compacted: "compacted", compactedAt: 1_234_567_890_000, tokens: 3 },
-      ];
-      const writes = mockStdoutWrites();
-
-      await syncSessionFile({ messages, summaries });
-
-      assert.deepStrictEqual(writes(), [
-        `${RED}‼ Failed to check if /fake-home/.local/state/lasso/sessions exists. Error: EACCES${RESET}\n`,
-      ]);
-      assert.strictEqual(
-        testFs._files.has(
-          "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-        ),
-        false,
-      );
-      assert.deepStrictEqual(getState().conversation.messages, messages);
-      assert.deepStrictEqual(getState().conversation.summaries, summaries);
-    });
-
-    it("updates state but does not write when creating the session directory fails", async () => {
-      mock.method(fsDeps, "mkdir", () =>
-        Promise.reject(new Error("Permission denied")),
-      );
-      const messages = [{ role: "assistant", content: "compacted" }];
-      const summaries = [
-        { compacted: "compacted", compactedAt: 1_234_567_890_000, tokens: 3 },
-      ];
-
-      await syncSessionFile({ messages, summaries });
-
-      assert.strictEqual(
-        testFs._files.has(
-          "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-        ),
-        false,
-      );
-      assert.deepStrictEqual(getState().conversation.messages, messages);
-      assert.deepStrictEqual(getState().conversation.summaries, summaries);
-    });
-
-    it("creates the directory when it does not exist", async () => {
-      await syncSessionFile();
-      assert.equal(
-        testFs._dirs.has("/fake-home/.local/state/lasso/sessions"),
-        true,
-      );
-    });
-
-    it("warns and updates state when writing fails", async () => {
-      mock.method(fsDeps, "writeFile", () =>
-        Promise.reject(new Error("Permission denied")),
-      );
-      const getWrites = mockStdoutWrites();
-
-      await syncSessionFile();
-
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Failed to write the session file to /fake-home/.local/state/lasso/sessions/session-1234567890000.json${RESET}\n`,
-      ]);
-      assert.deepStrictEqual(getState().conversation.messages, []);
-    });
-
-    it("warns and updates state when stringifying fails", async () => {
-      const circularContent: { self?: unknown } = {};
-      circularContent.self = circularContent;
-
-      const getWrites = mockStdoutWrites();
-      await syncSessionFile({
-        messages: [{ role: "user", content: circularContent }],
-      });
-
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Failed to stringify the session file${RESET}\n`,
-      ]);
-      assert.equal(
-        testFs._files.has(
-          "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-        ),
-        false,
-      );
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "user", content: circularContent },
-      ]);
     });
   });
 

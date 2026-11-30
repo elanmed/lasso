@@ -68,14 +68,17 @@ import type {
 } from "./printing.ts";
 import {
   interruptContent,
-  getAppendedConversationMessages,
-  getAppendedTranscript,
-  syncSessionFile,
   initSessionFile,
   deleteExpiredSessionFiles,
   deleteExpiredWebpageFiles,
   listSessionFiles,
 } from "./session.ts";
+import {
+  appendConversation,
+  compactConversation,
+  projectSummaries,
+  unsummarizedOf,
+} from "./conversation.ts";
 import {
   initStateFromConfig,
   initStateFirst,
@@ -560,9 +563,7 @@ export async function resolveApiCall(userInput: string) {
   actions.abortControllers.setApiStream(abortController);
 
   startLoadingState();
-  await syncSessionFile({
-    messages: getAppendedConversationMessages(userMessage),
-  });
+  await appendConversation({ messages: [userMessage], transcript: [] });
 
   const generateTextResult = await tryCatchAsync(
     aiDeps.generateText({
@@ -607,18 +608,12 @@ export async function resolveApiCall(userInput: string) {
       onStepEnd: async ({ usage, text, response }) => {
         appendModelUsage(usage);
 
-        const transcriptEntry =
-          text === ""
-            ? getAppendedTranscript()
-            : getAppendedTranscript({
-                message: text,
-                role: "assistant",
-                timestamp: Date.now(),
-              });
-
-        await syncSessionFile({
-          transcript: transcriptEntry,
-          messages: getAppendedConversationMessages(...response.messages),
+        await appendConversation({
+          messages: response.messages,
+          transcript:
+            text === ""
+              ? []
+              : [{ message: text, role: "assistant", timestamp: Date.now() }],
         });
 
         const stepInputTokens =
@@ -639,13 +634,15 @@ export async function resolveApiCall(userInput: string) {
           role: "assistant",
           content: interruptContent,
         };
-        await syncSessionFile({
-          transcript: getAppendedTranscript({
-            message: interruptContent,
-            role: "assistant",
-            timestamp: Date.now(),
-          }),
-          messages: getAppendedConversationMessages(message),
+        await appendConversation({
+          messages: [message],
+          transcript: [
+            {
+              message: interruptContent,
+              role: "assistant",
+              timestamp: Date.now(),
+            },
+          ],
         });
       },
       prepareStep: async ({ stepNumber }) => {
@@ -819,7 +816,7 @@ interface CompactionResult {
   summaries: ModelSummary[];
 }
 
-export async function compactConversation({
+export async function summarizeConversation({
   messages,
   summaries,
   abortSignal,
@@ -828,7 +825,7 @@ export async function compactConversation({
   summaries: ModelSummary[];
   abortSignal: AbortSignal;
 }): Promise<CompactionResult | null> {
-  const unsummarizedMessages = messages.slice(summaries.length);
+  const unsummarizedMessages = unsummarizedOf(messages, summaries);
 
   const lastUserMessageIndex = unsummarizedMessages.findLastIndex(
     (message) => message.role === "user",
@@ -865,20 +862,14 @@ export async function compactConversation({
   const remainingMessages = unsummarizedMessages.slice(summarizedMessageCount);
   return {
     summaries: workingSummaries,
-    messages: [
-      ...workingSummaries.map(({ compacted }) => ({
-        content: compacted,
-        role: "assistant",
-      })),
-      ...remainingMessages,
-    ],
+    messages: [...projectSummaries(workingSummaries), ...remainingMessages],
   };
 }
 
 async function applyCompaction({ messages, summaries }: CompactionResult) {
-  await syncSessionFile({ messages, summaries });
+  await compactConversation({ messages, summaries });
 
-  const remainingMessagesStr = stringify(messages.slice(summaries.length), {
+  const remainingMessagesStr = stringify(unsummarizedOf(messages, summaries), {
     replacer: removeMediaReplacer,
     space: 0,
   });
@@ -915,7 +906,7 @@ export async function maybeCompact({ userInput = "" }: { userInput?: string }) {
     return;
   }
 
-  const compacted = await compactConversation({
+  const compacted = await summarizeConversation({
     messages: getState().conversation.messages,
     summaries: getState().conversation.summaries,
     abortSignal: abortController.signal,
@@ -1074,12 +1065,11 @@ export async function parseInputFromEditor() {
     );
   }
 
-  await syncSessionFile({
-    transcript: getAppendedTranscript({
-      message: firstMessage,
-      role: "user",
-      timestamp: Date.now(),
-    }),
+  await appendConversation({
+    messages: [],
+    transcript: [
+      { message: firstMessage, role: "user", timestamp: Date.now() },
+    ],
   });
   return firstMessage;
 }
@@ -1137,12 +1127,11 @@ async function resolveReadlineQuestion({
   actions.terminal.appendStdoutTail(
     `${getState().config.promptPrefix}${inputResult.value}\n`,
   );
-  await syncSessionFile({
-    transcript: getAppendedTranscript({
-      message: inputResult.value,
-      role: "user",
-      timestamp: Date.now(),
-    }),
+  await appendConversation({
+    messages: [],
+    transcript: [
+      { message: inputResult.value, role: "user", timestamp: Date.now() },
+    ],
   });
 
   return inputResult.value;

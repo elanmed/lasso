@@ -127,7 +127,6 @@ interface TerminalState {
 
 interface ConversationState {
   messages: ModelMessage[];
-  unsummarizedMessages: ModelMessage[];
   summaries: ModelSummary[];
   transcript: TranscriptEntry[];
   toolEditDiffs: ToolEditDiff[];
@@ -167,7 +166,6 @@ const createInitialState = (): State => ({
   },
   conversation: {
     messages: [],
-    unsummarizedMessages: [],
     summaries: [],
     transcript: [],
     toolEditDiffs: [],
@@ -285,14 +283,9 @@ export const actions = {
   conversation: {
     setSummaries(summaries: ModelSummary[]) {
       state.conversation.summaries = summaries;
-      state.conversation.unsummarizedMessages =
-        state.conversation.messages.slice(summaries.length);
     },
     setMessages(messages: ModelMessage[]) {
       state.conversation.messages = messages;
-      state.conversation.unsummarizedMessages = messages.slice(
-        state.conversation.summaries.length,
-      );
     },
     setTranscript(transcript: TranscriptEntry[]) {
       state.conversation.transcript = transcript;

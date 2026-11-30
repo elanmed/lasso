@@ -1,21 +1,11 @@
 import { join, basename, extname } from "node:path";
-import {
-  tryCatchAsync,
-  getMessageFromError,
-  tryCatch,
-  stringify,
-} from "./utils.ts";
+import { tryCatchAsync, getMessageFromError, tryCatch } from "./utils.ts";
 import { actions, getState } from "./state.ts";
 import { fsDeps } from "./deps.ts";
 import { getSessionDir, getWebpagesDir } from "./paths.ts";
-import {
-  SessionFileSchema,
-  type ModelMessage,
-  type ModelSummary,
-  type SessionFile,
-  type TranscriptEntry,
-} from "./schemas.ts";
+import { SessionFileSchema } from "./schemas.ts";
 import { print, errorWithSpacing } from "./printing.ts";
+import { restoreConversation } from "./conversation.ts";
 
 export const interruptContent = "[Interrupted before a response was generated]";
 
@@ -67,70 +57,6 @@ export async function listSessionFiles() {
   return sessionFiles.toSorted((a, b) => b.timestampMs - a.timestampMs);
 }
 
-export function getAppendedConversationMessages(...messages: ModelMessage[]) {
-  return [...getState().conversation.messages, ...messages];
-}
-
-export function getAppendedTranscript(...transcriptEntries: TranscriptEntry[]) {
-  return [...getState().conversation.transcript, ...transcriptEntries];
-}
-
-export async function syncSessionFile({
-  messages = getState().conversation.messages,
-  summaries = getState().conversation.summaries,
-  transcript = getState().conversation.transcript,
-}: {
-  messages?: ModelMessage[];
-  summaries?: ModelSummary[];
-  transcript?: TranscriptEntry[];
-} = {}) {
-  const next: SessionFile = {
-    messages,
-    summaries,
-    transcript,
-  };
-
-  actions.conversation.setMessages(messages);
-  actions.conversation.setSummaries(summaries);
-  actions.conversation.setTranscript(transcript);
-
-  const sessionFilePath = getState().session.sessionFilePath;
-  const sessionDir = getSessionDir();
-  const sessionDirExistsResult = tryCatch(() => fsDeps.existsSync(sessionDir));
-  if (!sessionDirExistsResult.ok) {
-    print.error(
-      `Failed to check if ${sessionDir} exists. Error: ${getMessageFromError(sessionDirExistsResult.error)}`,
-    );
-    return;
-  }
-  if (!sessionDirExistsResult.value) {
-    const mkdirResult = await tryCatchAsync(
-      fsDeps.mkdir(sessionDir, { recursive: true }),
-    );
-    if (!mkdirResult.ok) {
-      print.error(`Failed to create the directory: ${sessionDir}`);
-      return;
-    }
-  }
-
-  const sessionFileStr = stringify(next, { space: 0 });
-  const parseResult = tryCatch(() => {
-    JSON.parse(sessionFileStr);
-  });
-  if (!parseResult.ok) {
-    print.error("Failed to stringify the session file");
-    return;
-  }
-
-  const writeResult = await tryCatchAsync(
-    fsDeps.writeFile(sessionFilePath, sessionFileStr),
-  );
-  if (!writeResult.ok) {
-    print.error(`Failed to write the session file to ${sessionFilePath}`);
-    return;
-  }
-}
-
 export async function parseSessionFile(sessionFilePath: string) {
   const readResult = await tryCatchAsync(
     fsDeps.readFile(sessionFilePath, "utf8"),
@@ -164,10 +90,7 @@ export async function resumeFromSessionFile(sessionFilePath: string) {
   const parsedSessionFile = await parseSessionFile(sessionFilePath);
   if (parsedSessionFile === null) return false;
 
-  const { messages, summaries, transcript } = parsedSessionFile;
-  actions.conversation.setTranscript(transcript);
-  actions.conversation.setSummaries(summaries);
-  actions.conversation.setMessages(messages);
+  restoreConversation(parsedSessionFile);
   actions.usage.setRequestInputTokensStale(true);
   return true;
 }

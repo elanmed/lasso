@@ -64,12 +64,11 @@ import {
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
 import {
-  getAppendedTranscript,
   interruptContent,
-  syncSessionFile,
   resumeFromSessionFile,
   parseSessionFile,
 } from "./session.ts";
+import { appendConversation, resetConversation } from "./conversation.ts";
 import {
   printMissingConfigWarnings,
   resetConfigMessages,
@@ -121,12 +120,11 @@ export const slashCommandDescriptors = {
       actions.terminal.setIsNonBlockingProcessOngoing(false);
 
       if (content !== null) {
-        await syncSessionFile({
-          transcript: getAppendedTranscript({
-            message: content,
-            role: "user",
-            timestamp: Date.now(),
-          }),
+        await appendConversation({
+          messages: [],
+          transcript: [
+            { message: content, role: "user", timestamp: Date.now() },
+          ],
         });
       }
       return content;
@@ -183,12 +181,11 @@ export const slashCommandDescriptors = {
       actions.terminal.setIsNonBlockingProcessOngoing(false);
 
       if (content !== null) {
-        await syncSessionFile({
-          transcript: getAppendedTranscript({
-            message: content,
-            role: "user",
-            timestamp: Date.now(),
-          }),
+        await appendConversation({
+          messages: [],
+          transcript: [
+            { message: content, role: "user", timestamp: Date.now() },
+          ],
         });
       }
       return content;
@@ -272,12 +269,11 @@ export const slashCommandDescriptors = {
 
       const inputFromCommand = await resume(args);
       if (inputFromCommand !== null) {
-        await syncSessionFile({
-          transcript: getAppendedTranscript({
-            message: inputFromCommand,
-            role: "user",
-            timestamp: Date.now(),
-          }),
+        await appendConversation({
+          messages: [],
+          transcript: [
+            { message: inputFromCommand, role: "user", timestamp: Date.now() },
+          ],
         });
       }
       return inputFromCommand;
@@ -392,12 +388,11 @@ export const slashCommandDescriptors = {
       actions.terminal.setIsRecording(false);
 
       if (inputFromCommand !== null) {
-        await syncSessionFile({
-          transcript: getAppendedTranscript({
-            message: inputFromCommand,
-            role: "user",
-            timestamp: Date.now(),
-          }),
+        await appendConversation({
+          messages: [],
+          transcript: [
+            { message: inputFromCommand, role: "user", timestamp: Date.now() },
+          ],
         });
       }
       return inputFromCommand;
@@ -928,11 +923,7 @@ export function printTokens() {
 
 export async function clearCommand() {
   print.infoSubtle(`Context cleared (${getPrettyTokenUsage()})`);
-  await syncSessionFile({
-    messages: [],
-    summaries: [],
-    transcript: [],
-  });
+  await resetConversation();
   // the next api call only reports its token usage after it completes, so seeding with the
   // request input approximation keeps the context window percent from displaying 0% in the meantime
   actions.usage.setRequestInputTokens(getApproxRequestInputTokens());
@@ -1076,10 +1067,8 @@ export async function pageSummaries({ isTyped = false }: SpacingOpts = {}) {
 
   const summariesStr = getState()
     .conversation.summaries.map(
-      (
-        summary,
-        idx,
-      ) => `## Summary ${String(idx + 1)} (${summary.tokens.toLocaleString()} tokens, compacted at ${getPrettyDate(summary.compactedAt)})
+      (summary, idx) =>
+        `## Summary ${String(idx + 1)} (${summary.tokens.toLocaleString()} tokens, compacted at ${getPrettyDate(summary.compactedAt)})
 
 ${summary.compacted}`,
     )
