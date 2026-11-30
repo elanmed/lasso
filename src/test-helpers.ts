@@ -696,6 +696,31 @@ export function mockAbortableQuestion(
   );
 }
 
+export function setupMailWait() {
+  const callbacks = mockSetInterval();
+  mockClearInterval(callbacks);
+  const { rl, input } = makeTerminalRl();
+  return { rl, input, callbacks };
+}
+
+export function pollNow(callbacks: (() => void)[]) {
+  const poll = callbacks[0];
+  assert(poll !== undefined);
+  poll();
+}
+
+export function withDeadline<T>(promise: Promise<T>, fallback: T, ms: number) {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => {
+      resolve(fallback);
+    }, ms);
+    void promise.then((value) => {
+      clearTimeout(timer);
+      resolve(value);
+    });
+  });
+}
+
 export function setupSigIntPrompt(
   answersAfterFirstCall: (string | Error)[] = [],
 ) {

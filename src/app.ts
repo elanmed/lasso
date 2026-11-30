@@ -27,6 +27,7 @@ import {
   wrapInColor,
 } from "./utils.ts";
 import { purgeExpiredMail } from "./mail.ts";
+import { stageMail, waitForMail } from "./inbox.ts";
 import { actions, getState, type ContextEntry, type Skill } from "./state.ts";
 import { aiDeps, childProcessDeps, fsDeps, processDeps } from "./deps.ts";
 import {
@@ -126,6 +127,7 @@ import {
   mutedStdout,
   initSigInt,
   createCommands,
+  cancelPendingQuestionForMail,
   isApiStreamCancelledForSteering,
   isQuestionCancelledForEditor,
   isQuestionCancelledForMail,
@@ -1146,16 +1148,63 @@ async function resolveReadlineQuestion({
   return inputResult.value;
 }
 
-export async function resolveUserInput({
+type ReadlineAnswerOrMail =
+  { type: "input"; value: string | null } | { type: "mail"; value: string };
+
+async function resolveReadlineAnswerOrMail({
+  isFirstInput,
+}: {
+  isFirstInput: boolean;
+}): Promise<ReadlineAnswerOrMail> {
+  const sessionId = getState().session.sessionId;
+  const answerWinner = resolveReadlineQuestion({ isFirstInput }).then(
+    (value) => ({
+      type: "input" as const,
+      value,
+    }),
+  );
+
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
+  while (true) {
+    const mailWait = waitForMail(sessionId);
+    const mailWinner = mailWait.promise.then((value) => ({
+      type: "mail" as const,
+      value,
+    }));
+    const winner = await Promise.race([answerWinner, mailWinner]);
+    mailWait.stop();
+
+    if (winner.type === "input") return winner;
+    if (winner.value === "storageFailed") return await answerWinner;
+
+    const { rl, isNonBlockingProcessOngoing } = getState().terminal;
+    if (isNonBlockingProcessOngoing) continue;
+    if (rl !== null && rl.line.length > 0) continue;
+
+    const mailTurn = stageMail(winner.value);
+    // mail won the race, but the pending question still has to be released or
+    // the next prompt is dropped; the mail reason resolves it quietly instead
+    // of asking to exit
+    cancelPendingQuestionForMail();
+    return { type: "mail" as const, value: mailTurn };
+  }
+}
+
+export async function resolveNextInput({
   isFirstInput,
 }: {
   isFirstInput: boolean;
 }) {
+  actions.terminal.setPendingInboxMailId(null);
+
   if (getState().terminal.editorInputValue !== null) {
     return await resolveEditorInput();
   }
 
-  const rawInput = await resolveReadlineQuestion({ isFirstInput });
+  const resolved = await resolveReadlineAnswerOrMail({ isFirstInput });
+  if (resolved.type === "mail") return resolved.value;
+
+  const rawInput = resolved.value;
   if (rawInput === null) {
     return null;
   }

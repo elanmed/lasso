@@ -13,16 +13,13 @@ import {
 import { printLargeContextOverheadWarning } from "./tokens.ts";
 import { initStdin, initStdout } from "./commands.ts";
 import { actions, getState } from "./state.ts";
-import {
-  confirmInboxDelivery,
-  initInbox,
-  resolveUserInputOrInbox,
-} from "./inbox.ts";
+import { confirmInboxDelivery, initInbox } from "./inbox.ts";
 import { getMessageFromError } from "./utils.ts";
 import {
   fencePrint,
   initState,
   resolveApiCall,
+  resolveNextInput,
   initReadline,
   pollUntilNonBlockingProcessClosed,
 } from "./app.ts";
@@ -46,22 +43,20 @@ async function runInteractive() {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
     await pollUntilNonBlockingProcessClosed();
-    const userInputOrInbox = await resolveUserInputOrInbox({
-      isFirstInput,
-    });
+    const userInput = await resolveNextInput({ isFirstInput });
     isFirstInput = false;
 
-    if (userInputOrInbox === null) continue;
+    if (userInput === null) continue;
 
     const missingConfig = printMissingConfigErrors();
     if (missingConfig) continue;
 
-    if (userInputOrInbox === "") {
+    if (userInput === "") {
       print.warning("Empty input");
       continue;
     }
 
-    const text = await resolveApiCall(userInputOrInbox);
+    const text = await resolveApiCall(userInput);
     if (text === null) continue;
 
     confirmInboxDelivery(getState().session.sessionId);

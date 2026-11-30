@@ -1,5 +1,3 @@
-import { resolveUserInput } from "./app.ts";
-import { cancelPendingQuestionForMail } from "./commands.ts";
 import { advanceCursorTo, readNewMail, type Mail } from "./mail.ts";
 import { clearPromptLine, mailPrint } from "./printing.ts";
 import {
@@ -56,7 +54,7 @@ export function confirmInboxDelivery(sessionId: string) {
   return true;
 }
 
-function waitForMail(sessionId: string) {
+export function waitForMail(sessionId: string) {
   let timer: ReturnType<typeof setInterval> | undefined;
   const promise = new Promise<Mail[] | "storageFailed">((resolve) => {
     timer = setInterval(() => {
@@ -84,40 +82,4 @@ export async function waitForMailBatch(sessionId: string) {
   wait.stop();
   if (result === "storageFailed") return null;
   return result;
-}
-
-export async function resolveUserInputOrInbox({
-  isFirstInput,
-}: {
-  isFirstInput: boolean;
-}) {
-  const sessionId = getState().session.sessionId;
-  actions.terminal.setPendingInboxMailId(null);
-  const inputWinner = resolveUserInput({ isFirstInput }).then((value) => ({
-    type: "input" as const,
-    value,
-  }));
-
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
-  while (true) {
-    const inboxWait = waitForMail(sessionId);
-    const inboxWinner = inboxWait.promise.then((value) => ({
-      type: "inbox" as const,
-      value,
-    }));
-    const winner = await Promise.race([inputWinner, inboxWinner]);
-    inboxWait.stop();
-
-    if (winner.type === "input") return winner.value;
-    if (winner.value === "storageFailed") return (await inputWinner).value;
-
-    const { rl, isNonBlockingProcessOngoing } = getState().terminal;
-    if (isNonBlockingProcessOngoing) continue;
-    if (rl !== null && rl.line.length > 0) continue;
-
-    const mailTurn = stageMail(winner.value);
-    cancelPendingQuestionForMail();
-
-    return mailTurn;
-  }
 }
