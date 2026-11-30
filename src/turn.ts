@@ -33,13 +33,12 @@ import {
 } from "./tools.ts";
 import { isApiStreamCancelledForSteering } from "./commands.ts";
 import { maybeCompact } from "./compaction.ts";
+import { stageMail } from "./inbox.ts";
 
-export async function runTurn(userInput: string): Promise<string | null> {
+export async function runTurn(
+  userInput: string | null,
+): Promise<string | null> {
   const toolCallDiffer = createToolCallDiffer();
-  const userMessage: AiModelMessage = {
-    role: "user",
-    content: userInput,
-  };
   const systemContent = getSystemContent();
 
   actions.conversation.resetToolEditDiffs();
@@ -49,7 +48,7 @@ export async function runTurn(userInput: string): Promise<string | null> {
   actions.abortControllers.setApiStream(abortController);
 
   startLoadingState();
-  await appendConversation({ messages: [userMessage], transcript: [] });
+  if (userInput !== null) await appendUserMessage(userInput);
 
   const generateTextResult = await tryCatchAsync(
     aiDeps.generateText({
@@ -111,8 +110,11 @@ export async function runTurn(userInput: string): Promise<string | null> {
         });
       },
       prepareStep: async ({ stepNumber }) => {
+        const mailText = stageMail(getState().session.sessionId);
+        if (mailText !== null) await appendUserMessage(mailText);
+
         await maybeCompact({
-          userInput: stepNumber === 0 ? userInput : "",
+          userInput: stepNumber === 0 && userInput !== null ? userInput : "",
           abortSignal: abortController.signal,
         });
         return {
@@ -148,6 +150,11 @@ export async function runTurn(userInput: string): Promise<string | null> {
   }
 
   return generateTextResult.value.text;
+}
+
+async function appendUserMessage(content: string) {
+  const userMessage: AiModelMessage = { role: "user", content };
+  await appendConversation({ messages: [userMessage], transcript: [] });
 }
 
 export async function resolveInterruptWithEditorContent() {

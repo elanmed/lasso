@@ -9,6 +9,8 @@ import { sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
 import {
   expectSigtermExit,
+  failGenerateTextStep,
+  getPrepareStep,
   makeCliOptions,
   makeGenerateTextResult,
   mockGenerateTextResults,
@@ -203,18 +205,31 @@ describe("runHeadlessAndExit with wait-for-mail", () => {
     const getWrites = mockStdoutWrites();
     const getStderrWrites = mockStderrWrites();
     mockProcessExit();
-    mockGenerateTextResults([{ text: "the answer" }, new Error("api down")]);
+    mockGenerateTextResults([{ text: "the answer" }]);
     const callbacks = mockSetInterval();
+
+    runHeadlessAndExit(makeCliOptions({ waitForMail: true })).catch(
+      () => undefined,
+    );
+    await waitUntil(() => callbacks.length === 2);
+
+    mock.method(
+      aiDeps,
+      "generateText",
+      async (options: Record<string, unknown>) => {
+        const prepareStep = getPrepareStep(options);
+        if (prepareStep !== undefined) {
+          await prepareStep({ stepNumber: 0 });
+        }
+        return failGenerateTextStep(options, new Error("api down"));
+      },
+    );
     sendMail({
       senderSessionId: "other-session",
       recipients: ["test-uuid"],
       body: "how goes it",
     });
 
-    runHeadlessAndExit(makeCliOptions({ waitForMail: true })).catch(
-      () => undefined,
-    );
-    await waitUntil(() => callbacks.length === 2);
     const poll = callbacks[1];
     assert(poll !== undefined);
     poll();

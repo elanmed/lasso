@@ -13,7 +13,7 @@ import {
 import { printLargeContextOverheadWarning } from "./tokens.ts";
 import { initStdin, initStdout } from "./commands.ts";
 import { actions, getState } from "./state.ts";
-import { confirmInboxDelivery, initInbox } from "./inbox.ts";
+import { initInbox } from "./inbox.ts";
 import { getMessageFromError } from "./utils.ts";
 import {
   fencePrint,
@@ -43,23 +43,23 @@ async function runInteractive() {
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
     await pollUntilNonBlockingProcessClosed();
-    const userInput = await resolveNextInput({ isFirstInput });
+    const nextInput = await resolveNextInput({ isFirstInput });
     isFirstInput = false;
 
-    if (userInput === null) continue;
+    if (nextInput.type === "none") continue;
 
     const missingConfig = printMissingConfigErrors();
     if (missingConfig) continue;
 
-    if (userInput === "") {
+    if (nextInput.type === "input" && nextInput.value === "") {
       print.warning("Empty input");
       continue;
     }
 
-    const text = await runTurn(userInput);
+    const text = await runTurn(
+      nextInput.type === "input" ? nextInput.value : null,
+    );
     if (text === null) continue;
-
-    confirmInboxDelivery(getState().session.sessionId);
 
     printNewline();
     fencePrint("Output", {

@@ -25,6 +25,7 @@ import {
   parseInputFromEditor,
   resolveNextInput,
   executeUserInput,
+  type NextInput,
 } from "./app.ts";
 import {
   setupTestContext,
@@ -59,6 +60,8 @@ import {
   flushPromises,
 } from "./test-helpers.ts";
 import { fsDeps } from "./deps.ts";
+
+const stillWaiting: NextInput = { type: "none" };
 
 describe("context", () => {
   afterEach(() => {
@@ -1732,7 +1735,10 @@ describe("input", () => {
               result,
               editorInputValue: getState().terminal.editorInputValue,
             },
-            { result: "saved draft", editorInputValue: null },
+            {
+              result: { type: "input", value: "saved draft" },
+              editorInputValue: null,
+            },
           );
         } finally {
           harness.cleanup();
@@ -1742,7 +1748,10 @@ describe("input", () => {
       it("returns editor input value when set and clears it", async () => {
         actions.terminal.setEditorInputValue("editor content");
         const result = await resolveNextInput({ isFirstInput: false });
-        assert.strictEqual(result, "editor content");
+        assert.deepStrictEqual(result, {
+          type: "input",
+          value: "editor content",
+        });
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "editor content" },
@@ -1755,14 +1764,14 @@ describe("input", () => {
 
         const result = await resolveNextInput({ isFirstInput: false });
 
-        assert.strictEqual(result, "!echo hello");
+        assert.deepStrictEqual(result, { type: "input", value: "!echo hello" });
         assert.deepStrictEqual(spawned, []);
       });
 
       it("returns the first queued editor message and keeps the rest for the next iteration", async () => {
         actions.terminal.setEditorInputValue("first\nl---\nsecond\n");
         const result = await resolveNextInput({ isFirstInput: false });
-        assert.strictEqual(result, "first\n");
+        assert.deepStrictEqual(result, { type: "input", value: "first\n" });
         assert.strictEqual(getState().terminal.editorInputValue, "second\n");
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "first\n" },
@@ -1774,13 +1783,13 @@ describe("input", () => {
 l---
 second
 `);
-        assert.strictEqual(
+        assert.deepStrictEqual(
           await resolveNextInput({ isFirstInput: false }),
-          "first\n",
+          { type: "input", value: "first\n" },
         );
-        assert.strictEqual(
+        assert.deepStrictEqual(
           await resolveNextInput({ isFirstInput: false }),
-          "second\n",
+          { type: "input", value: "second\n" },
         );
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
@@ -1792,7 +1801,7 @@ second
           Promise.resolve("  hello  "),
         );
         const result = await resolveNextInput({ isFirstInput: false });
-        assert.strictEqual(result, "hello");
+        assert.deepStrictEqual(result, { type: "input", value: "hello" });
         assert.deepStrictEqual(getWrites(), [
           "\n",
           `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
@@ -1810,19 +1819,19 @@ second
 
         const result = await resolveNextInput({ isFirstInput: false });
 
-        assert.strictEqual(result, null);
+        assert.deepStrictEqual(result, { type: "none" });
         assert.deepStrictEqual(spawned, ["/bin/zsh"]);
         assert.strictEqual(getState().abortControllers.executeUserInput, null);
       });
     });
 
     describe("handles errors and aborts", () => {
-      it("returns null and prints error on non-abort error", async () => {
+      it("returns none and prints error on non-abort error", async () => {
         mock.method(getTestRl(), "question", () =>
           Promise.reject(new Error("read failed")),
         );
         const result = await resolveNextInput({ isFirstInput: false });
-        assert.strictEqual(result, null);
+        assert.deepStrictEqual(result, { type: "none" });
         assert.deepStrictEqual(getWrites(), [
           "\n",
           `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
@@ -1839,7 +1848,7 @@ second
         cancelPendingQuestionForEditor();
 
         const result = await inputPromise;
-        assert.strictEqual(result, "!echo hello");
+        assert.deepStrictEqual(result, { type: "input", value: "!echo hello" });
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "!echo hello" },
@@ -1847,14 +1856,14 @@ second
         assert.deepStrictEqual(spawned, []);
       });
 
-      it("returns null without asking to exit when mail cancels the question", async () => {
+      it("returns none without asking to exit when mail cancels the question", async () => {
         mockProcessExit();
         mockAbortableQuestion(["yes"]);
 
         const inputPromise = resolveNextInput({ isFirstInput: false });
         cancelPendingQuestionForMail();
 
-        assert.strictEqual(await inputPromise, null);
+        assert.deepStrictEqual(await inputPromise, { type: "none" });
         assert.deepStrictEqual(getWrites(), [
           "\n",
           `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
@@ -1884,16 +1893,16 @@ second
         await flushPromises();
         cancelPendingQuestionForMail();
 
-        assert.strictEqual(await inputPromise, null);
+        assert.deepStrictEqual(await inputPromise, { type: "none" });
       });
 
-      it("returns null when user declines exit confirmation", async () => {
+      it("returns none when user declines exit confirmation", async () => {
         const rl = setupSigIntPrompt(["n"]);
 
         const inputPromise = resolveNextInput({ isFirstInput: false });
         rl.emit("SIGINT");
 
-        assert.strictEqual(await inputPromise, null);
+        assert.deepStrictEqual(await inputPromise, { type: "none" });
       });
 
       it("exits when user confirms exit confirmation", async () => {
@@ -1985,27 +1994,21 @@ second
       registerSession("test-uuid");
     });
 
-    it("cancels the pending question when mail wins so the next turn can be submitted", async () => {
+    it("wakes the session with no input and prints no mail at the prompt", async () => {
       const { rl, input, callbacks } = setupMailWait();
       const getMailWrites = mockStdoutWrites({ includeSpinnerFrames: true });
 
-      const mailTurnPromise = resolveNextInput({ isFirstInput: false });
+      const wakePromise = resolveNextInput({ isFirstInput: false });
       await flushPromises();
       sendTestMail();
       pollNow(callbacks);
 
-      assert.strictEqual(
-        await mailTurnPromise,
-        "other-session at 1970-01-01T00:00:01.000Z:\nfirst",
-      );
+      assert.deepStrictEqual(await wakePromise, { type: "wake" });
       const writes = getMailWrites().map((write) =>
         Buffer.isBuffer(write) ? write.toString() : write,
       );
-      const mailBlockIdx = writes.findIndex((write) =>
-        write.includes("Mail: 1 message from 1 session"),
-      );
       assert.deepStrictEqual(
-        writes.slice(mailBlockIdx + 1).filter((write) => write.includes("> ")),
+        writes.filter((write) => write.includes("Mail:")),
         [],
       );
 
@@ -2013,22 +2016,17 @@ second
       await flushPromises();
       input.write("typed by user\n");
 
-      assert.strictEqual(
-        await withDeadline(
-          nextInputPromise,
-          "the input question never settled",
-          1_000,
-        ),
-        "typed by user",
+      assert.deepStrictEqual(
+        await withDeadline(nextInputPromise, stillWaiting, 1_000),
+        { type: "input", value: "typed by user" },
       );
       rl.close();
     });
 
-    it("leaves the batch waiting while the user is typing", async () => {
+    it("leaves the wake waiting while the user is typing", async () => {
       const { rl, input, callbacks } = setupMailWait();
-      const getMailWrites = mockStdoutWrites({ includeSpinnerFrames: true });
 
-      const mailTurnPromise = resolveNextInput({ isFirstInput: false });
+      const wakePromise = resolveNextInput({ isFirstInput: false });
       await flushPromises();
       input.write("half typed");
       await flushPromises();
@@ -2036,63 +2034,47 @@ second
       pollNow(callbacks);
 
       assert.strictEqual(
-        await withDeadline(mailTurnPromise, "the mail was delivered", 100),
-        "the mail was delivered",
-      );
-      assert.deepStrictEqual(
-        getMailWrites().filter((write) => write.includes("Mail:")),
-        [],
+        await withDeadline(wakePromise, stillWaiting, 100),
+        stillWaiting,
       );
 
       input.write("\n");
-      assert.strictEqual(
-        await withDeadline(
-          mailTurnPromise,
-          "the input question never settled",
-          1_000,
-        ),
-        "half typed",
+      assert.deepStrictEqual(
+        await withDeadline(wakePromise, stillWaiting, 1_000),
+        { type: "input", value: "half typed" },
       );
 
-      const nextTurnPromise = resolveNextInput({ isFirstInput: false });
+      const nextWakePromise = resolveNextInput({ isFirstInput: false });
       await flushPromises();
       pollNow(callbacks);
 
-      assert.strictEqual(
-        await withDeadline(
-          nextTurnPromise,
-          "the mail was never delivered",
-          1_000,
-        ),
-        "other-session at 1970-01-01T00:00:01.000Z:\nfirst",
+      assert.deepStrictEqual(
+        await withDeadline(nextWakePromise, stillWaiting, 1_000),
+        { type: "wake" },
       );
       rl.close();
     });
 
-    it("leaves the batch waiting while the editor is open", async () => {
+    it("leaves the wake waiting while the editor is open", async () => {
       const { rl, callbacks } = setupMailWait();
       actions.terminal.setIsNonBlockingProcessOngoing(true);
 
-      const mailTurnPromise = resolveNextInput({ isFirstInput: false });
+      const wakePromise = resolveNextInput({ isFirstInput: false });
       await flushPromises();
       sendTestMail();
       pollNow(callbacks);
 
       assert.strictEqual(
-        await withDeadline(mailTurnPromise, "the mail was delivered", 100),
-        "the mail was delivered",
+        await withDeadline(wakePromise, stillWaiting, 100),
+        stillWaiting,
       );
 
       actions.terminal.setIsNonBlockingProcessOngoing(false);
       pollNow(callbacks);
 
-      assert.strictEqual(
-        await withDeadline(
-          mailTurnPromise,
-          "the mail was never delivered",
-          1_000,
-        ),
-        "other-session at 1970-01-01T00:00:01.000Z:\nfirst",
+      assert.deepStrictEqual(
+        await withDeadline(wakePromise, stillWaiting, 1_000),
+        { type: "wake" },
       );
       rl.close();
     });

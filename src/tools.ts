@@ -853,7 +853,7 @@ const mailAndSessionTools = {
   send_mail: presented(
     tool({
       description:
-        "Send mail to one or more Lasso sessions, which read it when they are next idle",
+        "Send mail to one or more Lasso sessions, which read it at their next turn step",
       inputSchema: sendMailToolSchema,
       execute: ({ recipients, body }) => {
         const id = sendMail({

@@ -3,11 +3,10 @@ import { registerSession, startSessionHeartbeat } from "./sessions.ts";
 import {
   deleteSessionRecord,
   listNewMail,
-  type MailMessage,
   setLastReadMailId,
 } from "./storage.ts";
 import { formatCount } from "./utils.ts";
-import { actions, getState } from "./state.ts";
+import { getState } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1_000;
 
@@ -22,8 +21,16 @@ export function initInbox() {
   });
 }
 
-export function stageMail(mail: MailMessage[]) {
-  const mailTurn = mail
+export function stageMail(sessionId: string) {
+  const mail = listNewMail(sessionId);
+  if (mail === null) return null;
+  if (mail.length === 0) return null;
+
+  const lastMail = mail[mail.length - 1];
+  if (lastMail === undefined) return null;
+  if (!setLastReadMailId(sessionId, lastMail.id)) return null;
+
+  const mailText = mail
     .map(
       (item) =>
         `${item.senderSessionId} at ${new Date(item.createdAt).toISOString()}:\n${item.body}`,
@@ -34,29 +41,17 @@ export function stageMail(mail: MailMessage[]) {
   mailPrint(
     "incoming",
     `Mail: ${formatCount("message", "messages", mail.length)} from ${formatCount("session", "sessions", senderCount)}`,
-    mailTurn,
+    mailText,
   );
 
-  const lastMail = mail[mail.length - 1];
-  if (lastMail !== undefined) {
-    actions.terminal.setPendingInboxMailId(lastMail.id);
-  }
-
-  return mailTurn;
+  return mailText;
 }
 
-export function confirmInboxDelivery(sessionId: string) {
-  const mailId = getState().terminal.pendingInboxMailId;
-  if (mailId === null) return true;
-  if (!setLastReadMailId(sessionId, mailId)) return false;
-
-  actions.terminal.setPendingInboxMailId(null);
-  return true;
-}
+export type MailWaitOutcome = "mail" | "storageFailed";
 
 export function waitForMail(sessionId: string) {
   let timer: ReturnType<typeof setInterval> | undefined;
-  const promise = new Promise<MailMessage[] | "storageFailed">((resolve) => {
+  const promise = new Promise<MailWaitOutcome>((resolve) => {
     timer = setInterval(() => {
       const mail = listNewMail(sessionId);
       if (mail === null) {
@@ -64,7 +59,7 @@ export function waitForMail(sessionId: string) {
         return;
       }
       if (mail.length === 0) return;
-      resolve(mail);
+      resolve("mail");
     }, POLL_INTERVAL_MS);
   });
 
@@ -81,5 +76,5 @@ export async function waitForMailBatch(sessionId: string) {
   const result = await wait.promise;
   wait.stop();
   if (result === "storageFailed") return null;
-  return result;
+  return true;
 }

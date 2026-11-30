@@ -381,7 +381,9 @@ export function addSessionRow({
 
 export function setupFakeDatabase() {
   closeDatabase();
-  mock.method(dbDeps, "open", () => new DatabaseSync(":memory:"));
+  const database = new DatabaseSync(":memory:");
+  mock.method(dbDeps, "open", () => database);
+  return database;
 }
 
 export function setupTestContext({
@@ -396,7 +398,7 @@ export function setupTestContext({
   model?: string | null;
 } = {}) {
   process.env["TZ"] = "UTC";
-  setupFakeDatabase();
+  const database = setupFakeDatabase();
   testFs._restore();
   for (const key of Object.keys(testFs)) {
     if (!EXCLUDED_KEYS.includes(key)) {
@@ -461,6 +463,8 @@ export function setupTestContext({
   if (model !== null) {
     actions.config.setModel(model);
   }
+
+  return database;
 }
 
 export function makeGenerateTextResult(
@@ -799,6 +803,24 @@ export function mockExecRecordingOptions() {
 
 export function mockGenerateText(implementation: unknown) {
   mock.method(aiDeps, "generateText", implementation as never);
+}
+
+export function mockGenerateTextCapturingPrepareSteps(
+  capturedMessages: ModelMessage[][],
+) {
+  let stepNumber = 0;
+  return mock.method(
+    aiDeps,
+    "generateText",
+    async (options: Record<string, unknown>) => {
+      const prepareStep = getPrepareStep(options);
+      if (prepareStep !== undefined) {
+        capturedMessages.push((await prepareStep({ stepNumber })).messages);
+        stepNumber = stepNumber + 1;
+      }
+      return makeGenerateTextResult();
+    },
+  );
 }
 
 export function getCapturedTool(

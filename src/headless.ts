@@ -4,12 +4,7 @@ import { print } from "./printing.ts";
 import type { CliOptions } from "./cli.ts";
 import { initState } from "./app.ts";
 import { runTurn } from "./turn.ts";
-import {
-  confirmInboxDelivery,
-  stageMail,
-  initInbox,
-  waitForMailBatch,
-} from "./inbox.ts";
+import { initInbox, waitForMailBatch } from "./inbox.ts";
 
 const SIGTERM_EXIT_CODE = 143;
 
@@ -39,11 +34,10 @@ export async function runMailLoop(): Promise<never> {
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
-    const mail = await waitForMailBatch(sessionId);
-    if (mail === null) return await exitProcess(1);
+    const mailArrived = await waitForMailBatch(sessionId);
+    if (mailArrived === null) return await exitProcess(1);
 
-    const answer = await runTurn(stageMail(mail));
-    if (!confirmInboxDelivery(sessionId)) return await exitProcess(1);
+    const answer = await runTurn(null);
     if (answer === null) continue;
 
     print.headless(answer);

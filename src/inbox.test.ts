@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
-import { confirmInboxDelivery, stageMail, waitForMailBatch } from "./inbox.ts";
+import { DatabaseSync } from "node:sqlite";
+import { stageMail, waitForMailBatch } from "./inbox.ts";
 import { sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
 import { registerSession } from "./sessions.ts";
@@ -13,13 +14,16 @@ import {
   mockFailingDatabase,
   mockSetInterval,
   mockStdoutWrites,
+  RED,
   RESET,
   setupTestContext,
 } from "./test-helpers.ts";
 
 describe("stageMail", () => {
+  let database: DatabaseSync;
+
   beforeEach(() => {
-    setupTestContext();
+    database = setupTestContext();
     mock.method(Date, "now", () => 1_000);
     registerSession("test-uuid");
     sendMail({
@@ -38,75 +42,62 @@ describe("stageMail", () => {
     mock.restoreAll();
   });
 
-  it("prints the batch and returns it as one turn", () => {
-    const mail = listNewMail("test-uuid");
-    assert(mail !== null);
+  it("returns the batch as one message, prints it, and moves the cursor past it", () => {
     const getWrites = mockStdoutWrites();
 
-    const mailTurn = stageMail(mail);
+    const mailText = stageMail("test-uuid");
 
     assert.strictEqual(
-      mailTurn,
-      `other-session at 1970-01-01T00:00:01.000Z:
-first
-
-other-session at 1970-01-01T00:00:01.000Z:
-second`,
+      mailText,
+      `other-session at 1970-01-01T00:00:01.000Z:\nfirst\n\nother-session at 1970-01-01T00:00:01.000Z:\nsecond`,
     );
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}⚑ ← ${BOLD}Mail: 2 messages from 1 session${BOLD_RESET}${RESET}\n${GREY}other-session at 1970-01-01T00:00:01.000Z:\nfirst\nother-session at 1970-01-01T00:00:01.000Z:\nsecond${RESET}\n`,
     ]);
-  });
-
-  it("leaves the cursor alone until the turn succeeds", () => {
-    const mail = listNewMail("test-uuid");
-    assert(mail !== null);
-
-    stageMail(mail);
-
-    assert.deepStrictEqual(
-      listNewMail("test-uuid")?.map((item) => item.body),
-      ["first", "second"],
-    );
-  });
-});
-
-describe("confirmInboxDelivery", () => {
-  beforeEach(() => {
-    setupTestContext();
-    mock.method(Date, "now", () => 1_000);
-    registerSession("test-uuid");
-    sendMail({
-      senderSessionId: "other-session",
-      recipients: ["test-uuid"],
-      body: "first",
-    });
-    sendMail({
-      senderSessionId: "other-session",
-      recipients: ["test-uuid"],
-      body: "second",
-    });
-  });
-
-  afterEach(() => {
-    mock.restoreAll();
-  });
-
-  it("advances the cursor over the delivered batch", () => {
-    const mail = listNewMail("test-uuid");
-    assert(mail !== null);
-    stageMail(mail);
-
-    assert.strictEqual(confirmInboxDelivery("test-uuid"), true);
     assert.deepStrictEqual(listNewMail("test-uuid"), []);
   });
 
-  it("does nothing when no batch was delivered", () => {
-    assert.strictEqual(confirmInboxDelivery("test-uuid"), true);
-    assert.deepStrictEqual(
-      listNewMail("test-uuid")?.map((item) => item.body),
-      ["first", "second"],
-    );
+  it("names every sender in the label", () => {
+    sendMail({
+      senderSessionId: "third-session",
+      recipients: ["test-uuid"],
+      body: "third",
+    });
+    const getWrites = mockStdoutWrites();
+
+    stageMail("test-uuid");
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚑ ← ${BOLD}Mail: 3 messages from 2 sessions${BOLD_RESET}${RESET}\n${GREY}other-session at 1970-01-01T00:00:01.000Z:\nfirst\nother-session at 1970-01-01T00:00:01.000Z:\nsecond…${RESET}\n`,
+    ]);
+  });
+
+  it("returns null and prints nothing when nothing is undelivered", () => {
+    stageMail("test-uuid");
+    const getWrites = mockStdoutWrites();
+
+    assert.strictEqual(stageMail("test-uuid"), null);
+    assert.deepStrictEqual(getWrites(), []);
+  });
+
+  it("delivers nothing when the database fails", () => {
+    mockFailingDatabase();
+    const getWrites = mockStdoutWrites();
+
+    assert.strictEqual(stageMail("test-uuid"), null);
+    assert.deepStrictEqual(getWrites(), [
+      `${RED}‼ Failed to read the mail. Error: database is locked${RESET}\n`,
+    ]);
+  });
+
+  it("delivers nothing when the cursor cannot advance", () => {
+    database.exec("PRAGMA query_only = ON");
+    const getWrites = mockStdoutWrites();
+
+    assert.strictEqual(stageMail("test-uuid"), null);
+    assert.deepStrictEqual(getWrites(), [
+      `${RED}‼ Failed to advance the mail cursor. Error: attempt to write a readonly database${RESET}\n`,
+    ]);
   });
 });
 
@@ -121,7 +112,7 @@ describe("waitForMailBatch", () => {
     mock.restoreAll();
   });
 
-  it("returns the batch once mail arrives and stops polling", async () => {
+  it("returns true once mail arrives and stops polling", async () => {
     const callbacks = mockSetInterval();
     mockClearInterval(callbacks);
 
@@ -136,15 +127,7 @@ describe("waitForMailBatch", () => {
     });
     poll();
 
-    assert.deepStrictEqual(await batch, [
-      {
-        id: 1,
-        senderSessionId: "other-session",
-        recipients: ["test-uuid"],
-        body: "first",
-        createdAt: 1_000,
-      },
-    ]);
+    assert.strictEqual(await batch, true);
     assert.deepStrictEqual(callbacks, []);
   });
 

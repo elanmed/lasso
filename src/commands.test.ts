@@ -2956,7 +2956,7 @@ editor input
 - **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
-- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
+- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
 - **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
@@ -3003,7 +3003,7 @@ editor input
 - **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
-- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
+- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
 - **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
@@ -3052,7 +3052,7 @@ editor input
 - **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
-- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
+- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
 - **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
@@ -4145,7 +4145,7 @@ editor input
 - **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
-- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it when they are next idle
+- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
 - **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
 - **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process

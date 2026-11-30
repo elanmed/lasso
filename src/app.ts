@@ -22,7 +22,7 @@ import {
   wrapInColor,
 } from "./utils.ts";
 import { purgeExpiredMail } from "./mail.ts";
-import { stageMail, waitForMail } from "./inbox.ts";
+import { waitForMail } from "./inbox.ts";
 import { actions, getState, type ContextEntry, type Skill } from "./state.ts";
 import { childProcessDeps, fsDeps, processDeps } from "./deps.ts";
 import {
@@ -537,7 +537,7 @@ async function resolveReadlineQuestion({
 }
 
 type ReadlineAnswerOrMail =
-  { type: "input"; value: string | null } | { type: "mail"; value: string };
+  { type: "input"; value: string | null } | { type: "mail" };
 
 async function resolveReadlineAnswerOrMail({
   isFirstInput,
@@ -555,59 +555,64 @@ async function resolveReadlineAnswerOrMail({
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
     const mailWait = waitForMail(sessionId);
-    const mailWinner = mailWait.promise.then((value) => ({
+    const mailWinner = mailWait.promise.then((outcome) => ({
       type: "mail" as const,
-      value,
+      outcome,
     }));
     const winner = await Promise.race([answerWinner, mailWinner]);
     mailWait.stop();
 
     if (winner.type === "input") return winner;
-    if (winner.value === "storageFailed") return await answerWinner;
+    if (winner.outcome === "storageFailed") return await answerWinner;
 
     const { rl, isNonBlockingProcessOngoing } = getState().terminal;
     if (isNonBlockingProcessOngoing) continue;
     if (rl !== null && rl.line.length > 0) continue;
 
     // mail won the race; releasing the pending question first ends the prompt
-    // line so the batch starts on a fresh one, and lets the next prompt be
+    // line so the wake turn starts on a fresh one, and lets the next prompt be
     // asked, while the mail reason keeps the release quiet instead of asking
     // to exit
     cancelPendingQuestionForMail();
-    const mailTurn = stageMail(winner.value);
-    return { type: "mail" as const, value: mailTurn };
+    return { type: "mail" as const };
   }
 }
+
+export type NextInput =
+  { type: "input"; value: string } | { type: "wake" } | { type: "none" };
 
 export async function resolveNextInput({
   isFirstInput,
 }: {
   isFirstInput: boolean;
-}) {
-  actions.terminal.setPendingInboxMailId(null);
-
+}): Promise<NextInput> {
   if (getState().terminal.editorInputValue !== null) {
-    return await resolveEditorInput();
+    return toInputOutcome(await resolveEditorInput());
   }
 
   const resolved = await resolveReadlineAnswerOrMail({ isFirstInput });
-  if (resolved.type === "mail") return resolved.value;
+  if (resolved.type === "mail") return { type: "wake" };
 
   const rawInput = resolved.value;
   if (rawInput === null) {
-    return null;
+    return { type: "none" };
   }
 
   if (shouldResolveSlashCommand(rawInput, { forceKnownCommand: false })) {
-    return await resolveSlashCommand(rawInput);
+    return toInputOutcome(await resolveSlashCommand(rawInput));
   }
 
   if (shouldExecuteUserInput(rawInput)) {
     await executeUserInput(rawInput);
-    return null;
+    return { type: "none" };
   }
 
-  return rawInput.trim();
+  return { type: "input", value: rawInput.trim() };
+}
+
+function toInputOutcome(value: string | null): NextInput {
+  if (value === null) return { type: "none" };
+  return { type: "input", value };
 }
 
 async function resolveFailedQuestion({

@@ -29,11 +29,15 @@ import {
   makeFakeRl,
   getPrepareStep,
   makeMockUsage,
+  mockGenerateTextCapturingPrepareSteps,
   makeAbortError,
   PURPLE,
   RED,
 } from "./test-helpers.ts";
 import { aiDeps } from "./deps.ts";
+import { sendMail } from "./mail.ts";
+import { registerSession } from "./sessions.ts";
+import { listNewMail } from "./storage.ts";
 import { resolveInterruptWithEditorContent, runTurn } from "./turn.ts";
 
 describe("turn", () => {
@@ -908,6 +912,154 @@ describe("turn", () => {
             role: "assistant",
             message: "[Interrupted before a response was generated]",
           },
+        ]);
+      });
+    });
+
+    describe("delivers mail", () => {
+      beforeEach(() => {
+        registerSession("test-uuid");
+      });
+
+      it("sends no user message for a wake turn", async () => {
+        const preparedMessages: ModelMessage[][] = [];
+        mockGenerateTextCapturingPrepareSteps(preparedMessages);
+
+        await runTurn(null);
+
+        assert.deepStrictEqual(preparedMessages, [[]]);
+        assert.deepStrictEqual(getState().conversation.messages, []);
+      });
+
+      it("delivers mail that arrives mid-turn at the next step boundary", async () => {
+        mock.method(Date, "now", () => 1_000);
+        sendMail({
+          senderSessionId: "other-session",
+          recipients: ["test-uuid"],
+          body: "how goes it",
+        });
+        const preparedMessages: ModelMessage[][] = [];
+        mock.method(
+          aiDeps,
+          "generateText",
+          async (options: Record<string, unknown>) => {
+            const prepareStep = getPrepareStep(options);
+            if (prepareStep === undefined) return makeGenerateTextResult();
+
+            preparedMessages.push(
+              (await prepareStep({ stepNumber: 0 })).messages,
+            );
+            await completeGenerateTextStep(
+              options,
+              makeGenerateTextResult({
+                text: "",
+                responseMessages: [{ role: "assistant", content: "tool call" }],
+              }),
+            );
+            sendMail({
+              senderSessionId: "third-session",
+              recipients: ["test-uuid"],
+              body: "a later note",
+            });
+            preparedMessages.push(
+              (await prepareStep({ stepNumber: 1 })).messages,
+            );
+            return makeGenerateTextResult();
+          },
+        );
+
+        await runTurn("hello");
+
+        assert.deepStrictEqual(preparedMessages, [
+          [
+            { role: "user", content: "hello" },
+            {
+              role: "user",
+              content:
+                "other-session at 1970-01-01T00:00:01.000Z:\nhow goes it",
+            },
+          ],
+          [
+            { role: "user", content: "hello" },
+            {
+              role: "user",
+              content:
+                "other-session at 1970-01-01T00:00:01.000Z:\nhow goes it",
+            },
+            { role: "assistant", content: "tool call" },
+            {
+              role: "user",
+              content:
+                "third-session at 1970-01-01T00:00:01.000Z:\na later note",
+            },
+          ],
+        ]);
+      });
+
+      it("appends one user message for a mid-turn batch from different senders", async () => {
+        mock.method(Date, "now", () => 1_000);
+        sendMail({
+          senderSessionId: "other-session",
+          recipients: ["test-uuid"],
+          body: "first",
+        });
+        sendMail({
+          senderSessionId: "third-session",
+          recipients: ["test-uuid"],
+          body: "second",
+        });
+        const preparedMessages: ModelMessage[][] = [];
+        mockGenerateTextCapturingPrepareSteps(preparedMessages);
+
+        await runTurn("hello");
+
+        assert.deepStrictEqual(preparedMessages, [
+          [
+            { role: "user", content: "hello" },
+            {
+              role: "user",
+              content:
+                "other-session at 1970-01-01T00:00:01.000Z:\nfirst\n\nthird-session at 1970-01-01T00:00:01.000Z:\nsecond",
+            },
+          ],
+        ]);
+        assert.deepStrictEqual(listNewMail("test-uuid"), []);
+      });
+
+      it("does not deliver a failed turn's batch again", async () => {
+        mock.method(Date, "now", () => 1_000);
+        sendMail({
+          senderSessionId: "other-session",
+          recipients: ["test-uuid"],
+          body: "first",
+        });
+        mock.method(
+          aiDeps,
+          "generateText",
+          async (options: Record<string, unknown>) => {
+            const prepareStep = getPrepareStep(options);
+            if (prepareStep !== undefined) {
+              await prepareStep({ stepNumber: 0 });
+            }
+            return failGenerateTextStep(options, new Error("api down"));
+          },
+        );
+
+        assert.strictEqual(await runTurn(null), null);
+
+        const preparedMessages: ModelMessage[][] = [];
+        mockGenerateTextCapturingPrepareSteps(preparedMessages);
+
+        await runTurn("again");
+
+        assert.deepStrictEqual(preparedMessages, [
+          [
+            {
+              role: "user",
+              content: "other-session at 1970-01-01T00:00:01.000Z:\nfirst",
+            },
+            { role: "user", content: "again" },
+          ],
         ]);
       });
     });
