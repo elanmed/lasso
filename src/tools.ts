@@ -7,6 +7,7 @@ import { childProcessDeps, fsDeps } from "./deps.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import {
+  formatCount,
   getMessageFromError,
   getTimeoutError,
   isAbortError,
@@ -28,11 +29,36 @@ import {
   print,
   printNewline,
   toolPrint,
+  mailPrint,
   createTempFile,
   execGitDiff,
 } from "./printing.ts";
 
 const fencePrint = createFencePrint({ sessionInfoSegments: [] });
+
+export type ToolCallDiffer = ReturnType<typeof createToolCallDiffer>;
+
+export interface ToolCall {
+  toolCallId: string;
+  toolName: string;
+  input: unknown;
+}
+
+export interface ToolCallContext {
+  toolCallDiffer: ToolCallDiffer;
+}
+
+export type ToolCallPresenter = (
+  toolCall: ToolCall,
+  context: ToolCallContext,
+) => Promise<void> | void;
+
+function presented<TOOL extends object>(
+  definition: TOOL,
+  presentCall: ToolCallPresenter,
+) {
+  return { ...definition, presentCall };
+}
 
 export interface ToolOutput {
   toolPrint: (label: string, detail: string) => void;
@@ -506,76 +532,122 @@ export async function executeReadImageTool(
 }
 
 export const mcpResourceTools = {
-  mcp_list_resources: tool({
-    description: "List the resources of an mcp server",
-    inputSchema: mcpListResourcesSchema,
-    execute: (args) => executeMcpListResourcesTool(args),
-  }),
-  mcp_read_resource: tool({
-    description: "Read a resource from an mcp server",
-    inputSchema: mcpReadResourceSchema,
-    execute: (args) => executeMcpReadResourceTool(args),
-  }),
+  mcp_list_resources: presented(
+    tool({
+      description: "List the resources of an mcp server",
+      inputSchema: mcpListResourcesSchema,
+      execute: (args) => executeMcpListResourcesTool(args),
+    }),
+    ({ input }) => {
+      toolPrint(
+        "mcp_list_resources",
+        mcpListResourcesSchema.parse(input).server,
+      );
+    },
+  ),
+  mcp_read_resource: presented(
+    tool({
+      description: "Read a resource from an mcp server",
+      inputSchema: mcpReadResourceSchema,
+      execute: (args) => executeMcpReadResourceTool(args),
+    }),
+    ({ input }) => {
+      const parsedInput = mcpReadResourceSchema.parse(input);
+      toolPrint(
+        "mcp_read_resource",
+        `${parsedInput.server} ${parsedInput.uri}`,
+      );
+    },
+  ),
 };
 
 export function createSubagentSafeTools(output: ToolOutput) {
   return {
-    web_fetch_html: tool({
-      description:
-        "Fetch a web page by URL and return its readable content, parsed to extract the main article.",
-      inputSchema: webFetchToolSchema,
-      execute: (args, opts) =>
-        executeWebFetchHtmlTool(args, opts.abortSignal, output),
-    }),
-    web_fetch_json: tool({
-      description:
-        "Fetch a JSON API endpoint by URL and return the parsed JSON response.",
-      inputSchema: webFetchToolSchema,
-      execute: (args, opts) =>
-        executeWebFetchJsonTool(args, opts.abortSignal, output),
-    }),
-    load_skill: tool({
-      description: "Load a skill to get specialized instructions",
-      inputSchema: loadSkillToolSchema,
-      execute: (args) => loadSkillTool(args),
-    }),
-    bash: tool({
-      description: "Execute a bash command and return its output.",
-      inputSchema: bashToolInputSchema,
-      execute: (args, opts) => {
-        if (
-          getState().terminal.isReadOnly &&
-          args.fileSystemAccessType === "create-update-delete"
-        ) {
+    web_fetch_html: presented(
+      tool({
+        description:
+          "Fetch a web page by URL and return its readable content, parsed to extract the main article.",
+        inputSchema: webFetchToolSchema,
+        execute: (args, opts) =>
+          executeWebFetchHtmlTool(args, opts.abortSignal, output),
+      }),
+      ({ input }) => {
+        toolPrint("web_fetch_html", webFetchToolSchema.parse(input).href);
+      },
+    ),
+    web_fetch_json: presented(
+      tool({
+        description:
+          "Fetch a JSON API endpoint by URL and return the parsed JSON response.",
+        inputSchema: webFetchToolSchema,
+        execute: (args, opts) =>
+          executeWebFetchJsonTool(args, opts.abortSignal, output),
+      }),
+      ({ input }) => {
+        toolPrint("web_fetch_json", webFetchToolSchema.parse(input).href);
+      },
+    ),
+    load_skill: presented(
+      tool({
+        description: "Load a skill to get specialized instructions",
+        inputSchema: loadSkillToolSchema,
+        execute: (args) => loadSkillTool(args),
+      }),
+      ({ input }) => {
+        toolPrint("load_skill", loadSkillToolSchema.parse(input).name);
+      },
+    ),
+    bash: presented(
+      tool({
+        description: "Execute a bash command and return its output.",
+        inputSchema: bashToolInputSchema,
+        execute: (args, opts) => {
+          if (
+            getState().terminal.isReadOnly &&
+            args.fileSystemAccessType === "create-update-delete"
+          ) {
+            return {
+              content: "bash only runs read commands in read-only mode",
+              isError: true,
+            };
+          }
+          return executeBashTool(args, opts.abortSignal);
+        },
+      }),
+      async ({ toolCallId, input }, { toolCallDiffer }) => {
+        const parsedInput = bashToolInputSchema.parse(input);
+        toolPrint("bash", parsedInput.command);
+        if (parsedInput.fileSystemAccessType === "create-update-delete") {
+          await toolCallDiffer.setTempFiles(toolCallId, parsedInput.filePaths);
+        }
+      },
+    ),
+    read_image: presented(
+      tool({
+        description: "Read an image file from disk so you can look at it",
+        inputSchema: readImageSchema,
+        execute: (args, opts) => executeReadImageTool(args, opts.abortSignal),
+        toModelOutput: ({ output }) => {
+          if (output.isError) {
+            return { type: "text", value: output.content };
+          }
+
+          const filePart = {
+            type: "file",
+            data: { type: "data", data: output.base64Data },
+            mediaType: output.mediaType,
+          } satisfies FilePart;
+
           return {
-            content: "bash only runs read commands in read-only mode",
-            isError: true,
+            type: "content",
+            value: [filePart],
           };
-        }
-        return executeBashTool(args, opts.abortSignal);
+        },
+      }),
+      ({ input }) => {
+        toolPrint("read_image", readImageSchema.parse(input).filePath);
       },
-    }),
-    read_image: tool({
-      description: "Read an image file from disk so you can look at it",
-      inputSchema: readImageSchema,
-      execute: (args, opts) => executeReadImageTool(args, opts.abortSignal),
-      toModelOutput: ({ output }) => {
-        if (output.isError) {
-          return { type: "text", value: output.content };
-        }
-
-        const filePart = {
-          type: "file",
-          data: { type: "data", data: output.base64Data },
-          mediaType: output.mediaType,
-        } satisfies FilePart;
-
-        return {
-          type: "content",
-          value: [filePart],
-        };
-      },
-    }),
+    ),
   };
 }
 
@@ -778,34 +850,49 @@ export const sendMailToolSchema = z.object({
 });
 
 const mailAndSessionTools = {
-  send_mail: tool({
-    description:
-      "Send mail to one or more Lasso sessions, which read it when they are next idle",
-    inputSchema: sendMailToolSchema,
-    execute: ({ recipients, body }) => {
-      const id = sendMail({
-        senderSessionId: getState().session.sessionId,
-        recipients,
-        body,
-      });
-      if (id === null) {
-        return { content: "Failed to send the mail", isError: true };
-      }
-      return { content: String(id), isError: false };
+  send_mail: presented(
+    tool({
+      description:
+        "Send mail to one or more Lasso sessions, which read it when they are next idle",
+      inputSchema: sendMailToolSchema,
+      execute: ({ recipients, body }) => {
+        const id = sendMail({
+          senderSessionId: getState().session.sessionId,
+          recipients,
+          body,
+        });
+        if (id === null) {
+          return { content: "Failed to send the mail", isError: true };
+        }
+        return { content: String(id), isError: false };
+      },
+    }),
+    ({ input }) => {
+      const parsedInput = sendMailToolSchema.parse(input);
+      mailPrint(
+        "outgoing",
+        `Mail to ${formatCount("session", "sessions", parsedInput.recipients.length)}`,
+        parsedInput.body,
+      );
     },
-  }),
-  list_sessions: tool({
-    description:
-      "List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive",
-    inputSchema: z.object({}),
-    execute: () => {
-      const sessions = listSessions();
-      if (sessions === null) {
-        return { content: "Failed to list sessions", isError: true };
-      }
-      return { content: stringify(sessions, { space: 0 }), isError: false };
+  ),
+  list_sessions: presented(
+    tool({
+      description:
+        "List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive",
+      inputSchema: z.object({}),
+      execute: () => {
+        const sessions = listSessions();
+        if (sessions === null) {
+          return { content: "Failed to list sessions", isError: true };
+        }
+        return { content: stringify(sessions, { space: 0 }), isError: false };
+      },
+    }),
+    () => {
+      toolPrint("list_sessions", "");
     },
-  }),
+  ),
 };
 
 export const runInBackgroundToolSchema = z.object({
@@ -833,79 +920,133 @@ function stopSupervisedProcess(id: string): ToolResult {
 }
 
 const backgroundProcessTools = {
-  run_in_background: tool({
-    description:
-      "Start a bash command that keeps running after this turn returns, and get its process id",
-    inputSchema: runInBackgroundToolSchema,
-    execute: ({ command }) => {
-      const id = runInBackground(command, {});
-      if (id === null) {
-        return { content: "Failed to start the command", isError: true };
-      }
-      return { content: id, isError: false };
-    },
-  }),
-  read_process_output: tool({
-    description:
-      "Read the captured stdout, stderr, running state, and exit code of a background process",
-    inputSchema: processIdToolSchema,
-    execute: ({ id }) => {
-      const output = readProcessOutput(id);
-      if (output === null) {
-        return { content: `No process with id ${id}`, isError: true };
-      }
-      return { content: stringify(output, { space: 0 }), isError: false };
-    },
-  }),
-  stop_process: tool({
-    description:
-      "Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period",
-    inputSchema: processIdToolSchema,
-    execute: ({ id }) => stopSupervisedProcess(id),
-  }),
-  list_processes: tool({
-    description:
-      "List the background processes this session supervises, with their command, start time, and state",
-    inputSchema: z.object({}),
-    execute: () => ({
-      content: stringify(listProcesses(), { space: 0 }),
-      isError: false,
+  run_in_background: presented(
+    tool({
+      description:
+        "Start a bash command that keeps running after this turn returns, and get its process id",
+      inputSchema: runInBackgroundToolSchema,
+      execute: ({ command }) => {
+        const id = runInBackground(command, {});
+        if (id === null) {
+          return { content: "Failed to start the command", isError: true };
+        }
+        return { content: id, isError: false };
+      },
     }),
-  }),
+    ({ input }) => {
+      toolPrint(
+        "run_in_background",
+        runInBackgroundToolSchema.parse(input).command,
+      );
+    },
+  ),
+  read_process_output: presented(
+    tool({
+      description:
+        "Read the captured stdout, stderr, running state, and exit code of a background process",
+      inputSchema: processIdToolSchema,
+      execute: ({ id }) => {
+        const output = readProcessOutput(id);
+        if (output === null) {
+          return { content: `No process with id ${id}`, isError: true };
+        }
+        return { content: stringify(output, { space: 0 }), isError: false };
+      },
+    }),
+    ({ input }) => {
+      toolPrint("read_process_output", processIdToolSchema.parse(input).id);
+    },
+  ),
+  stop_process: presented(
+    tool({
+      description:
+        "Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period",
+      inputSchema: processIdToolSchema,
+      execute: ({ id }) => stopSupervisedProcess(id),
+    }),
+    ({ input }) => {
+      toolPrint("stop_process", processIdToolSchema.parse(input).id);
+    },
+  ),
+  list_processes: presented(
+    tool({
+      description:
+        "List the background processes this session supervises, with their command, start time, and state",
+      inputSchema: z.object({}),
+      execute: () => ({
+        content: stringify(listProcesses(), { space: 0 }),
+        isError: false,
+      }),
+    }),
+    () => {
+      toolPrint("list_processes", "");
+    },
+  ),
 };
 
 const nonBlockingSubagentTools = {
-  launch_non_blocking_subagent: tool({
-    description:
-      "Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately",
-    inputSchema: launchNonBlockingSubagentToolSchema,
-    execute: ({ prompt, model, readOnly }) => {
-      const id = launchNonBlockingSubagent({
-        prompt,
-        model,
-        readOnly: readOnly === true,
-      });
-      if (id === null) {
-        return { content: "Failed to start the subagent", isError: true };
-      }
-      return { content: id, isError: false };
+  launch_non_blocking_subagent: presented(
+    tool({
+      description:
+        "Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately",
+      inputSchema: launchNonBlockingSubagentToolSchema,
+      execute: ({ prompt, model, readOnly }) => {
+        const id = launchNonBlockingSubagent({
+          prompt,
+          model,
+          readOnly: readOnly === true,
+        });
+        if (id === null) {
+          return { content: "Failed to start the subagent", isError: true };
+        }
+        return { content: id, isError: false };
+      },
+    }),
+    ({ input }) => {
+      const parsedInput = launchNonBlockingSubagentToolSchema.parse(input);
+      toolPrint(
+        "launch_non_blocking_subagent",
+        `[${parsedInput.model}] ${parsedInput.prompt}`,
+        { maxLines: 2 },
+      );
     },
-  }),
-  stop_non_blocking_subagent: tool({
-    description:
-      "Stop a non-blocking subagent by the process id launch_non_blocking_subagent returned; this is the same signal path as stop_process",
-    inputSchema: processIdToolSchema,
-    execute: ({ id }) => stopSupervisedProcess(id),
-  }),
+  ),
+  stop_non_blocking_subagent: presented(
+    tool({
+      description:
+        "Stop a non-blocking subagent by the process id launch_non_blocking_subagent returned; this is the same signal path as stop_process",
+      inputSchema: processIdToolSchema,
+      execute: ({ id }) => stopSupervisedProcess(id),
+    }),
+    ({ input }) => {
+      toolPrint(
+        "stop_non_blocking_subagent",
+        processIdToolSchema.parse(input).id,
+      );
+    },
+  ),
 };
 
 const blockingSubagentTools = {
-  launch_blocking_subagent: tool({
-    description:
-      "Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.",
-    inputSchema: launchBlockingSubagentToolSchema,
-    execute: (args, opts) => launchBlockingSubagentTool(args, opts.abortSignal),
-  }),
+  launch_blocking_subagent: presented(
+    tool({
+      description:
+        "Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.",
+      inputSchema: launchBlockingSubagentToolSchema,
+      execute: (args, opts) =>
+        launchBlockingSubagentTool(args, opts.abortSignal),
+    }),
+    ({ input }) => {
+      const parsedInput = launchBlockingSubagentToolSchema.parse(input);
+      for (const task of parsedInput.tasks) {
+        toolPrint(
+          "launch_blocking_subagent",
+          `[${task.model}] ${task.prompt}`,
+          { maxLines: 2 },
+        );
+      }
+    },
+  ),
 };
 
 const baseAgentTools = {
@@ -925,6 +1066,41 @@ export type BuiltinToolName = keyof typeof harnessTools;
 
 export function isBuiltinToolName(name: string): name is BuiltinToolName {
   return Object.hasOwn(harnessTools, name);
+}
+
+export async function presentToolCall(
+  toolCall: ToolCall,
+  context: ToolCallContext,
+) {
+  if (!isBuiltinToolName(toolCall.toolName)) {
+    toolPrint(
+      `[mcp] ${toolCall.toolName}`,
+      stringify(toolCall.input, { space: 0 }),
+    );
+    return;
+  }
+
+  await harnessTools[toolCall.toolName].presentCall(toolCall, context);
+}
+
+export async function settleToolCall(
+  { toolName, toolCallId, input, succeeded }: ToolCall & { succeeded: boolean },
+  context: ToolCallContext,
+) {
+  if (toolName !== "bash") return;
+
+  const parsedInput = bashToolInputSchema.parse(input);
+  if (parsedInput.fileSystemAccessType !== "create-update-delete") return;
+
+  if (!succeeded) {
+    await context.toolCallDiffer.cleanupToolCallIdTempFiles(toolCallId);
+    return;
+  }
+
+  await context.toolCallDiffer.diffAndCleanup(
+    toolCallId,
+    parsedInput.filePaths,
+  );
 }
 
 export function getBaseAgentTools() {

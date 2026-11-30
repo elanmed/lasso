@@ -2,7 +2,8 @@ import { actions, getState } from "./state.ts";
 import { processDeps } from "./deps.ts";
 import { print } from "./printing.ts";
 import type { CliOptions } from "./cli.ts";
-import { initState, resolveApiCall } from "./app.ts";
+import { initState } from "./app.ts";
+import { runTurn } from "./turn.ts";
 import {
   confirmInboxDelivery,
   stageMail,
@@ -41,7 +42,7 @@ export async function runMailLoop(): Promise<never> {
     const mail = await waitForMailBatch(sessionId);
     if (mail === null) return await exitProcess(1);
 
-    const answer = await resolveApiCall(stageMail(mail));
+    const answer = await runTurn(stageMail(mail));
     if (!confirmInboxDelivery(sessionId)) return await exitProcess(1);
     if (answer === null) continue;
 
@@ -57,7 +58,7 @@ export async function runHeadlessAndExit(options: CliOptions): Promise<never> {
   if (options.waitForMail) exitOnSigterm();
 
   const task = await readStdin();
-  const answer = await resolveApiCall(task);
+  const answer = await runTurn(task);
   if (answer !== null) print.headless(answer);
   if (options.waitForMail) return await runMailLoop();
 

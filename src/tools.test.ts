@@ -19,6 +19,7 @@ import {
   executeWebFetchJsonTool as executeWebFetchJsonToolImpl,
   loadSkillTool,
   createToolCallDiffer,
+  presentToolCall,
 } from "./tools.ts";
 import { registerSession } from "./sessions.ts";
 import { stopAllProcesses } from "./supervisor.ts";
@@ -1614,6 +1615,177 @@ describe("tools", () => {
         { isError: true, content: [{ content: "", isError: true }] },
       );
     });
+  });
+});
+
+describe("presentToolCall", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  it("prints the [mcp] prefix for mcp tool calls", async () => {
+    const getWrites = mockStdoutWrites();
+
+    await presentToolCall(
+      {
+        toolCallId: "call-9",
+        toolName: "mcp_tool",
+        input: { a: 1 },
+      },
+      { toolCallDiffer: createToolCallDiffer() },
+    );
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚙ ${BOLD}[mcp] mcp_tool${BOLD_RESET}: ${RESET}${GREY}{"a":1}${RESET}\n`,
+    ]);
+  });
+
+  it("prints background process and session details", async () => {
+    const getWrites = mockStdoutWrites();
+    const toolCallDiffer = createToolCallDiffer();
+    const toolCalls: [string, Record<string, unknown>][] = [
+      ["list_sessions", {}],
+      ["run_in_background", { command: "sleep 30" }],
+      ["read_process_output", { id: "proc-1" }],
+      ["stop_process", { id: "proc-1" }],
+      ["list_processes", {}],
+      ["stop_non_blocking_subagent", { id: "proc-2" }],
+    ];
+
+    for (const [index, [toolName, input]] of toolCalls.entries()) {
+      await presentToolCall(
+        {
+          toolCallId: `call-${String(index)}`,
+          toolName,
+          input,
+        },
+        { toolCallDiffer },
+      );
+    }
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚙ ${BOLD}list_sessions${BOLD_RESET}${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}run_in_background${BOLD_RESET}: ${RESET}${GREY}sleep 30${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}read_process_output${BOLD_RESET}: ${RESET}${GREY}proc-1${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}stop_process${BOLD_RESET}: ${RESET}${GREY}proc-1${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}list_processes${BOLD_RESET}${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}stop_non_blocking_subagent${BOLD_RESET}: ${RESET}${GREY}proc-2${RESET}\n`,
+    ]);
+  });
+
+  it("prints outgoing mail for send_mail", async () => {
+    const getWrites = mockStdoutWrites();
+
+    await presentToolCall(
+      {
+        toolCallId: "call-13",
+        toolName: "send_mail",
+        input: { recipients: ["other-session"], body: "port the parser" },
+      },
+      { toolCallDiffer: createToolCallDiffer() },
+    );
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚑ → ${BOLD}Mail to 1 session${BOLD_RESET}${RESET}\n${GREY}port the parser${RESET}\n`,
+    ]);
+  });
+
+  it("prints load_skill details", async () => {
+    const getWrites = mockStdoutWrites();
+
+    await presentToolCall(
+      {
+        toolCallId: "call-10",
+        toolName: "load_skill",
+        input: { name: "demo" },
+      },
+      { toolCallDiffer: createToolCallDiffer() },
+    );
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚙ ${BOLD}load_skill${BOLD_RESET}: ${RESET}${GREY}demo${RESET}\n`,
+    ]);
+  });
+
+  it("prints web_fetch_html and web_fetch_json details", async () => {
+    const getWrites = mockStdoutWrites();
+    const toolCallDiffer = createToolCallDiffer();
+
+    await presentToolCall(
+      {
+        toolCallId: "call-11",
+        toolName: "web_fetch_html",
+        input: { href: "https://example.com" },
+      },
+      { toolCallDiffer },
+    );
+    await presentToolCall(
+      {
+        toolCallId: "call-12",
+        toolName: "web_fetch_json",
+        input: { href: "https://example.com/api" },
+      },
+      { toolCallDiffer },
+    );
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚙ ${BOLD}web_fetch_html${BOLD_RESET}: ${RESET}${GREY}https://example.com${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}web_fetch_json${BOLD_RESET}: ${RESET}${GREY}https://example.com/api${RESET}\n`,
+    ]);
+  });
+
+  it("prints one indented line per subagent task", async () => {
+    actions.config.setSubagentModels(["claude-sonnet-4-20250514"]);
+    const getWrites = mockStdoutWrites();
+
+    await presentToolCall(
+      {
+        toolCallId: "call-13",
+        toolName: "launch_blocking_subagent",
+        input: {
+          tasks: [
+            {
+              prompt: "investigate tests",
+              access: "read-only",
+              model: "claude-sonnet-4-20250514",
+            },
+            {
+              prompt: "write code",
+              access: "read-write",
+              model: "claude-sonnet-4-20250514",
+            },
+          ],
+        },
+      },
+      { toolCallDiffer: createToolCallDiffer() },
+    );
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${RESET}${GREY}[claude-sonnet-4-20250514] investigate tests${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${RESET}${GREY}[claude-sonnet-4-20250514] write code${RESET}\n`,
+    ]);
+  });
+
+  it("prints the model and prompt of a non-blocking subagent", async () => {
+    actions.config.setSubagentModels(["deepseek-v4.1-flash"]);
+    const getWrites = mockStdoutWrites();
+
+    await presentToolCall(
+      {
+        toolCallId: "call-14",
+        toolName: "launch_non_blocking_subagent",
+        input: {
+          prompt: "read the package file",
+          model: "deepseek-v4.1-flash",
+          readOnly: true,
+        },
+      },
+      { toolCallDiffer: createToolCallDiffer() },
+    );
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚙ ${BOLD}launch_non_blocking_subagent${BOLD_RESET}: ${RESET}${GREY}[deepseek-v4.1-flash] read the package file${RESET}\n`,
+    ]);
   });
 });
 

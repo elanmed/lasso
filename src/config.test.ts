@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   getHeaders,
   getLanguageModel,
+  getProviderOptions,
   getTranscriptionProvider,
   initStateFromConfig,
   initStateFirst,
@@ -39,6 +40,27 @@ import { DefaultedConfigSchema, defaultConfig, MISSING } from "./schemas.ts";
 import { initState } from "./app.ts";
 import { appendModelUsage } from "./usage.ts";
 import { fsDeps } from "./deps.ts";
+
+describe("getProviderOptions", () => {
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  it("returns openai store false when the gateway is opencode", () => {
+    actions.config.setGateway("opencode");
+    assert.deepStrictEqual(getProviderOptions(), {
+      openai: { store: false },
+    });
+  });
+
+  it("returns no provider options when the gateway is not opencode", () => {
+    assert.deepStrictEqual(getProviderOptions(), {});
+  });
+});
 
 describe("model", () => {
   afterEach(() => {

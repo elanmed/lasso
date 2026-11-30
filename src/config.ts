@@ -33,6 +33,15 @@ export function getHeaders() {
   return headers;
 }
 
+export function getProviderOptions() {
+  if (getState().config.gateway === "opencode") {
+    return {
+      openai: { store: false },
+    };
+  }
+  return {};
+}
+
 export function getLanguageModel(model = getState().config.model) {
   const apiKey = processDeps.env.get("LASSO_API_KEY");
   const sdkProvider = getState().config.sdkProvider;

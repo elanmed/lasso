@@ -36,6 +36,10 @@ A chronological, timestamped record of user inputs and assistant replies, kept f
 **Compaction**:
 A process used near the context-window limit to summarize older **Conversation** messages with a separate LLM call while keeping recent messages.
 
+**Turn**:
+One user input and the **Agent**'s complete response to it, including every **Tool** call the model makes before it answers; it ends when the model stops calling tools, the user interrupts it, or the model call fails.
+_Avoid_: Request, exchange
+
 ## User input and control
 
 **Reload**:

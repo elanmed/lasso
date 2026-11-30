@@ -2,16 +2,12 @@ import { join, dirname, resolve } from "node:path";
 import readline from "node:readline/promises";
 import { once } from "node:events";
 import { stdin, stdout } from "node:process";
-import { type ModelMessage as AiModelMessage } from "ai";
 import { z } from "zod";
 import {
   assertAtBuildtime,
   isAbortError,
   tryCatchAsync,
   getMessageFromError,
-  markdownFence,
-  removeMediaReplacer,
-  stringify,
   assertAtRuntime,
   tryCatch,
   normalizeNewline,
@@ -23,13 +19,12 @@ import {
   gitGlobWithFallback,
   writeDebugLog,
   bold,
-  formatCount,
   wrapInColor,
 } from "./utils.ts";
 import { purgeExpiredMail } from "./mail.ts";
 import { stageMail, waitForMail } from "./inbox.ts";
 import { actions, getState, type ContextEntry, type Skill } from "./state.ts";
-import { aiDeps, childProcessDeps, fsDeps, processDeps } from "./deps.ts";
+import { childProcessDeps, fsDeps, processDeps } from "./deps.ts";
 import {
   getDebugLogDir,
   getTempFilePath,
@@ -40,24 +35,11 @@ import {
   getLocalSkillDir,
 } from "./paths.ts";
 import {
-  getConversationSummaryPrompt,
-  getMergeSummariesPrompt,
-} from "./prompts.ts";
-import {
-  maxTokenCountPerSummary,
-  type ModelMessage,
-  type ModelSummary,
-} from "./schemas.ts";
-import {
-  getUnicodeChar,
   print,
   createParallelPerformanceLogger,
   printNewline,
-  startLoadingState,
   stopLoadingState,
   printSessionStartDate,
-  mailPrint,
-  toolPrint,
   streamingSupportedWithSpacing,
   createFencePrint,
 } from "./printing.ts";
@@ -67,62 +49,19 @@ import type {
   SpacingOpts,
 } from "./printing.ts";
 import {
-  interruptContent,
   initSessionFile,
   deleteExpiredSessionFiles,
   deleteExpiredWebpageFiles,
   listSessionFiles,
 } from "./session.ts";
-import {
-  appendConversation,
-  compactConversation,
-  projectSummaries,
-  unsummarizedOf,
-} from "./conversation.ts";
-import {
-  initStateFromConfig,
-  initStateFirst,
-  getLanguageModel,
-} from "./config.ts";
+import { appendConversation } from "./conversation.ts";
+import { initStateFromConfig, initStateFirst } from "./config.ts";
 import { initMcpState, getMcpLogIdToLabel } from "./mcp.ts";
 import {
-  appendModelUsage,
   syncInitialModelUsageForLimitWindow,
   getPrettyTokenUsage,
 } from "./usage.ts";
-import {
-  launchBlockingSubagentToolSchema,
-  launchNonBlockingSubagentToolSchema,
-  getBaseAgentTools,
-  createToolCallDiffer,
-  bashToolInputSchema,
-  isBuiltinToolName,
-  loadSkillToolSchema,
-  mcpListResourcesSchema,
-  mcpReadResourceSchema,
-  processIdToolSchema,
-  readImageSchema,
-  runInBackgroundToolSchema,
-  sendMailToolSchema,
-  timeoutSettings,
-  webFetchToolSchema,
-  type BuiltinToolName,
-} from "./tools.ts";
-import {
-  getSystemContent,
-  compactTriggerRatio,
-  getDefaultedContextWindow,
-  maxCharCountPerSummary,
-  getMaxNumberSummaries,
-  getRequestInputOverheadTokensApprox,
-  getApproxRequestInputTokens,
-  resolveRequestInputTokens,
-  getPrettyContextWindowUsage,
-  strToApproxTokens,
-  orApproxTokens,
-  getRequestInputCharLength,
-  getRequestInputOverheadStr,
-} from "./tokens.ts";
+import { getPrettyContextWindowUsage } from "./tokens.ts";
 import {
   contextFileSkillNamePrefix,
   shouldResolveSlashCommand,
@@ -131,7 +70,6 @@ import {
   initSigInt,
   createCommands,
   cancelPendingQuestionForMail,
-  isApiStreamCancelledForSteering,
   isQuestionCancelledForEditor,
   isQuestionCancelledForMail,
   isQuestionCancelledForSigInt,
@@ -447,545 +385,6 @@ export async function initState({
     deleteExpiredWebpageFiles(),
     initBatAvailable(),
   ]);
-}
-
-export function getProviderOptions() {
-  if (getState().config.gateway === "opencode") {
-    return {
-      openai: { store: false },
-    };
-  }
-  return {};
-}
-
-interface ToolCallStart {
-  toolCallId: string;
-  input: unknown;
-}
-
-type ToolCallStartPrinter = (
-  toolCall: ToolCallStart,
-  context: { toolCallDiffer: ReturnType<typeof createToolCallDiffer> },
-) => Promise<void> | void;
-
-const builtinToolCallStartPrinters: Record<
-  BuiltinToolName,
-  ToolCallStartPrinter
-> = {
-  bash: async ({ toolCallId, input }, { toolCallDiffer }) => {
-    const parsedInput = bashToolInputSchema.parse(input);
-    toolPrint("bash", parsedInput.command);
-    if (parsedInput.fileSystemAccessType === "create-update-delete") {
-      await toolCallDiffer.setTempFiles(toolCallId, parsedInput.filePaths);
-    }
-  },
-  web_fetch_html: ({ input }) => {
-    toolPrint("web_fetch_html", webFetchToolSchema.parse(input).href);
-  },
-  web_fetch_json: ({ input }) => {
-    toolPrint("web_fetch_json", webFetchToolSchema.parse(input).href);
-  },
-  load_skill: ({ input }) => {
-    toolPrint("load_skill", loadSkillToolSchema.parse(input).name);
-  },
-  read_image: ({ input }) => {
-    toolPrint("read_image", readImageSchema.parse(input).filePath);
-  },
-  mcp_list_resources: ({ input }) => {
-    toolPrint("mcp_list_resources", mcpListResourcesSchema.parse(input).server);
-  },
-  mcp_read_resource: ({ input }) => {
-    const parsedInput = mcpReadResourceSchema.parse(input);
-    toolPrint("mcp_read_resource", `${parsedInput.server} ${parsedInput.uri}`);
-  },
-  send_mail: ({ input }) => {
-    const parsedInput = sendMailToolSchema.parse(input);
-    mailPrint(
-      "outgoing",
-      `Mail to ${formatCount("session", "sessions", parsedInput.recipients.length)}`,
-      parsedInput.body,
-    );
-  },
-  list_sessions: () => {
-    toolPrint("list_sessions", "");
-  },
-  run_in_background: ({ input }) => {
-    toolPrint(
-      "run_in_background",
-      runInBackgroundToolSchema.parse(input).command,
-    );
-  },
-  read_process_output: ({ input }) => {
-    toolPrint("read_process_output", processIdToolSchema.parse(input).id);
-  },
-  stop_process: ({ input }) => {
-    toolPrint("stop_process", processIdToolSchema.parse(input).id);
-  },
-  list_processes: () => {
-    toolPrint("list_processes", "");
-  },
-  launch_non_blocking_subagent: ({ input }) => {
-    const parsedInput = launchNonBlockingSubagentToolSchema.parse(input);
-    toolPrint(
-      "launch_non_blocking_subagent",
-      `[${parsedInput.model}] ${parsedInput.prompt}`,
-      { maxLines: 2 },
-    );
-  },
-  stop_non_blocking_subagent: ({ input }) => {
-    toolPrint(
-      "stop_non_blocking_subagent",
-      processIdToolSchema.parse(input).id,
-    );
-  },
-  launch_blocking_subagent: ({ input }) => {
-    const parsedInput = launchBlockingSubagentToolSchema.parse(input);
-    for (const task of parsedInput.tasks) {
-      toolPrint("launch_blocking_subagent", `[${task.model}] ${task.prompt}`, {
-        maxLines: 2,
-      });
-    }
-  },
-};
-
-export async function resolveApiCall(userInput: string) {
-  const toolCallDiffer = createToolCallDiffer();
-  const userMessage: AiModelMessage = {
-    role: "user",
-    content: userInput,
-  };
-  const systemContent = getSystemContent();
-
-  actions.conversation.resetToolEditDiffs();
-  actions.usage.setApiStartTime();
-
-  const abortController = new AbortController();
-  actions.abortControllers.setApiStream(abortController);
-
-  startLoadingState();
-  await appendConversation({ messages: [userMessage], transcript: [] });
-
-  const generateTextResult = await tryCatchAsync(
-    aiDeps.generateText({
-      model: getLanguageModel(getState().config.model),
-      reasoning: getState().config.reasoning,
-      instructions: systemContent,
-      messages: [...getState().conversation.messages] as AiModelMessage[],
-      tools: getBaseAgentTools(),
-      stopWhen: aiDeps.isLoopFinished(),
-      abortSignal: abortController.signal,
-      timeout: timeoutSettings,
-      onToolExecutionStart: async ({ toolCall }) => {
-        if (!isBuiltinToolName(toolCall.toolName)) {
-          toolPrint(
-            `[mcp] ${toolCall.toolName}`,
-            stringify(toolCall.input, { space: 0 }),
-          );
-          return;
-        }
-        await builtinToolCallStartPrinters[toolCall.toolName](toolCall, {
-          toolCallDiffer,
-        });
-      },
-      onToolExecutionEnd: async ({ toolCall, toolOutput }) => {
-        if (toolCall.toolName !== "bash") return;
-        const success = toolOutput.type === "tool-result";
-
-        const bashSchemaResult = bashToolInputSchema.parse(toolCall.input);
-        if (bashSchemaResult.fileSystemAccessType === "create-update-delete") {
-          if (!success) {
-            await toolCallDiffer.cleanupToolCallIdTempFiles(
-              toolCall.toolCallId,
-            );
-            return;
-          }
-          await toolCallDiffer.diffAndCleanup(
-            toolCall.toolCallId,
-            bashSchemaResult.filePaths,
-          );
-        }
-      },
-      onStepEnd: async ({ usage, text, response }) => {
-        appendModelUsage(usage);
-
-        await appendConversation({
-          messages: response.messages,
-          transcript:
-            text === ""
-              ? []
-              : [{ message: text, role: "assistant", timestamp: Date.now() }],
-        });
-
-        const stepInputTokens =
-          usage.inputTokens ?? getApproxRequestInputTokens();
-        const stepOutputTokens = orApproxTokens(usage.outputTokens, text);
-
-        actions.usage.setRequestInputTokens(stepInputTokens + stepOutputTokens);
-        actions.usage.setRequestInputTokensCharLength(
-          getRequestInputCharLength(),
-        );
-        actions.usage.setRequestInputTokensStale(false);
-      },
-      // NOTE: usage isn't provided on error, can't be accounted for
-      onStepError: async ({ error }: { error: unknown }) => {
-        if (!isAbortError(error)) return;
-
-        const message: AiModelMessage = {
-          role: "assistant",
-          content: interruptContent,
-        };
-        await appendConversation({
-          messages: [message],
-          transcript: [
-            {
-              message: interruptContent,
-              role: "assistant",
-              timestamp: Date.now(),
-            },
-          ],
-        });
-      },
-      prepareStep: async ({ stepNumber }) => {
-        await maybeCompact({
-          userInput: stepNumber === 0 ? userInput : "",
-        });
-        return {
-          messages: getState().conversation.messages as AiModelMessage[],
-        };
-      },
-      providerOptions: getProviderOptions(),
-    }),
-  );
-  stopLoadingState();
-  actions.abortControllers.setApiStream(null);
-  actions.usage.setApiEndTime();
-
-  if (!generateTextResult.ok) {
-    actions.usage.setRequestInputTokensStale(true);
-    await toolCallDiffer.cleanupAllTempFiles();
-
-    if (isAbortError(generateTextResult.error)) {
-      if (isApiStreamCancelledForSteering(abortController)) {
-        print.doing("Steering" + getUnicodeChar("…"));
-        return null;
-      }
-
-      if (getState().terminal.editorInputValue !== null) {
-        await resolveInterruptWithEditorContent();
-      }
-      return null;
-    }
-
-    print.error(getMessageFromError(generateTextResult.error));
-    return null;
-  }
-
-  return generateTextResult.value.text;
-}
-
-export async function getMergedSummaries({
-  summaries,
-  abortSignal,
-}: {
-  summaries: ModelSummary[];
-  abortSignal: AbortSignal;
-}) {
-  const maxNumberSummaries = getMaxNumberSummaries();
-
-  if (summaries.length < maxNumberSummaries) {
-    return summaries;
-  }
-
-  let smallestSecondSummaryIdx = -1;
-  let smallestFirstSummaryIdx = -1;
-
-  let smallestSummaryCompactedAt = Infinity;
-  for (let idx = 0; idx < summaries.length - 1; idx++) {
-    const firstSummary = summaries[idx];
-    assertAtBuildtime(firstSummary !== undefined);
-
-    const secondSummary = summaries[idx + 1];
-    assertAtBuildtime(secondSummary !== undefined);
-
-    const largerCompactedAt = Math.max(
-      firstSummary.compactedAt,
-      secondSummary.compactedAt,
-    );
-    if (largerCompactedAt < smallestSummaryCompactedAt) {
-      smallestSummaryCompactedAt = largerCompactedAt;
-      smallestFirstSummaryIdx = idx;
-      smallestSecondSummaryIdx = idx + 1;
-    }
-  }
-
-  const firstSummary = summaries[smallestFirstSummaryIdx];
-  assertAtBuildtime(firstSummary !== undefined);
-
-  const secondSummary = summaries[smallestSecondSummaryIdx];
-  assertAtBuildtime(secondSummary !== undefined);
-
-  const compactPrompt = getMergeSummariesPrompt({
-    targetCharLen: maxCharCountPerSummary,
-    summaries: markdownFence(
-      "json",
-      stringify(
-        [firstSummary, secondSummary].map(({ compacted }) => compacted),
-        { space: 0 },
-      ),
-    ),
-  });
-
-  const generateTextResult = await tryCatchAsync(
-    aiDeps.generateText({
-      model: getLanguageModel(getState().config.model),
-      messages: [{ content: compactPrompt, role: "user" }],
-      stopWhen: aiDeps.isLoopFinished(),
-      abortSignal,
-      timeout: timeoutSettings,
-      providerOptions: getProviderOptions(),
-      maxOutputTokens: maxTokenCountPerSummary,
-    }),
-  );
-
-  if (!generateTextResult.ok) {
-    if (!isAbortError(generateTextResult.error)) {
-      print.error(getMessageFromError(generateTextResult.error));
-    }
-    return summaries;
-  }
-
-  const { usage, text } = generateTextResult.value;
-  appendModelUsage(usage);
-
-  const mergedSummary: ModelSummary = {
-    compacted: text,
-    compactedAt: Date.now(),
-    tokens: orApproxTokens(usage.outputTokens, text),
-  };
-
-  return summaries
-    .slice(0, smallestFirstSummaryIdx)
-    .concat(mergedSummary)
-    .concat(summaries.slice(smallestSecondSummaryIdx + 1));
-}
-
-export async function getConversationSummary({
-  messageChunk,
-  abortSignal,
-}: {
-  messageChunk: string[];
-  abortSignal: AbortSignal;
-}) {
-  const compactPrompt = getConversationSummaryPrompt({
-    targetCharLen: maxCharCountPerSummary,
-    conversation: markdownFence("json", messageChunk.join("\n")),
-  });
-
-  const generateTextResult = await tryCatchAsync(
-    aiDeps.generateText({
-      model: getLanguageModel(getState().config.model),
-      messages: [{ content: compactPrompt, role: "user" }],
-      stopWhen: aiDeps.isLoopFinished(),
-      abortSignal,
-      timeout: timeoutSettings,
-      providerOptions: getProviderOptions(),
-      maxOutputTokens: maxTokenCountPerSummary,
-    }),
-  );
-
-  if (!generateTextResult.ok) {
-    if (!isAbortError(generateTextResult.error)) {
-      print.error(getMessageFromError(generateTextResult.error));
-    }
-    return null;
-  }
-
-  const { usage, text } = generateTextResult.value;
-  appendModelUsage(usage);
-
-  const summary: ModelSummary = {
-    compacted: text,
-    compactedAt: Date.now(),
-    tokens: orApproxTokens(usage.outputTokens, text),
-  };
-  return summary;
-}
-
-interface CompactionResult {
-  messages: ModelMessage[];
-  summaries: ModelSummary[];
-}
-
-export async function summarizeConversation({
-  messages,
-  summaries,
-  abortSignal,
-}: {
-  messages: ModelMessage[];
-  summaries: ModelSummary[];
-  abortSignal: AbortSignal;
-}): Promise<CompactionResult | null> {
-  const unsummarizedMessages = unsummarizedOf(messages, summaries);
-
-  const lastUserMessageIndex = unsummarizedMessages.findLastIndex(
-    (message) => message.role === "user",
-  );
-  const messagesToCompact = unsummarizedMessages.slice(
-    0,
-    Math.max(0, lastUserMessageIndex),
-  );
-
-  const chunks = splitMessagesToCompact(messagesToCompact);
-  if (chunks.length === 0) return null;
-
-  print.info("Compacting" + getUnicodeChar("…"));
-
-  let workingSummaries = summaries;
-  let summarizedMessageCount = 0;
-
-  for (const chunk of chunks) {
-    const summary = await getConversationSummary({
-      messageChunk: chunk,
-      abortSignal,
-    });
-    if (summary === null) break;
-
-    workingSummaries = await getMergedSummaries({
-      summaries: [...workingSummaries, summary],
-      abortSignal,
-    });
-    summarizedMessageCount += chunk.length;
-  }
-
-  if (summarizedMessageCount === 0) return null;
-
-  const remainingMessages = unsummarizedMessages.slice(summarizedMessageCount);
-  return {
-    summaries: workingSummaries,
-    messages: [...projectSummaries(workingSummaries), ...remainingMessages],
-  };
-}
-
-async function applyCompaction({ messages, summaries }: CompactionResult) {
-  await compactConversation({ messages, summaries });
-
-  const remainingMessagesStr = stringify(unsummarizedOf(messages, summaries), {
-    replacer: removeMediaReplacer,
-    space: 0,
-  });
-  const summaryTokens = summaries.reduce(
-    (accum, { tokens }) => accum + tokens,
-    0,
-  );
-  const summaryCharLength = summaries.reduce(
-    (accum, { compacted }) => accum + compacted.length,
-    0,
-  );
-
-  actions.usage.setRequestInputTokens(
-    summaryTokens +
-      strToApproxTokens(remainingMessagesStr) +
-      getRequestInputOverheadTokensApprox(),
-  );
-  actions.usage.setRequestInputTokensCharLength(
-    summaryCharLength +
-      remainingMessagesStr.length +
-      getRequestInputOverheadStr().length,
-  );
-  actions.usage.setRequestInputTokensStale(false);
-}
-
-export async function maybeCompact({ userInput = "" }: { userInput?: string }) {
-  const abortController = getState().abortControllers.apiStream;
-  assertAtBuildtime(abortController !== null);
-  if (abortController.signal.aborted) return;
-
-  const nextInputTokens =
-    resolveRequestInputTokens() + strToApproxTokens(userInput);
-  if (nextInputTokens / getDefaultedContextWindow() <= compactTriggerRatio) {
-    return;
-  }
-
-  const compacted = await summarizeConversation({
-    messages: getState().conversation.messages,
-    summaries: getState().conversation.summaries,
-    abortSignal: abortController.signal,
-  });
-  if (compacted !== null) await applyCompaction(compacted);
-}
-
-// TODO: avoid splitting tool calls and tool results
-export function splitMessagesToCompact(messagesToCompact: ModelMessage[]) {
-  const emptyCompactPrompt = getConversationSummaryPrompt({
-    targetCharLen: maxCharCountPerSummary,
-    conversation: markdownFence("json", ""),
-  });
-  const availableTokensToCompact = Math.max(
-    0,
-    getDefaultedContextWindow() -
-      strToApproxTokens(emptyCompactPrompt) -
-      maxTokenCountPerSummary,
-  );
-
-  const chunks: string[][] = [];
-  let currChunk: string[] = [];
-  let tokenCount = 0;
-
-  for (const message of messagesToCompact) {
-    const messageStr = stringify(message, {
-      replacer: removeMediaReplacer,
-      space: 0,
-    });
-    const messageTokens = strToApproxTokens(messageStr);
-
-    if (
-      tokenCount + messageTokens > availableTokensToCompact &&
-      currChunk.length > 0
-    ) {
-      chunks.push(currChunk);
-      currChunk = [];
-      tokenCount = 0;
-    }
-
-    currChunk.push(messageStr);
-    tokenCount += messageTokens;
-  }
-
-  if (currChunk.length > 0) {
-    chunks.push(currChunk);
-  }
-
-  return chunks;
-}
-
-export async function resolveInterruptWithEditorContent() {
-  const rl = getState().terminal.rl;
-  assertAtBuildtime(rl !== null);
-
-  actions.abortControllers.setInterruptWithEditorContent(new AbortController());
-  const abortController =
-    getState().abortControllers.interruptWithEditorContent;
-  assertAtBuildtime(abortController !== null);
-  print.warning("You have queued messages!");
-  const continueResult = await tryCatchAsync(
-    rl.question(
-      `Edit (${stringify(getState().config.keymaps.edit, { space: 0 })}), c(lear), or <CR> to continue: `,
-      {
-        signal: abortController.signal,
-      },
-    ),
-  );
-  actions.abortControllers.setInterruptWithEditorContent(null);
-
-  if (!continueResult.ok) {
-    if (isAbortError(continueResult.error)) return;
-    print.error(getMessageFromError(continueResult.error));
-    return;
-  }
-
-  if (/^c(lear)?$/i.exec(continueResult.value) !== null) {
-    actions.terminal.setEditorInputValue(null);
-  }
 }
 
 Object.defineProperties(mutedStdout, {

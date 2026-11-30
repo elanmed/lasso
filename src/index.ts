@@ -18,11 +18,11 @@ import { getMessageFromError } from "./utils.ts";
 import {
   fencePrint,
   initState,
-  resolveApiCall,
   resolveNextInput,
   initReadline,
   pollUntilNonBlockingProcessClosed,
 } from "./app.ts";
+import { runTurn } from "./turn.ts";
 import { getCliOptionsOrExit } from "./cli.ts";
 import { runHeadlessAndExit } from "./headless.ts";
 import { stopAllProcesses } from "./supervisor.ts";
@@ -56,7 +56,7 @@ async function runInteractive() {
       continue;
     }
 
-    const text = await resolveApiCall(userInput);
+    const text = await runTurn(userInput);
     if (text === null) continue;
 
     confirmInboxDelivery(getState().session.sessionId);

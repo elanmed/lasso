@@ -27,7 +27,8 @@ import {
 } from "./deps.ts";
 import type { CliOptions } from "./cli.ts";
 import { closeDatabase, insertSession } from "./storage.ts";
-import { initKeypress, maybeCompact } from "./app.ts";
+import { initKeypress } from "./app.ts";
+import type { ToolCall } from "./tools.ts";
 import { initSigInt, mutedStdout } from "./commands.ts";
 import {
   runInBackground,
@@ -565,29 +566,25 @@ export function makeFakeFetch(
   };
 }
 
-export async function maybeCompactWithApiStream({
-  abortController = new AbortController(),
-  userInput,
-}: {
-  abortController?: AbortController;
-  userInput?: string;
-}) {
-  actions.abortControllers.setApiStream(abortController);
-  try {
-    if (userInput === undefined) {
-      await maybeCompact({});
-    } else {
-      await maybeCompact({ userInput });
-    }
-  } finally {
-    actions.abortControllers.setApiStream(null);
-  }
-}
-
 export function getPrepareStep(options: Record<string, unknown>) {
   return options["prepareStep"] as
     | ((step: { stepNumber: number }) => Promise<{ messages: ModelMessage[] }>)
     | undefined;
+}
+
+export function getToolExecutionStartCallback(
+  options: Record<string, unknown>,
+) {
+  return options["onToolExecutionStart"] as (arg: {
+    toolCall: ToolCall;
+  }) => Promise<void>;
+}
+
+export function getToolExecutionEndCallback(options: Record<string, unknown>) {
+  return options["onToolExecutionEnd"] as (arg: {
+    toolCall: ToolCall;
+    toolOutput: { type: string };
+  }) => Promise<void>;
 }
 
 export async function completeGenerateTextStep(
@@ -715,6 +712,14 @@ export function setupSigIntPrompt(
 
 export function flushPromises() {
   return new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+export function getCapturedToolNames(
+  options: Record<string, unknown> | undefined,
+) {
+  const tools = options?.["tools"];
+  assert.ok(typeof tools === "object" && tools !== null, "Expected tools");
+  return Object.keys(tools);
 }
 
 export function getCapturedMessages(

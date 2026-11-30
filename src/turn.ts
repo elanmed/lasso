@@ -1,0 +1,181 @@
+import { type ModelMessage as AiModelMessage } from "ai";
+import { actions, getState } from "./state.ts";
+import { aiDeps } from "./deps.ts";
+import {
+  assertAtBuildtime,
+  getMessageFromError,
+  isAbortError,
+  stringify,
+  tryCatchAsync,
+} from "./utils.ts";
+import {
+  getUnicodeChar,
+  print,
+  startLoadingState,
+  stopLoadingState,
+} from "./printing.ts";
+import { interruptContent } from "./session.ts";
+import { appendConversation } from "./conversation.ts";
+import { getLanguageModel, getProviderOptions } from "./config.ts";
+import { appendModelUsage } from "./usage.ts";
+import {
+  getApproxRequestInputTokens,
+  getRequestInputCharLength,
+  getSystemContent,
+  orApproxTokens,
+} from "./tokens.ts";
+import {
+  createToolCallDiffer,
+  getBaseAgentTools,
+  presentToolCall,
+  settleToolCall,
+  timeoutSettings,
+} from "./tools.ts";
+import { isApiStreamCancelledForSteering } from "./commands.ts";
+import { maybeCompact } from "./compaction.ts";
+
+export async function runTurn(userInput: string): Promise<string | null> {
+  const toolCallDiffer = createToolCallDiffer();
+  const userMessage: AiModelMessage = {
+    role: "user",
+    content: userInput,
+  };
+  const systemContent = getSystemContent();
+
+  actions.conversation.resetToolEditDiffs();
+  actions.usage.setApiStartTime();
+
+  const abortController = new AbortController();
+  actions.abortControllers.setApiStream(abortController);
+
+  startLoadingState();
+  await appendConversation({ messages: [userMessage], transcript: [] });
+
+  const generateTextResult = await tryCatchAsync(
+    aiDeps.generateText({
+      model: getLanguageModel(getState().config.model),
+      reasoning: getState().config.reasoning,
+      instructions: systemContent,
+      messages: [...getState().conversation.messages] as AiModelMessage[],
+      tools: getBaseAgentTools(),
+      stopWhen: aiDeps.isLoopFinished(),
+      abortSignal: abortController.signal,
+      timeout: timeoutSettings,
+      onToolExecutionStart: async ({ toolCall }) => {
+        await presentToolCall(toolCall, { toolCallDiffer });
+      },
+      onToolExecutionEnd: async ({ toolCall, toolOutput }) => {
+        await settleToolCall(
+          { ...toolCall, succeeded: toolOutput.type === "tool-result" },
+          { toolCallDiffer },
+        );
+      },
+      onStepEnd: async ({ usage, text, response }) => {
+        appendModelUsage(usage);
+
+        await appendConversation({
+          messages: response.messages,
+          transcript:
+            text === ""
+              ? []
+              : [{ message: text, role: "assistant", timestamp: Date.now() }],
+        });
+
+        const stepInputTokens =
+          usage.inputTokens ?? getApproxRequestInputTokens();
+        const stepOutputTokens = orApproxTokens(usage.outputTokens, text);
+
+        actions.usage.setRequestInputTokens(stepInputTokens + stepOutputTokens);
+        actions.usage.setRequestInputTokensCharLength(
+          getRequestInputCharLength(),
+        );
+        actions.usage.setRequestInputTokensStale(false);
+      },
+      // NOTE: usage isn't provided on error, can't be accounted for
+      onStepError: async ({ error }) => {
+        if (!isAbortError(error)) return;
+
+        const message: AiModelMessage = {
+          role: "assistant",
+          content: interruptContent,
+        };
+        await appendConversation({
+          messages: [message],
+          transcript: [
+            {
+              message: interruptContent,
+              role: "assistant",
+              timestamp: Date.now(),
+            },
+          ],
+        });
+      },
+      prepareStep: async ({ stepNumber }) => {
+        await maybeCompact({
+          userInput: stepNumber === 0 ? userInput : "",
+          abortSignal: abortController.signal,
+        });
+        return {
+          messages: getState().conversation.messages as AiModelMessage[],
+        };
+      },
+      providerOptions: getProviderOptions(),
+    }),
+  );
+
+  stopLoadingState();
+  actions.abortControllers.setApiStream(null);
+  actions.usage.setApiEndTime();
+
+  if (!generateTextResult.ok) {
+    actions.usage.setRequestInputTokensStale(true);
+    await toolCallDiffer.cleanupAllTempFiles();
+
+    if (isAbortError(generateTextResult.error)) {
+      if (isApiStreamCancelledForSteering(abortController)) {
+        print.doing("Steering" + getUnicodeChar("…"));
+        return null;
+      }
+
+      if (getState().terminal.editorInputValue !== null) {
+        await resolveInterruptWithEditorContent();
+      }
+      return null;
+    }
+
+    print.error(getMessageFromError(generateTextResult.error));
+    return null;
+  }
+
+  return generateTextResult.value.text;
+}
+
+export async function resolveInterruptWithEditorContent() {
+  const rl = getState().terminal.rl;
+  assertAtBuildtime(rl !== null);
+
+  actions.abortControllers.setInterruptWithEditorContent(new AbortController());
+  const abortController =
+    getState().abortControllers.interruptWithEditorContent;
+  assertAtBuildtime(abortController !== null);
+  print.warning("You have queued messages!");
+  const continueResult = await tryCatchAsync(
+    rl.question(
+      `Edit (${stringify(getState().config.keymaps.edit, { space: 0 })}), c(lear), or <CR> to continue: `,
+      {
+        signal: abortController.signal,
+      },
+    ),
+  );
+  actions.abortControllers.setInterruptWithEditorContent(null);
+
+  if (!continueResult.ok) {
+    if (isAbortError(continueResult.error)) return;
+    print.error(getMessageFromError(continueResult.error));
+    return;
+  }
+
+  if (/^c(lear)?$/i.exec(continueResult.value) !== null) {
+    actions.terminal.setEditorInputValue(null);
+  }
+}
