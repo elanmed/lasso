@@ -1181,11 +1181,12 @@ async function resolveReadlineAnswerOrMail({
     if (isNonBlockingProcessOngoing) continue;
     if (rl !== null && rl.line.length > 0) continue;
 
-    const mailTurn = stageMail(winner.value);
-    // mail won the race, but the pending question still has to be released or
-    // the next prompt is dropped; the mail reason resolves it quietly instead
-    // of asking to exit
+    // mail won the race; releasing the pending question first ends the prompt
+    // line so the batch starts on a fresh one, and lets the next prompt be
+    // asked, while the mail reason keeps the release quiet instead of asking
+    // to exit
     cancelPendingQuestionForMail();
+    const mailTurn = stageMail(winner.value);
     return { type: "mail" as const, value: mailTurn };
   }
 }

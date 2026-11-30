@@ -61,7 +61,6 @@ import {
   baseBatFlags,
   execGitDiff,
   getUnicodeChar,
-  clearPromptLine,
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
 import {
@@ -2139,9 +2138,6 @@ async function openEditor(
     rl.write(null, { ctrl: true, name: "u" });
   }
   const editorContent = await editorContentPromise;
-  if (clearReadlineLine) {
-    clearPromptLine();
-  }
   if (editorContent === null) {
     redrawPendingQuestion(rl);
   } else {

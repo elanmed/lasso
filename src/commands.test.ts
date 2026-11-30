@@ -651,7 +651,7 @@ describe("startup editor", () => {
         {
           editorInputValue: "saved draft",
           readlineWrites: [{ chunk: null, key: { ctrl: true, name: "u" } }],
-          stdout: ["\r\u001b[2K"],
+          stdout: [],
         },
       );
     } finally {

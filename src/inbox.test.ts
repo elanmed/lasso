@@ -11,9 +11,6 @@ import {
   mockClearInterval,
   mockFailingDatabase,
   mockSetInterval,
-  CLEAR_LINE,
-  CR,
-  mockPendingQuestion,
   mockStdoutWrites,
   RESET,
   setupTestContext,
@@ -56,20 +53,6 @@ other-session at 1970-01-01T00:00:01.000Z:
 second`,
     );
     assert.deepStrictEqual(getWrites(), [
-      `${BLUE}✉ ← ${BOLD}Mail: 2 messages from 1 session${BOLD_RESET}${RESET}\n${GREY}other-session at 1970-01-01T00:00:01.000Z:\nfirst\nother-session at 1970-01-01T00:00:01.000Z:\nsecond${RESET}\n`,
-    ]);
-  });
-
-  it("starts the batch on a fresh line when a prompt is pending", () => {
-    mockPendingQuestion();
-    const mail = readNewMail("test-uuid");
-    assert(mail !== null);
-    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-
-    stageMail(mail);
-
-    assert.deepStrictEqual(getWrites(), [
-      `${CR}${CLEAR_LINE}`,
       `${BLUE}✉ ← ${BOLD}Mail: 2 messages from 1 session${BOLD_RESET}${RESET}\n${GREY}other-session at 1970-01-01T00:00:01.000Z:\nfirst\nother-session at 1970-01-01T00:00:01.000Z:\nsecond${RESET}\n`,
     ]);
   });
