@@ -903,7 +903,7 @@ export const processIdToolSchema = z.object({
   id: z
     .string()
     .describe(
-      "The process id returned by run_in_background or launch_non_blocking_subagent",
+      "The process id from a run_in_background or launch_non_blocking_subagent result",
     ),
 });
 
@@ -988,7 +988,7 @@ const nonBlockingSubagentTools = {
   launch_non_blocking_subagent: presented(
     tool({
       description:
-        "Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id immediately",
+        "Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id and session id immediately",
       inputSchema: launchNonBlockingSubagentToolSchema,
       execute: ({ prompt, model, readOnly }) => {
         const id = launchNonBlockingSubagent({
@@ -1014,7 +1014,7 @@ const nonBlockingSubagentTools = {
   stop_non_blocking_subagent: presented(
     tool({
       description:
-        "Stop a non-blocking subagent by the process id launch_non_blocking_subagent returned; this is the same signal path as stop_process",
+        "Stop a non-blocking subagent by the process id from the launch result; this is the same signal path as stop_process",
       inputSchema: processIdToolSchema,
       execute: ({ id }) => stopSupervisedProcess(id),
     }),

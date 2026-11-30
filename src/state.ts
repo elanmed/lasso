@@ -21,6 +21,7 @@ import {
   isExisty,
   tryCatchAsync,
 } from "./utils.ts";
+import { processDeps } from "./deps.ts";
 
 export interface ContextEntry {
   filePath: string;
@@ -161,7 +162,7 @@ const createInitialState = (): State => ({
     sessionFilePath: "",
     sessionFiles: [],
     sessionStartDate: Date.now(),
-    sessionId: getShortId(),
+    sessionId: processDeps.env.get("LASSO_SESSION_ID") ?? getShortId(),
   },
   conversation: {
     messages: [],

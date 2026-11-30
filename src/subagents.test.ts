@@ -102,7 +102,7 @@ describe("subagents", () => {
         readOnly: true,
       });
 
-      assert.strictEqual(id, "1");
+      assert.strictEqual(id, '{"processId":"1","sessionId":"test-uuid"}');
       assert(children[0] !== undefined);
       assert.deepStrictEqual(spawnCalls, [
         {
@@ -115,6 +115,7 @@ describe("subagents", () => {
             env: {
               LASSO_API_KEY: "api-key",
               LASSO_PARENT_SESSION_ID: "test-uuid",
+              LASSO_SESSION_ID: "test-uuid",
             },
           },
         },

@@ -518,7 +518,7 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 - `stop_process` — stop a background process with SIGTERM, then SIGKILL after a grace period
 - `list_processes` — list the background processes this session supervises
 - `launch_non_blocking_subagent` — start a non-blocking subagent that runs a task, then waits for mail
-- `stop_non_blocking_subagent` — stop a non-blocking subagent by the process id its launch returned
+- `stop_non_blocking_subagent` — stop a non-blocking subagent by the process id from its launch result
 - `launch_blocking_subagent` — launch parallel subagents for independent investigation or implementation
 - `mcp_list_resources` — list resources exposed by an MCP server
 - `mcp_read_resource` — read an MCP resource
@@ -529,7 +529,7 @@ A subagent is a Lasso session started by another Lasso session. It gets its own 
 
 **Blocking.** `launch_blocking_subagent` takes a list of tasks, each with a `prompt`, a `model` and an `access` of `read-only` or `read-write`. Every task runs as its own headless process, in parallel, and each answer comes back on its own, so parallel work stays independent.
 
-**Non-blocking.** `launch_non_blocking_subagent({ prompt, model, readOnly })` starts one headless process — `--headless --wait-for-mail` — and hands back its **process id** straight away. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Because the child inherits the parent's session id, `list_sessions` and `/sessions` report it as that session's child.
+**Non-blocking.** `launch_non_blocking_subagent({ prompt, model, readOnly })` starts one headless process — `--headless --wait-for-mail` — and hands back its **process id** and its **session id** straight away, so the parent can already address it by **Mail**. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Because the child inherits the parent's session id, `list_sessions` and `/sessions` report it as that session's child.
 
 ### Mail
 

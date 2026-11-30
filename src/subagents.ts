@@ -2,7 +2,13 @@ import { processDeps } from "./deps.ts";
 import { getSubagentPrompt } from "./prompts.ts";
 import { getState } from "./state.ts";
 import { runInBackground, stopProcess, waitForProcess } from "./supervisor.ts";
-import { getMessageFromError, shellQuote, tryCatch } from "./utils.ts";
+import {
+  getMessageFromError,
+  getShortId,
+  shellQuote,
+  stringify,
+  tryCatch,
+} from "./utils.ts";
 
 export interface SubagentTask {
   prompt: string;
@@ -43,7 +49,8 @@ export function launchNonBlockingSubagent({
   model,
   readOnly,
 }: SubagentTask) {
-  return runInBackground(
+  const sessionId = getShortId();
+  const processId = runInBackground(
     buildSubagentCommand({ model, readOnly, waitForMail: true }),
     {
       stdin: getSubagentPrompt({
@@ -51,9 +58,15 @@ export function launchNonBlockingSubagent({
         mcpClients: getState().mcp.clients,
         task: prompt,
       }),
-      env: { LASSO_PARENT_SESSION_ID: getState().session.sessionId },
+      env: {
+        LASSO_PARENT_SESSION_ID: getState().session.sessionId,
+        LASSO_SESSION_ID: sessionId,
+      },
     },
   );
+  if (processId === null) return null;
+
+  return stringify({ processId, sessionId }, { space: 0 });
 }
 
 export async function runSubagentTask(

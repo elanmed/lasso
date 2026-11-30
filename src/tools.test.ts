@@ -1230,7 +1230,7 @@ describe("tools", () => {
       mockSubagentPaths();
     });
 
-    it("starts a non-blocking subagent and returns its process id", async () => {
+    it("starts a non-blocking subagent and returns its process and session ids", async () => {
       const { spawnCalls } = mockBackgroundSpawn();
 
       const result = await harnessTools.launch_non_blocking_subagent.execute(
@@ -1238,7 +1238,10 @@ describe("tools", () => {
         {} as never,
       );
 
-      assert.deepStrictEqual(result, { content: "1", isError: false });
+      assert.deepStrictEqual(result, {
+        content: '{"processId":"1","sessionId":"test-uuid"}',
+        isError: false,
+      });
       assert.deepStrictEqual(spawnCalls, [
         {
           command:
@@ -1250,6 +1253,7 @@ describe("tools", () => {
             env: {
               LASSO_API_KEY: "api-key",
               LASSO_PARENT_SESSION_ID: "test-uuid",
+              LASSO_SESSION_ID: "test-uuid",
             },
           },
         },

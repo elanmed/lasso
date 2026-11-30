@@ -13,6 +13,7 @@ import {
   makeFakeRl,
   makeStartupPerformanceLogger,
   setupTestContext,
+  testProcessEnv,
 } from "./test-helpers.ts";
 
 describe("state", () => {
@@ -182,6 +183,14 @@ describe("state", () => {
     });
 
     it("initial state", assertInitialState);
+
+    it("takes the session id from LASSO_SESSION_ID when it is set", () => {
+      testProcessEnv._set("LASSO_SESSION_ID", "chosen-id");
+
+      actions.resetState();
+
+      assert.equal(getState().session.sessionId, "chosen-id");
+    });
   });
 
   describe("conversation state", () => {
