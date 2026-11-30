@@ -358,6 +358,33 @@ describe("print", () => {
       ]);
     });
 
+    it("buffers the rewrite escapes while a non-blocking process is ongoing", () => {
+      mock.method(process.hrtime, "bigint", () => BigInt(1_000_000_000));
+      const logger = createParallelPerformanceLogger({
+        logDuration: true,
+        logIdToLabel: [
+          ["a", "Starting a: "],
+          ["b", "Starting b: "],
+        ],
+      });
+      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+      logger.printAllLabels();
+      logger.start("a");
+      actions.terminal.setIsNonBlockingProcessOngoing(true);
+      mock.method(process.hrtime, "bigint", () => BigInt(1_234_567_890));
+      logger.end("a");
+
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}Starting a: ${RESET}\n`,
+        `${BLUE}Starting b: ${RESET}\n`,
+      ]);
+      assert.deepStrictEqual(
+        getState().terminal.bufferedStdoutWhileEditorOpen,
+        `${UP_2}${CLEAR_LINE}${CR}${BLUE}Starting a: ${RESET}${GREEN}234.567ms${RESET}${DOWN_2}${CR}`,
+      );
+    });
+
     it("does nothing when logDuration is false", () => {
       const logger = createParallelPerformanceLogger({
         logDuration: false,

@@ -185,6 +185,14 @@ export type ParallelPerformanceLogger = ReturnType<
 
 export type LogIdToLabel = [logId: string, label: string][];
 
+function writeStdout(out: string) {
+  if (getState().terminal.isNonBlockingProcessOngoing) {
+    actions.terminal.appendBufferedStdoutWhileEditorOpen(out);
+    return;
+  }
+  processDeps.stdout.write(out);
+}
+
 export function createParallelPerformanceLogger({
   logDuration,
   logIdToLabel,
@@ -221,12 +229,12 @@ export function createParallelPerformanceLogger({
     const labelIndex = logIdToLabel.indexOf(labelEntry);
     const linesUp = labels.length - labelIndex;
     const label = labelEntry[1];
-    processDeps.stdout.write(`\x1b[${String(linesUp)}A\x1b[2K\r`);
+    writeStdout(`\x1b[${String(linesUp)}A\x1b[2K\r`);
     print.info(label, { appendNewline: false });
     colorPrint(duration, getDurationColor(startTime, endTime), {
       appendNewline: false,
     });
-    processDeps.stdout.write(`\x1b[${String(linesUp)}B\r`);
+    writeStdout(`\x1b[${String(linesUp)}B\r`);
   }
 
   return { printAllLabels, start, end };
