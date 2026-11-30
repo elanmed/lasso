@@ -53,7 +53,7 @@ other-session at 1970-01-01T00:00:01.000Z:
 second`,
     );
     assert.deepStrictEqual(getWrites(), [
-      `${BLUE}✉ ← ${BOLD}Mail: 2 messages from 1 session${BOLD_RESET}${RESET}\n${GREY}other-session at 1970-01-01T00:00:01.000Z:\nfirst\nother-session at 1970-01-01T00:00:01.000Z:\nsecond${RESET}\n`,
+      `${BLUE}⚑ ← ${BOLD}Mail: 2 messages from 1 session${BOLD_RESET}${RESET}\n${GREY}other-session at 1970-01-01T00:00:01.000Z:\nfirst\nother-session at 1970-01-01T00:00:01.000Z:\nsecond${RESET}\n`,
     ]);
   });
 

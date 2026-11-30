@@ -28,7 +28,7 @@ export function getUnicodeChar(char: string) {
     ["▲"]: "!",
     ["‼"]: "!",
     ["⚗"]: ">",
-    ["✉"]: "@",
+    ["⚑"]: "@",
     ["→"]: ">",
     ["←"]: "<",
   };
@@ -86,7 +86,7 @@ export const print = {
   tool: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint(getUnicodeChar("⚙"))(text, "blue", opts),
   mail: (text: string, opts: PrintOpts = {}) =>
-    buildColorPrint(getUnicodeChar("✉"))(text, "blue", opts),
+    buildColorPrint(getUnicodeChar("⚑"))(text, "blue", opts),
   infoSubtle: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint()(text, "grey", opts),
   warning: (text: string, opts: PrintOpts = {}) =>
@@ -509,12 +509,13 @@ export function mailPrint(
   detail: string,
   { maxLines = 4 }: { maxLines?: number } = {},
 ) {
+  const marker = getUnicodeChar("⚑");
   const arrow = getUnicodeChar(direction === "outgoing" ? "→" : "←");
-  const prefixWidth = `✉ ${arrow} ${label}: `.length;
+  const prefixWidth = `${marker} ${arrow} ${label}: `.length;
   const maxChars = Math.max(1, maxLines * 100 - prefixWidth);
 
   print.plain(
-    `${wrapInColor(`${getUnicodeChar("✉")} ${arrow} ${bold(label)}`, "blue")}\n${wrapInColor(truncateLines(detail, { maxLines, maxChars }), "grey")}`,
+    `${wrapInColor(`${marker} ${arrow} ${bold(label)}`, "blue")}\n${wrapInColor(truncateLines(detail, { maxLines, maxChars }), "grey")}`,
   );
 }
 

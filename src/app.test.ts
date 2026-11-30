@@ -714,7 +714,7 @@ describe("api", () => {
         });
         await resolveApiCall("hello");
         assert.deepStrictEqual(getWrites(), [
-          `${BLUE}✉ → ${BOLD}Mail to 1 session${BOLD_RESET}${RESET}\n${GREY}port the parser${RESET}\n`,
+          `${BLUE}⚑ → ${BOLD}Mail to 1 session${BOLD_RESET}${RESET}\n${GREY}port the parser${RESET}\n`,
         ]);
       });
 

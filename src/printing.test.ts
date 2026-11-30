@@ -120,11 +120,11 @@ describe("print", () => {
       assert.deepStrictEqual(getWrites(), [`${BLUE}* bash${RESET}\n`]);
     });
 
-    it("adds the envelope marker to blue mail output", () => {
+    it("adds the flag marker to blue mail output", () => {
       const getWrites = mockStdoutWrites();
       print.mail("Mail: 2 messages from 1 session");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}✉ Mail: 2 messages from 1 session${RESET}\n`,
+        `${BLUE}⚑ Mail: 2 messages from 1 session${RESET}\n`,
       ]);
     });
 
@@ -132,7 +132,7 @@ describe("print", () => {
       const getWrites = mockStdoutWrites();
       mailPrint("outgoing", "Mail to 2 sessions", "port the parser");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}✉ → ${BOLD}Mail to 2 sessions${BOLD_RESET}${RESET}\n${GREY}port the parser${RESET}\n`,
+        `${BLUE}⚑ → ${BOLD}Mail to 2 sessions${BOLD_RESET}${RESET}\n${GREY}port the parser${RESET}\n`,
       ]);
     });
 
@@ -140,11 +140,11 @@ describe("print", () => {
       const getWrites = mockStdoutWrites();
       mailPrint("incoming", "Mail: 1 message from 1 session", "on it");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}✉ ← ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n${GREY}on it${RESET}\n`,
+        `${BLUE}⚑ ← ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n${GREY}on it${RESET}\n`,
       ]);
     });
 
-    it("replaces the envelope and arrows in ASCII mode", () => {
+    it("replaces the flag marker and arrows in ASCII mode", () => {
       actions.config.setAsciiOnly(true);
       const getWrites = mockStdoutWrites();
       mailPrint("incoming", "Mail: 1 message from 1 session", "on it");
