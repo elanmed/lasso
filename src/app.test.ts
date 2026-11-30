@@ -8,7 +8,12 @@ import {
   strToApproxTokens,
 } from "./tokens.ts";
 import { startLoadingState } from "./printing.ts";
-import { initSigInt } from "./commands.ts";
+import {
+  cancelApiStreamForSteering,
+  cancelPendingQuestionForEditor,
+  cancelPendingQuestionForMail,
+  initSigInt,
+} from "./commands.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
 import { markdownFence, stringify, parseFrontMatter } from "./utils.ts";
 import { defaultConfig } from "./schemas.ts";
@@ -71,6 +76,9 @@ import {
   testConfig,
   mockEditorSpawn,
   setupKeypressTests,
+  mockAbortableQuestion,
+  setupSigIntPrompt,
+  flushPromises,
 } from "./test-helpers.ts";
 import { aiDeps, fsDeps } from "./deps.ts";
 
@@ -1052,21 +1060,21 @@ describe("api", () => {
         });
       });
 
-      it("clears steering state and reports when the stream is steered", async () => {
-        actions.terminal.setIsSteering(true);
+      it("reports steering when the stream is aborted by /steer", async () => {
         const err = makeAbortError();
         mock.method(
           aiDeps,
           "generateText",
-          (options: Record<string, unknown>) =>
-            failGenerateTextStep(options, err),
+          (options: Record<string, unknown>) => {
+            cancelApiStreamForSteering();
+            return failGenerateTextStep(options, err);
+          },
         );
         const getWrites = mockStdoutWrites();
 
         const result = await resolveApiCall("hello");
 
         assert.strictEqual(result, null);
-        assert.strictEqual(getState().terminal.isSteering, false);
         assert.deepStrictEqual(getWrites(), [`${PURPLE}⚗ Steering…${RESET}\n`]);
       });
 
@@ -4609,12 +4617,13 @@ second
 
       it("returns shell-like editor input without executing it when aborted by editor", async () => {
         const { spawned } = mockUserInputSpawn();
-        mock.method(getTestRl(), "question", () => {
-          actions.terminal.setEditorInputValue("!echo hello");
-          const err = makeAbortError("This operation was aborted");
-          return Promise.reject(err);
-        });
-        const result = await resolveUserInput({ isFirstInput: false });
+        mockAbortableQuestion();
+        actions.terminal.setEditorInputValue("!echo hello");
+
+        const inputPromise = resolveUserInput({ isFirstInput: false });
+        cancelPendingQuestionForEditor();
+
+        const result = await inputPromise;
         assert.strictEqual(result, "!echo hello");
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, [
@@ -4622,40 +4631,64 @@ second
         ]);
         assert.deepStrictEqual(spawned, []);
       });
+
+      it("returns null without asking to exit when mail cancels the question", async () => {
+        mockProcessExit();
+        mockAbortableQuestion(["yes"]);
+
+        const inputPromise = resolveUserInput({ isFirstInput: false });
+        cancelPendingQuestionForMail();
+
+        assert.strictEqual(await inputPromise, null);
+        assert.deepStrictEqual(getWrites(), [
+          "\n",
+          `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
+        ]);
+      });
     });
 
     describe("exiting", () => {
       it("exits on abort during exit confirmation", async () => {
         mockProcessExit();
-        mockReadlineQuestionResults([
-          makeAbortError("This operation was aborted"),
-          makeAbortError("This operation was aborted"),
-        ]);
-        await assert.rejects(
-          resolveUserInput({ isFirstInput: false }),
-          /process.exit called/,
-        );
+        const rl = setupSigIntPrompt();
+
+        const inputPromise = resolveUserInput({ isFirstInput: false });
+        rl.emit("SIGINT");
+        await flushPromises();
+        rl.emit("SIGINT");
+
+        await assert.rejects(inputPromise, /process.exit called/);
+      });
+
+      it("drops the exit confirmation when mail cancels it", async () => {
+        mockProcessExit();
+        const rl = setupSigIntPrompt();
+
+        const inputPromise = resolveUserInput({ isFirstInput: false });
+        rl.emit("SIGINT");
+        await flushPromises();
+        cancelPendingQuestionForMail();
+
+        assert.strictEqual(await inputPromise, null);
       });
 
       it("returns null when user declines exit confirmation", async () => {
-        mockReadlineQuestionResults([
-          makeAbortError("This operation was aborted"),
-          "n",
-        ]);
-        const result = await resolveUserInput({ isFirstInput: false });
-        assert.strictEqual(result, null);
+        const rl = setupSigIntPrompt(["n"]);
+
+        const inputPromise = resolveUserInput({ isFirstInput: false });
+        rl.emit("SIGINT");
+
+        assert.strictEqual(await inputPromise, null);
       });
 
       it("exits when user confirms exit confirmation", async () => {
         mockProcessExit();
-        mockReadlineQuestionResults([
-          makeAbortError("This operation was aborted"),
-          "yes",
-        ]);
-        await assert.rejects(
-          resolveUserInput({ isFirstInput: false }),
-          /process.exit called/,
-        );
+        const rl = setupSigIntPrompt(["yes"]);
+
+        const inputPromise = resolveUserInput({ isFirstInput: false });
+        rl.emit("SIGINT");
+
+        await assert.rejects(inputPromise, /process.exit called/);
       });
 
       it("prints session start date when exiting", async () => {
@@ -4667,16 +4700,11 @@ second
         mockClearInterval(intervalCallbacks);
         startLoadingState();
         assert.notStrictEqual(getState().terminal.loadingStateTimeout, null);
-        actions.terminal.setRl(makeFakeRl());
+        const rl = setupSigIntPrompt(["yes"]);
         actions.terminal.resetStdout();
-        mockReadlineQuestionResults([
-          makeAbortError("This operation was aborted"),
-          "yes",
-        ]);
-        await assert.rejects(
-          resolveUserInput({ isFirstInput: false }),
-          /process.exit called/,
-        );
+        const inputPromise = resolveUserInput({ isFirstInput: false });
+        rl.emit("SIGINT");
+        await assert.rejects(inputPromise, /process.exit called/);
         assert.strictEqual(getState().terminal.loadingStateTimeout, null);
         assert.strictEqual(getState().terminal.loadingStateFrameIdx, 0);
         assert.deepStrictEqual(getWrites(), [
@@ -4692,17 +4720,14 @@ second
         setupTestContext({ now: 42_000 });
         getWrites = mockStdoutWrites();
         mockProcessExit();
-        actions.terminal.setRl(makeFakeRl());
-        actions.terminal.resetStdout();
-        mockReadlineQuestionResults([
-          makeAbortError("Aborted with Ctrl+D"),
+        const rl = setupSigIntPrompt([
           makeErrnoError("ERR_USE_AFTER_CLOSE", "readline was closed"),
         ]);
+        actions.terminal.resetStdout();
+        const inputPromise = resolveUserInput({ isFirstInput: false });
+        rl.emit("SIGINT");
 
-        await assert.rejects(
-          resolveUserInput({ isFirstInput: false }),
-          /process.exit called/,
-        );
+        await assert.rejects(inputPromise, /process.exit called/);
 
         assert.deepStrictEqual(getWrites(), [
           "\n",

@@ -4,6 +4,7 @@ import { mock } from "node:test";
 import assert from "node:assert/strict";
 import readline from "node:readline/promises";
 import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
 import { type ChildProcess } from "node:child_process";
 import { stdin } from "node:process";
 import { DatabaseSync } from "node:sqlite";
@@ -28,6 +29,7 @@ import {
 import type { CliOptions } from "./cli.ts";
 import { closeDatabase, getDatabase } from "./db.ts";
 import { initKeypress, maybeCompact } from "./app.ts";
+import { initSigInt, mutedStdout } from "./commands.ts";
 import {
   runInBackground,
   stopAllProcesses,
@@ -330,6 +332,17 @@ export function makeFakeRlWithWrites(overrides: object = {}) {
     ...overrides,
   });
   return { rl, writes };
+}
+
+export function makeTerminalRl() {
+  const input = new PassThrough();
+  const rl = readline.createInterface({
+    input,
+    output: mutedStdout,
+    terminal: true,
+  });
+  actions.terminal.setRl(rl);
+  return { rl, input };
 }
 
 export function getTestRl() {
@@ -660,6 +673,45 @@ export function mockReadlineQuestionResults(results: (string | Error)[]) {
     if (result instanceof Error) return Promise.reject(result);
     return Promise.resolve(result);
   });
+}
+
+export function mockAbortableQuestion(
+  answersAfterFirstCall: (string | Error)[] = [],
+) {
+  let callCount = 0;
+  return mock.method(
+    getTestRl(),
+    "question",
+    (_query: string, options: { signal: AbortSignal }) => {
+      callCount = callCount + 1;
+      const answer = answersAfterFirstCall[callCount - 2];
+      if (answer instanceof Error) return Promise.reject(answer);
+      if (answer !== undefined) return Promise.resolve(answer);
+      return new Promise<string>((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => {
+          reject(makeAbortError("This operation was aborted"));
+        });
+      });
+    },
+  );
+}
+
+export function setupSigIntPrompt(
+  answersAfterFirstCall: (string | Error)[] = [],
+) {
+  const emitter = new EventEmitter();
+  const rl = makeFakeRl({
+    on: (event: string, listener: () => void) => emitter.on(event, listener),
+    emit: (event: string) => emitter.emit(event),
+  });
+  actions.terminal.setRl(rl);
+  mockAbortableQuestion(answersAfterFirstCall);
+  initSigInt(rl);
+  return rl;
+}
+
+export function flushPromises() {
+  return new Promise<void>((resolve) => setImmediate(resolve));
 }
 
 export function getCapturedMessages(

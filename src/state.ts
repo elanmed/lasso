@@ -120,7 +120,6 @@ interface TerminalState {
   isInitializing: boolean;
   isReadOnly: boolean;
   isRecording: boolean;
-  isSteering: boolean;
   bufferedStdoutWhileEditorOpen: string;
   stdoutTail: string;
   editorInputValue: string | null;
@@ -208,7 +207,6 @@ const createInitialState = (): State => ({
     isInitializing: false,
     isReadOnly: false,
     isRecording: false,
-    isSteering: false,
     stdoutTail: "",
     rl: null,
     loadingStateTimeout: null,
@@ -412,9 +410,6 @@ export const actions = {
     },
     setIsRecording(isRecording: boolean) {
       state.terminal.isRecording = isRecording;
-    },
-    setIsSteering(isSteering: boolean) {
-      state.terminal.isSteering = isSteering;
     },
     appendBufferedStdoutWhileEditorOpen(line: string) {
       state.terminal.bufferedStdoutWhileEditorOpen += line;

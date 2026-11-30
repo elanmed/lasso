@@ -37,6 +37,7 @@ import {
   getAvailableCommandsStr,
   steerCommand,
   getStrFromAssistantContent,
+  isApiStreamCancelledForSteering,
   slashCommandDescriptors,
 } from "./commands.ts";
 import { actions, getState } from "./state.ts";
@@ -3356,7 +3357,7 @@ editor input
         await harness.flush();
 
         assert.strictEqual(apiStream.signal.aborted, true);
-        assert.strictEqual(getState().terminal.isSteering, true);
+        assert.strictEqual(isApiStreamCancelledForSteering(apiStream), true);
         assert.deepStrictEqual(harness.writes, []);
       });
 
@@ -4220,7 +4221,6 @@ editor input
         `${YELLOW}▲ /steer can only be triggered during an ongoing agent turn${RESET}\n`,
         "\n",
       ]);
-      assert.strictEqual(getState().terminal.isSteering, false);
     });
 
     it("warns when editor input is empty during an agent turn", () => {
@@ -4234,7 +4234,6 @@ editor input
         `${YELLOW}▲ The editor is empty, unable to steer${RESET}\n`,
       ]);
       assert.strictEqual(apiStream.signal.aborted, false);
-      assert.strictEqual(getState().terminal.isSteering, false);
     });
   });
 

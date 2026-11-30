@@ -1184,8 +1184,7 @@ export function steerCommand({ isTyped = false }: SpacingOpts = {}) {
     return;
   }
 
-  const apiStream = getState().abortControllers.apiStream;
-  if (apiStream === null) {
+  if (getState().abortControllers.apiStream === null) {
     streamingSupportedWithSpacing(isTyped, () => {
       print.warning(
         "/steer can only be triggered during an ongoing agent turn",
@@ -1199,8 +1198,7 @@ export function steerCommand({ isTyped = false }: SpacingOpts = {}) {
     return;
   }
 
-  apiStream.abort();
-  actions.terminal.setIsSteering(true);
+  cancelApiStreamForSteering();
 }
 
 export function warnOnMissingTranscribeConfig() {
@@ -1842,20 +1840,19 @@ export function initStdout() {
 }
 
 function abortRlQuestionForEditorIfActive(editorContent: string) {
-  const abortController = getState().abortControllers.question;
-  if (abortController !== null) {
-    const rl = clearRlLine();
-    assertAtBuildtime(rl !== null);
+  if (!isQuestionPending()) return;
 
-    const truncatedFirstLine = truncateExactLine(
-      editorContent,
-      getState().config.promptPrefix.length,
-    );
-    rl.write(truncatedFirstLine);
-    actions.terminal.appendStdoutTail(truncatedFirstLine);
+  const rl = clearRlLine();
+  assertAtBuildtime(rl !== null);
 
-    abortController.abort();
-  }
+  const truncatedFirstLine = truncateExactLine(
+    editorContent,
+    getState().config.promptPrefix.length,
+  );
+  rl.write(truncatedFirstLine);
+  actions.terminal.appendStdoutTail(truncatedFirstLine);
+
+  cancelPendingQuestionForEditor();
 }
 
 export function isTypeableKey(key: Key) {
@@ -1907,7 +1904,7 @@ export function initSigInt(rl: readline.Interface) {
         clearRlLine();
         return;
       }
-      question.abort();
+      cancelPendingQuestionForSigInt();
     }
 
     if (interruptWithEditorContent !== null) {
@@ -1923,6 +1920,54 @@ export function clearRlLine(): readline.Interface | null {
   rl.write(null, { ctrl: true, name: "u" });
   return rl;
 }
+
+const mailCancelReason = Symbol("mailCancelReason");
+const editorCancelReason = Symbol("editorCancelReason");
+const sigIntCancelReason = Symbol("sigIntCancelReason");
+const steeringCancelReason = Symbol("steeringCancelReason");
+
+function abortPendingQuestion(reason: symbol) {
+  const abortController = getState().abortControllers.question;
+  if (abortController === null) return;
+  abortController.abort(reason);
+}
+
+export function cancelPendingQuestionForMail() {
+  abortPendingQuestion(mailCancelReason);
+}
+
+export function cancelPendingQuestionForEditor() {
+  abortPendingQuestion(editorCancelReason);
+}
+
+export function cancelPendingQuestionForSigInt() {
+  abortPendingQuestion(sigIntCancelReason);
+}
+
+export function isQuestionCancelledForMail(abortController: AbortController) {
+  return abortController.signal.reason === mailCancelReason;
+}
+
+export function isQuestionCancelledForEditor(abortController: AbortController) {
+  return abortController.signal.reason === editorCancelReason;
+}
+
+export function isQuestionCancelledForSigInt(abortController: AbortController) {
+  return abortController.signal.reason === sigIntCancelReason;
+}
+
+export function cancelApiStreamForSteering() {
+  const abortController = getState().abortControllers.apiStream;
+  if (abortController === null) return;
+  abortController.abort(steeringCancelReason);
+}
+
+export function isApiStreamCancelledForSteering(
+  abortController: AbortController,
+) {
+  return abortController.signal.reason === steeringCancelReason;
+}
+
 async function reload(reloadState: () => Promise<void>) {
   resetConfigMessages();
 

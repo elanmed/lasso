@@ -66,7 +66,6 @@ describe("state", () => {
       assert.strictEqual(getState().terminal.isHeadless, false);
       assert.strictEqual(getState().terminal.isReadOnly, false);
       assert.strictEqual(getState().terminal.isRecording, false);
-      assert.strictEqual(getState().terminal.isSteering, false);
       assert.strictEqual(getState().terminal.stdoutTail, "");
       assert.strictEqual(getState().terminal.rl, null);
       assert.strictEqual(getState().terminal.loadingStateTimeout, null);
@@ -119,7 +118,6 @@ describe("state", () => {
       actions.usage.setRequestInputTokensStale(true);
       actions.terminal.setEditorInputValue("draft");
       actions.terminal.setIsInitializing(true);
-      actions.terminal.setIsSteering(true);
       actions.content.setSlashCommands([
         {
           name: "custom",
@@ -326,16 +324,6 @@ describe("state", () => {
       assert.equal(getState().terminal.isRecording, true);
       actions.terminal.setIsRecording(false);
       assert.equal(getState().terminal.isRecording, false);
-    });
-  });
-
-  describe("steering state", () => {
-    it("set-is-steering", () => {
-      assert.equal(getState().terminal.isSteering, false);
-      actions.terminal.setIsSteering(true);
-      assert.equal(getState().terminal.isSteering, true);
-      actions.terminal.setIsSteering(false);
-      assert.equal(getState().terminal.isSteering, false);
     });
   });
 

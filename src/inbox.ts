@@ -1,5 +1,5 @@
 import { resolveUserInput } from "./app.ts";
-import { redrawPendingQuestion } from "./commands.ts";
+import { cancelPendingQuestionForMail } from "./commands.ts";
 import { advanceCursorTo, readNewMail, type Mail } from "./mail.ts";
 import { clearPromptLine, mailPrint } from "./printing.ts";
 import {
@@ -93,24 +93,30 @@ export async function resolveUserInputOrInbox({
 }) {
   const sessionId = getState().session.sessionId;
   actions.terminal.setPendingInboxMailId(null);
-  const inputPromise = resolveUserInput({ isFirstInput });
+  const inputWinner = resolveUserInput({ isFirstInput }).then((value) => ({
+    type: "input" as const,
+    value,
+  }));
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
     const inboxWait = waitForMail(sessionId);
-    const winner = await Promise.race([
-      inputPromise.then((value) => ({ type: "input" as const, value })),
-      inboxWait.promise.then((result) => ({ type: "inbox" as const, result })),
-    ]);
+    const inboxWinner = inboxWait.promise.then((value) => ({
+      type: "inbox" as const,
+      value,
+    }));
+    const winner = await Promise.race([inputWinner, inboxWinner]);
     inboxWait.stop();
 
     if (winner.type === "input") return winner.value;
-    if (winner.result === "storageFailed") return await inputPromise;
+    if (winner.value === "storageFailed") return (await inputWinner).value;
 
-    const mailTurn = stageMail(winner.result);
+    const { rl, isNonBlockingProcessOngoing } = getState().terminal;
+    if (isNonBlockingProcessOngoing) continue;
+    if (rl !== null && rl.line.length > 0) continue;
 
-    const rl = getState().terminal.rl;
-    if (rl !== null) redrawPendingQuestion(rl);
+    const mailTurn = stageMail(winner.value);
+    cancelPendingQuestionForMail();
 
     return mailTurn;
   }

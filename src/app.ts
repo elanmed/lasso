@@ -126,6 +126,10 @@ import {
   mutedStdout,
   initSigInt,
   createCommands,
+  isApiStreamCancelledForSteering,
+  isQuestionCancelledForEditor,
+  isQuestionCancelledForMail,
+  isQuestionCancelledForSigInt,
 } from "./commands.ts";
 
 export const fencePrint = createFencePrint({
@@ -662,9 +666,8 @@ export async function resolveApiCall(userInput: string) {
     await toolCallDiffer.cleanupAllTempFiles();
 
     if (isAbortError(generateTextResult.error)) {
-      if (getState().terminal.isSteering) {
+      if (isApiStreamCancelledForSteering(abortController)) {
         print.doing("Steering" + getUnicodeChar("…"));
-        actions.terminal.setIsSteering(false);
         return null;
       }
 
@@ -1085,25 +1088,25 @@ export async function pollUntilNonBlockingProcessClosed() {
   }
 }
 
-export async function resolveUserInput({
+async function resolveEditorInput() {
+  const editorInput = await parseInputFromEditor();
+  if (
+    editorInput !== null &&
+    shouldResolveSlashCommand(editorInput, { forceKnownCommand: true })
+  ) {
+    return await resolveSlashCommand(editorInput);
+  }
+
+  return editorInput;
+}
+
+async function resolveReadlineQuestion({
   isFirstInput,
 }: {
   isFirstInput: boolean;
 }) {
   const rl = getState().terminal.rl;
   assertAtBuildtime(rl !== null);
-
-  if (getState().terminal.editorInputValue !== null) {
-    const editorInput = await parseInputFromEditor();
-    if (
-      editorInput !== null &&
-      shouldResolveSlashCommand(editorInput, { forceKnownCommand: true })
-    ) {
-      return await resolveSlashCommand(editorInput);
-    }
-
-    return editorInput;
-  }
 
   if (!isFirstInput) {
     printNewline();
@@ -1123,30 +1126,10 @@ export async function resolveUserInput({
   actions.abortControllers.setQuestion(null);
 
   if (!inputResult.ok) {
-    if (isReadlineClosedError(inputResult.error)) {
-      await exitSession();
-    }
-
-    if (!isAbortError(inputResult.error)) {
-      print.error(getMessageFromError(inputResult.error));
-      return null;
-    }
-
-    const abortedByEditor = getState().terminal.editorInputValue !== null;
-    if (abortedByEditor) {
-      const editorInput = await parseInputFromEditor();
-      if (
-        editorInput !== null &&
-        shouldResolveSlashCommand(editorInput, { forceKnownCommand: true })
-      ) {
-        return await resolveSlashCommand(editorInput);
-      }
-
-      return editorInput;
-    }
-
-    await resolveExitConfirmation();
-    return null;
+    return await resolveFailedQuestion({
+      error: inputResult.error,
+      abortController,
+    });
   }
 
   actions.terminal.appendStdoutTail(
@@ -1160,7 +1143,23 @@ export async function resolveUserInput({
     }),
   });
 
-  const rawInput = inputResult.value;
+  return inputResult.value;
+}
+
+export async function resolveUserInput({
+  isFirstInput,
+}: {
+  isFirstInput: boolean;
+}) {
+  if (getState().terminal.editorInputValue !== null) {
+    return await resolveEditorInput();
+  }
+
+  const rawInput = await resolveReadlineQuestion({ isFirstInput });
+  if (rawInput === null) {
+    return null;
+  }
+
   if (shouldResolveSlashCommand(rawInput, { forceKnownCommand: false })) {
     return await resolveSlashCommand(rawInput);
   }
@@ -1171,6 +1170,32 @@ export async function resolveUserInput({
   }
 
   return rawInput.trim();
+}
+
+async function resolveFailedQuestion({
+  error,
+  abortController,
+}: {
+  error: unknown;
+  abortController: AbortController;
+}) {
+  if (isReadlineClosedError(error)) {
+    await exitSession();
+  }
+
+  if (isQuestionCancelledForMail(abortController)) return null;
+
+  if (isQuestionCancelledForEditor(abortController)) {
+    return await resolveEditorInput();
+  }
+
+  if (isQuestionCancelledForSigInt(abortController)) {
+    await resolveExitConfirmation();
+  } else {
+    print.error(getMessageFromError(error));
+  }
+
+  return null;
 }
 
 export async function executeUserInput(rawInput: string) {
@@ -1256,6 +1281,8 @@ async function resolveExitConfirmation() {
   actions.abortControllers.setQuestion(null);
 
   if (!exitResult.ok) {
+    if (isQuestionCancelledForMail(abortController)) return;
+
     if (
       isAbortError(exitResult.error) ||
       isReadlineClosedError(exitResult.error)
