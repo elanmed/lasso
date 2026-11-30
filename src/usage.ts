@@ -1,15 +1,13 @@
 import { z } from "zod";
 import { type LanguageModelUsage } from "ai";
-import {
-  assertAtBuildtime,
-  getMessageFromError,
-  tryCatch,
-  getPrettyMoney,
-} from "./utils.ts";
+import { assertAtBuildtime, getPrettyMoney } from "./utils.ts";
 import { actions, getState } from "./state.ts";
-import { print } from "./printing.ts";
 import { type ModelPricing, type ModelUsage } from "./schemas.ts";
-import { getDatabase } from "./db.ts";
+import {
+  deleteExpiredUsage,
+  insertUsageEntry,
+  listUsageEntries,
+} from "./storage.ts";
 
 export type { ModelUsage };
 
@@ -93,25 +91,20 @@ export function appendModelUsage(
 }
 
 function readModelUsageInWindow() {
-  const rows = getDatabase()
-    .prepare(
-      `SELECT model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, created_at
-       FROM usage
-       ORDER BY id`,
-    )
-    .all();
+  const entries = listUsageEntries();
+  if (entries === null) return null;
 
   const map: Record<string, ModelUsage[]> = {};
-  for (const row of rows) {
-    const modelUsage = map[String(row["model"])] ?? [];
+  for (const entry of entries) {
+    const modelUsage = map[entry.model] ?? [];
     modelUsage.push({
-      inputTokens: Number(row["input_tokens"]),
-      outputTokens: Number(row["output_tokens"]),
-      cacheReadTokens: Number(row["cache_read_tokens"]),
-      cacheWriteTokens: Number(row["cache_write_tokens"]),
-      date: Number(row["created_at"]),
+      inputTokens: entry.inputTokens,
+      outputTokens: entry.outputTokens,
+      cacheReadTokens: entry.cacheReadTokens,
+      cacheWriteTokens: entry.cacheWriteTokens,
+      date: entry.createdAt,
     });
-    map[String(row["model"])] = modelUsage;
+    map[entry.model] = modelUsage;
   }
   return map;
 }
@@ -146,21 +139,12 @@ export function getExpiredTime() {
 export function syncInitialModelUsageForLimitWindow() {
   if (isUsageLimitDisabled()) return;
 
-  const expiredTime = getExpiredTime();
+  if (!deleteExpiredUsage(getExpiredTime())) return;
 
-  const deleteResult = tryCatch(() => {
-    getDatabase()
-      .prepare("DELETE FROM usage WHERE created_at < ?")
-      .run(expiredTime);
-  });
-  if (!deleteResult.ok) {
-    print.error(
-      `Failed to delete expired usage. Error: ${getMessageFromError(deleteResult.error)}`,
-    );
-    return;
-  }
+  const modelUsage = readModelUsageInWindow();
+  if (modelUsage === null) return;
 
-  actions.usage.setModelUsageForLimitWindow(readModelUsageInWindow());
+  actions.usage.setModelUsageForLimitWindow(modelUsage);
 }
 
 export function syncNewModelUsageForLimitWindow(
@@ -169,29 +153,20 @@ export function syncNewModelUsageForLimitWindow(
 ) {
   if (isUsageLimitDisabled(model)) return;
 
-  const insertResult = tryCatch(() => {
-    getDatabase()
-      .prepare(
-        `INSERT INTO usage (model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        model,
-        usage.inputTokens,
-        usage.outputTokens,
-        usage.cacheReadTokens,
-        usage.cacheWriteTokens,
-        usage.date,
-      );
+  const inserted = insertUsageEntry({
+    model,
+    inputTokens: usage.inputTokens,
+    outputTokens: usage.outputTokens,
+    cacheReadTokens: usage.cacheReadTokens,
+    cacheWriteTokens: usage.cacheWriteTokens,
+    createdAt: usage.date,
   });
-  if (!insertResult.ok) {
-    print.error(
-      `Failed to write usage. Error: ${getMessageFromError(insertResult.error)}`,
-    );
-    return;
-  }
+  if (!inserted) return;
 
-  actions.usage.setModelUsageForLimitWindow(readModelUsageInWindow());
+  const modelUsage = readModelUsageInWindow();
+  if (modelUsage === null) return;
+
+  actions.usage.setModelUsageForLimitWindow(modelUsage);
 }
 
 export function getPrettyTokenUsage() {

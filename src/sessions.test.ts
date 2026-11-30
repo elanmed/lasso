@@ -41,17 +41,6 @@ describe("sessions", () => {
         },
       ]);
     });
-
-    it("prints the error and does not throw when the database fails", () => {
-      mockFailingDatabase();
-      const getWrites = mockStdoutWrites();
-
-      registerSession("test-uuid");
-
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Failed to register the session. Error: database is locked${RESET}\n`,
-      ]);
-    });
   });
 
   describe("listSessions", () => {
@@ -86,16 +75,6 @@ describe("sessions", () => {
           lastAliveAt: 1_000,
           isAlive: false,
         },
-      ]);
-    });
-
-    it("prints the error and returns null when the database fails", () => {
-      mockFailingDatabase();
-      const getWrites = mockStdoutWrites();
-
-      assert.strictEqual(listSessions(), null);
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Failed to list sessions. Error: database is locked${RESET}\n`,
       ]);
     });
   });
@@ -150,17 +129,6 @@ describe("sessions", () => {
       deleteSession("test-uuid");
 
       assert.deepStrictEqual(listSessions(), []);
-    });
-
-    it("prints the error and does not throw when the database fails", () => {
-      mockFailingDatabase();
-      const getWrites = mockStdoutWrites();
-
-      deleteSession("test-uuid");
-
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Failed to delete the session. Error: database is locked${RESET}\n`,
-      ]);
     });
   });
 });

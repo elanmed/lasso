@@ -87,8 +87,8 @@ import {
   mockPager,
 } from "./test-helpers.ts";
 import { interruptContent } from "./session.ts";
-import { advanceCursorTo, readNewMail, sendMail } from "./mail.ts";
-import { registerSession } from "./sessions.ts";
+import { readNewMail, sendMail } from "./mail.ts";
+import { advanceMailCursor, registerSession } from "./sessions.ts";
 import { fsDeps, aiDeps, processDeps } from "./deps.ts";
 import { print } from "./printing.ts";
 import { sleep } from "./utils.ts";
@@ -2027,7 +2027,7 @@ older content
         recipients: ["test-uuid"],
         body: "ping",
       });
-      advanceCursorTo(1, "test-uuid");
+      advanceMailCursor("test-uuid", 1);
       mock.method(Date, "now", () => 2_000);
       sendMail({
         senderSessionId: "test-uuid",
@@ -2135,6 +2135,7 @@ fyi
         {
           id: 1,
           senderSessionId: "other-session",
+          recipients: ["test-uuid"],
           body: "ping",
           createdAt: 0,
         },

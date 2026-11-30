@@ -15,7 +15,6 @@ import {
   createParallelPerformanceLogger,
   baseBatFlags,
   markdownBatFlags,
-  print,
 } from "./printing.ts";
 import { getMcpLogIdToLabel } from "./mcp.ts";
 import {
@@ -27,7 +26,7 @@ import {
   processDeps,
 } from "./deps.ts";
 import type { CliOptions } from "./cli.ts";
-import { closeDatabase, getDatabase } from "./db.ts";
+import { closeDatabase, insertSession } from "./storage.ts";
 import { initKeypress, maybeCompact } from "./app.ts";
 import { initSigInt, mutedStdout } from "./commands.ts";
 import {
@@ -42,12 +41,7 @@ import {
   type SdkProvider,
   type SessionFile,
 } from "./schemas.ts";
-import {
-  getMessageFromError,
-  shellQuote,
-  stringify,
-  tryCatch,
-} from "./utils.ts";
+import { shellQuote, stringify } from "./utils.ts";
 
 export const testConfig = {
   model: "claude-sonnet-4-6",
@@ -374,30 +368,14 @@ export function addSessionRow({
   lastAliveAt: number;
   parentSessionId: string | null;
 }) {
-  const result = tryCatch(() => {
-    getDatabase()
-      .prepare(
-        `INSERT INTO sessions (session_id, cwd, started_at, last_alive_at, pid, parent_session_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        sessionId,
-        cwd,
-        startedAt,
-        lastAliveAt,
-        process.pid,
-        parentSessionId,
-      );
+  return insertSession({
+    sessionId,
+    cwd,
+    startedAt,
+    lastAliveAt,
+    pid: process.pid,
+    parentSessionId,
   });
-
-  if (!result.ok) {
-    print.error(
-      `Failed to add the session row. Error: ${getMessageFromError(result.error)}`,
-    );
-    return false;
-  }
-
-  return true;
 }
 
 export function setupFakeDatabase() {

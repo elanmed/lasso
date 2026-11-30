@@ -1,8 +1,12 @@
-import { getDatabase } from "./db.ts";
 import { getState } from "./state.ts";
 import { processDeps } from "./deps.ts";
-import { getMessageFromError, tryCatch } from "./utils.ts";
-import { print } from "./printing.ts";
+import {
+  deleteSessionRecord,
+  insertSession,
+  listSessionRecords,
+  setLastReadMailId,
+  updateSessionHeartbeat,
+} from "./storage.ts";
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
 const LIVENESS_WINDOW_MS = 60_000;
@@ -16,62 +20,32 @@ export interface SessionSummary {
 }
 
 export function registerSession(sessionId: string) {
-  const result = tryCatch(() => {
-    getDatabase()
-      .prepare(
-        `INSERT INTO sessions (session_id, cwd, started_at, last_alive_at, pid, parent_session_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-      )
-      .run(
-        sessionId,
-        processDeps.cwd(),
-        getState().session.sessionStartDate,
-        Date.now(),
-        process.pid,
-        processDeps.env.get("LASSO_PARENT_SESSION_ID") ?? null,
-      );
+  return insertSession({
+    sessionId,
+    cwd: processDeps.cwd(),
+    startedAt: getState().session.sessionStartDate,
+    lastAliveAt: Date.now(),
+    pid: process.pid,
+    parentSessionId: processDeps.env.get("LASSO_PARENT_SESSION_ID") ?? null,
   });
-
-  if (!result.ok) {
-    print.error(
-      `Failed to register the session. Error: ${getMessageFromError(result.error)}`,
-    );
-    return false;
-  }
-
-  return true;
 }
 
 export function listSessions(): SessionSummary[] | null {
-  const rowsResult = tryCatch(() =>
-    getDatabase()
-      .prepare(
-        `SELECT session_id, cwd, parent_session_id, last_alive_at
-         FROM sessions
-         ORDER BY started_at, session_id`,
-      )
-      .all(),
-  );
+  const records = listSessionRecords();
+  if (records === null) return null;
 
-  if (!rowsResult.ok) {
-    print.error(
-      `Failed to list sessions. Error: ${getMessageFromError(rowsResult.error)}`,
-    );
-    return null;
-  }
-
-  const rows = rowsResult.value;
   const now = Date.now();
-  return rows.map((row): SessionSummary => ({
-    sessionId: String(row["session_id"]),
-    cwd: String(row["cwd"]),
-    parentSessionId:
-      row["parent_session_id"] === null
-        ? null
-        : String(row["parent_session_id"]),
-    lastAliveAt: Number(row["last_alive_at"]),
-    isAlive: now - Number(row["last_alive_at"]) < LIVENESS_WINDOW_MS,
+  return records.map((record): SessionSummary => ({
+    sessionId: record.sessionId,
+    cwd: record.cwd,
+    parentSessionId: record.parentSessionId,
+    lastAliveAt: record.lastAliveAt,
+    isAlive: now - record.lastAliveAt < LIVENESS_WINDOW_MS,
   }));
+}
+
+export function advanceMailCursor(sessionId: string, mailId: number) {
+  return setLastReadMailId(sessionId, mailId);
 }
 
 export function startSessionHeartbeat(sessionId: string) {
@@ -87,35 +61,9 @@ export function startSessionHeartbeat(sessionId: string) {
 }
 
 export function deleteSession(sessionId: string) {
-  const result = tryCatch(() => {
-    getDatabase()
-      .prepare("DELETE FROM sessions WHERE session_id = ?")
-      .run(sessionId);
-  });
-
-  if (!result.ok) {
-    print.error(
-      `Failed to delete the session. Error: ${getMessageFromError(result.error)}`,
-    );
-    return false;
-  }
-
-  return true;
+  return deleteSessionRecord(sessionId);
 }
 
-export function touchSession(sessionId: string) {
-  const result = tryCatch(() => {
-    getDatabase()
-      .prepare("UPDATE sessions SET last_alive_at = ? WHERE session_id = ?")
-      .run(Date.now(), sessionId);
-  });
-
-  if (!result.ok) {
-    print.error(
-      `Failed to update the session heartbeat. Error: ${getMessageFromError(result.error)}`,
-    );
-    return false;
-  }
-
-  return true;
+function touchSession(sessionId: string) {
+  return updateSessionHeartbeat(sessionId, Date.now());
 }

@@ -139,6 +139,7 @@ describe("waitForMailBatch", () => {
       {
         id: 1,
         senderSessionId: "other-session",
+        recipients: ["test-uuid"],
         body: "first",
         createdAt: 1_000,
       },

@@ -18,7 +18,7 @@ import {
   makeLanguageModelUsage,
 } from "./test-helpers.ts";
 import { dbDeps } from "./deps.ts";
-import { closeDatabase } from "./db.ts";
+import { closeDatabase } from "./storage.ts";
 
 describe("ModelUsageSchema", () => {
   it("parses model usage", () => {

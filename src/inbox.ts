@@ -1,10 +1,12 @@
-import { advanceCursorTo, readNewMail, type Mail } from "./mail.ts";
+import { readNewMail } from "./mail.ts";
 import { mailPrint } from "./printing.ts";
 import {
+  advanceMailCursor,
   deleteSession,
   registerSession,
   startSessionHeartbeat,
 } from "./sessions.ts";
+import { type MailMessage } from "./storage.ts";
 import { formatCount } from "./utils.ts";
 import { actions, getState } from "./state.ts";
 
@@ -21,7 +23,7 @@ export function initInbox() {
   });
 }
 
-export function stageMail(mail: Mail[]) {
+export function stageMail(mail: MailMessage[]) {
   const mailTurn = mail
     .map(
       (item) =>
@@ -47,7 +49,7 @@ export function stageMail(mail: Mail[]) {
 export function confirmInboxDelivery(sessionId: string) {
   const mailId = getState().terminal.pendingInboxMailId;
   if (mailId === null) return true;
-  if (!advanceCursorTo(mailId, sessionId)) return false;
+  if (!advanceMailCursor(sessionId, mailId)) return false;
 
   actions.terminal.setPendingInboxMailId(null);
   return true;
@@ -55,7 +57,7 @@ export function confirmInboxDelivery(sessionId: string) {
 
 export function waitForMail(sessionId: string) {
   let timer: ReturnType<typeof setInterval> | undefined;
-  const promise = new Promise<Mail[] | "storageFailed">((resolve) => {
+  const promise = new Promise<MailMessage[] | "storageFailed">((resolve) => {
     timer = setInterval(() => {
       const mail = readNewMail(sessionId);
       if (mail === null) {
