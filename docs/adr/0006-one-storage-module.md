@@ -10,4 +10,4 @@ The mail, session and usage tables had three owners. Fifteen prepared statements
 
 ## Consequences
 
-The per-statement error tests collapse into one for reads and one for actions, row mapping is tested once instead of three times, and the two recipient encodings (parse in one place, stringify in another) are one encode/decode pair. Mail no longer writes the registry's table: the cursor write is `sessions.ts`'s `advanceMailCursor` over `storage.ts`'s `setLastReadMailId`. `usage.ts` joins the null contract — its read used to throw when the query failed. Storage owns the printing, so the domain modules no longer import `tryCatch` or `print`.
+The per-statement error tests collapse into one for reads and one for actions, row mapping is tested once instead of three times, and the two recipient encodings (parse in one place, stringify in another) are one encode/decode pair. Mail no longer writes the registry's table: the cursor write is `storage.ts`'s `setLastReadMailId`. `usage.ts` joins the null contract — its read used to throw when the query failed. Storage owns the printing, so the domain modules no longer import `tryCatch` or `print`.

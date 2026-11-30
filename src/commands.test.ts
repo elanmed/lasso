@@ -87,8 +87,9 @@ import {
   mockPager,
 } from "./test-helpers.ts";
 import { interruptContent } from "./session.ts";
-import { readNewMail, sendMail } from "./mail.ts";
-import { advanceMailCursor, registerSession } from "./sessions.ts";
+import { sendMail } from "./mail.ts";
+import { registerSession } from "./sessions.ts";
+import { listNewMail, setLastReadMailId } from "./storage.ts";
 import { fsDeps, aiDeps, processDeps } from "./deps.ts";
 import { print } from "./printing.ts";
 import { sleep } from "./utils.ts";
@@ -2027,7 +2028,7 @@ older content
         recipients: ["test-uuid"],
         body: "ping",
       });
-      advanceMailCursor("test-uuid", 1);
+      setLastReadMailId("test-uuid", 1);
       mock.method(Date, "now", () => 2_000);
       sendMail({
         senderSessionId: "test-uuid",
@@ -2131,7 +2132,7 @@ fyi
 
       await pageMail();
 
-      assert.deepStrictEqual(readNewMail("test-uuid"), [
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
         {
           id: 1,
           senderSessionId: "other-session",

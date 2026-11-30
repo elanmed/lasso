@@ -1,10 +1,4 @@
-import {
-  deleteExpiredMail,
-  insertMail,
-  listNewMail,
-  listSessionMail,
-  removeMailRecipient,
-} from "./storage.ts";
+import { deleteExpiredMail, insertMail, listSessionMail } from "./storage.ts";
 
 const MAIL_RETENTION_MS = 1_000 * 60 * 60 * 24 * 7;
 
@@ -42,10 +36,6 @@ export function sendMail({
   });
 }
 
-export function readNewMail(sessionId: string) {
-  return listNewMail(sessionId);
-}
-
 export function readSessionMail(sessionId: string) {
   const records = listSessionMail(sessionId);
   if (records === null) return null;
@@ -70,10 +60,6 @@ export function readSessionMail(sessionId: string) {
       delivered: record.delivered,
     };
   });
-}
-
-export function removeSessionRecipients(sessionId: string) {
-  return removeMailRecipient(sessionId);
 }
 
 export function purgeExpiredMail() {

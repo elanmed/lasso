@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import {
-  deleteSession,
   listSessions,
   registerSession,
   startSessionHeartbeat,
@@ -118,17 +117,6 @@ describe("sessions", () => {
       ]);
       assert.deepStrictEqual(cleared, [1]);
       stopHeartbeat();
-    });
-  });
-
-  describe("deleteSession", () => {
-    it("removes the session row", () => {
-      mock.method(Date, "now", () => 1_000);
-      registerSession("test-uuid");
-
-      deleteSession("test-uuid");
-
-      assert.deepStrictEqual(listSessions(), []);
     });
   });
 });

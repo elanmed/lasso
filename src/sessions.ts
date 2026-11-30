@@ -1,10 +1,8 @@
 import { getState } from "./state.ts";
 import { processDeps } from "./deps.ts";
 import {
-  deleteSessionRecord,
   insertSession,
   listSessionRecords,
-  setLastReadMailId,
   updateSessionHeartbeat,
 } from "./storage.ts";
 
@@ -44,13 +42,9 @@ export function listSessions(): SessionSummary[] | null {
   }));
 }
 
-export function advanceMailCursor(sessionId: string, mailId: number) {
-  return setLastReadMailId(sessionId, mailId);
-}
-
 export function startSessionHeartbeat(sessionId: string) {
   const timer = setInterval(() => {
-    if (touchSession(sessionId)) return;
+    if (updateSessionHeartbeat(sessionId, Date.now())) return;
 
     clearInterval(timer);
   }, HEARTBEAT_INTERVAL_MS);
@@ -58,12 +52,4 @@ export function startSessionHeartbeat(sessionId: string) {
   return () => {
     clearInterval(timer);
   };
-}
-
-export function deleteSession(sessionId: string) {
-  return deleteSessionRecord(sessionId);
-}
-
-function touchSession(sessionId: string) {
-  return updateSessionHeartbeat(sessionId, Date.now());
 }

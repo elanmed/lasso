@@ -1,13 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
-import {
-  purgeExpiredMail,
-  readNewMail,
-  readSessionMail,
-  removeSessionRecipients,
-  sendMail,
-} from "./mail.ts";
-import { advanceMailCursor, registerSession } from "./sessions.ts";
+import { purgeExpiredMail, readSessionMail, sendMail } from "./mail.ts";
+import { registerSession } from "./sessions.ts";
+import { listNewMail, setLastReadMailId } from "./storage.ts";
 import { setupTestContext } from "./test-helpers.ts";
 
 describe("messages", () => {
@@ -114,7 +109,7 @@ describe("readSessionMail", () => {
       recipients: ["test-uuid"],
       body: "second",
     });
-    advanceMailCursor("test-uuid", 1);
+    setLastReadMailId("test-uuid", 1);
 
     assert.deepStrictEqual(readSessionMail("test-uuid"), [
       {
@@ -160,52 +155,6 @@ describe("readSessionMail", () => {
   });
 });
 
-describe("removeSessionRecipients", () => {
-  beforeEach(() => {
-    setupTestContext();
-    mock.method(Date, "now", () => 1_000);
-    registerSession("test-uuid");
-    registerSession("other-session");
-  });
-
-  afterEach(() => {
-    mock.restoreAll();
-  });
-
-  it("keeps a fanned out message readable by the remaining recipients", () => {
-    sendMail({
-      senderSessionId: "test-uuid",
-      recipients: ["test-uuid", "other-session"],
-      body: "both",
-    });
-
-    removeSessionRecipients("test-uuid");
-
-    assert.deepStrictEqual(readNewMail("other-session"), [
-      {
-        id: 1,
-        senderSessionId: "test-uuid",
-        recipients: ["other-session"],
-        body: "both",
-        createdAt: 1_000,
-      },
-    ]);
-    assert.deepStrictEqual(readNewMail("test-uuid"), []);
-  });
-
-  it("removes a message addressed only to the exiting session", () => {
-    sendMail({
-      senderSessionId: "test-uuid",
-      recipients: ["test-uuid"],
-      body: "only me",
-    });
-
-    removeSessionRecipients("test-uuid");
-
-    assert.deepStrictEqual(readNewMail("test-uuid"), []);
-  });
-});
-
 describe("purgeExpiredMail", () => {
   beforeEach(() => {
     setupTestContext();
@@ -233,7 +182,7 @@ describe("purgeExpiredMail", () => {
 
     purgeExpiredMail();
 
-    assert.deepStrictEqual(readNewMail("test-uuid"), [
+    assert.deepStrictEqual(listNewMail("test-uuid"), [
       {
         id: 2,
         senderSessionId: "test-uuid",

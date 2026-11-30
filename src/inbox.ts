@@ -1,12 +1,11 @@
-import { readNewMail } from "./mail.ts";
 import { mailPrint } from "./printing.ts";
+import { registerSession, startSessionHeartbeat } from "./sessions.ts";
 import {
-  advanceMailCursor,
-  deleteSession,
-  registerSession,
-  startSessionHeartbeat,
-} from "./sessions.ts";
-import { type MailMessage } from "./storage.ts";
+  deleteSessionRecord,
+  listNewMail,
+  type MailMessage,
+  setLastReadMailId,
+} from "./storage.ts";
 import { formatCount } from "./utils.ts";
 import { actions, getState } from "./state.ts";
 
@@ -19,7 +18,7 @@ export function initInbox() {
 
   process.once("exit", () => {
     stopHeartbeat();
-    deleteSession(sessionId);
+    deleteSessionRecord(sessionId);
   });
 }
 
@@ -49,7 +48,7 @@ export function stageMail(mail: MailMessage[]) {
 export function confirmInboxDelivery(sessionId: string) {
   const mailId = getState().terminal.pendingInboxMailId;
   if (mailId === null) return true;
-  if (!advanceMailCursor(sessionId, mailId)) return false;
+  if (!setLastReadMailId(sessionId, mailId)) return false;
 
   actions.terminal.setPendingInboxMailId(null);
   return true;
@@ -59,7 +58,7 @@ export function waitForMail(sessionId: string) {
   let timer: ReturnType<typeof setInterval> | undefined;
   const promise = new Promise<MailMessage[] | "storageFailed">((resolve) => {
     timer = setInterval(() => {
-      const mail = readNewMail(sessionId);
+      const mail = listNewMail(sessionId);
       if (mail === null) {
         resolve("storageFailed");
         return;

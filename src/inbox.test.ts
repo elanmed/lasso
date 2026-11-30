@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import { confirmInboxDelivery, stageMail, waitForMailBatch } from "./inbox.ts";
-import { readNewMail, sendMail } from "./mail.ts";
+import { sendMail } from "./mail.ts";
+import { listNewMail } from "./storage.ts";
 import { registerSession } from "./sessions.ts";
 import {
   BLUE,
@@ -38,7 +39,7 @@ describe("stageMail", () => {
   });
 
   it("prints the batch and returns it as one turn", () => {
-    const mail = readNewMail("test-uuid");
+    const mail = listNewMail("test-uuid");
     assert(mail !== null);
     const getWrites = mockStdoutWrites();
 
@@ -58,13 +59,13 @@ second`,
   });
 
   it("leaves the cursor alone until the turn succeeds", () => {
-    const mail = readNewMail("test-uuid");
+    const mail = listNewMail("test-uuid");
     assert(mail !== null);
 
     stageMail(mail);
 
     assert.deepStrictEqual(
-      readNewMail("test-uuid")?.map((item) => item.body),
+      listNewMail("test-uuid")?.map((item) => item.body),
       ["first", "second"],
     );
   });
@@ -92,18 +93,18 @@ describe("confirmInboxDelivery", () => {
   });
 
   it("advances the cursor over the delivered batch", () => {
-    const mail = readNewMail("test-uuid");
+    const mail = listNewMail("test-uuid");
     assert(mail !== null);
     stageMail(mail);
 
     assert.strictEqual(confirmInboxDelivery("test-uuid"), true);
-    assert.deepStrictEqual(readNewMail("test-uuid"), []);
+    assert.deepStrictEqual(listNewMail("test-uuid"), []);
   });
 
   it("does nothing when no batch was delivered", () => {
     assert.strictEqual(confirmInboxDelivery("test-uuid"), true);
     assert.deepStrictEqual(
-      readNewMail("test-uuid")?.map((item) => item.body),
+      listNewMail("test-uuid")?.map((item) => item.body),
       ["first", "second"],
     );
   });

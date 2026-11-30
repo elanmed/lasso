@@ -5,7 +5,8 @@ import { getState } from "./state.ts";
 import { listSessions } from "./sessions.ts";
 import { getGlobalConfigPath } from "./paths.ts";
 import { aiDeps, processDeps } from "./deps.ts";
-import { readNewMail, sendMail } from "./mail.ts";
+import { sendMail } from "./mail.ts";
+import { listNewMail } from "./storage.ts";
 import {
   expectSigtermExit,
   makeCliOptions,
@@ -218,7 +219,7 @@ describe("runHeadlessAndExit with wait-for-mail", () => {
     assert(poll !== undefined);
     poll();
     await waitUntil(() => getStderrWrites().length === 1);
-    await waitUntil(() => readNewMail("test-uuid")?.length === 0);
+    await waitUntil(() => listNewMail("test-uuid")?.length === 0);
 
     assert.deepStrictEqual(getWrites(), ["the answer"]);
     assert.deepStrictEqual(getStderrWrites(), [`${RED}‼ api down${RESET}\n`]);
