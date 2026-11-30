@@ -1,10 +1,11 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import {
+  getBaseProviderOptions,
   getHeaders,
   getLanguageModel,
-  getProviderOptions,
   getTranscriptionProvider,
+  getTurnProviderOptions,
   initStateFromConfig,
   initStateFirst,
   printMissingConfigErrors,
@@ -41,7 +42,7 @@ import { initState } from "./app.ts";
 import { appendModelUsage } from "./usage.ts";
 import { fsDeps } from "./deps.ts";
 
-describe("getProviderOptions", () => {
+describe("getBaseProviderOptions", () => {
   afterEach(() => {
     mock.restoreAll();
   });
@@ -52,13 +53,37 @@ describe("getProviderOptions", () => {
 
   it("returns openai store false when the gateway is opencode", () => {
     actions.config.setGateway("opencode");
-    assert.deepStrictEqual(getProviderOptions(), {
+    assert.deepStrictEqual(getBaseProviderOptions(), {
       openai: { store: false },
     });
   });
 
   it("returns no provider options when the gateway is not opencode", () => {
-    assert.deepStrictEqual(getProviderOptions(), {});
+    assert.deepStrictEqual(getBaseProviderOptions(), {});
+  });
+});
+
+describe("getTurnProviderOptions", () => {
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  it("returns openai store false and anthropic cache control when the gateway is opencode", () => {
+    actions.config.setGateway("opencode");
+    assert.deepStrictEqual(getTurnProviderOptions(), {
+      openai: { store: false },
+      anthropic: { cacheControl: { type: "ephemeral" } },
+    });
+  });
+
+  it("returns anthropic cache control when the gateway is not opencode", () => {
+    assert.deepStrictEqual(getTurnProviderOptions(), {
+      anthropic: { cacheControl: { type: "ephemeral" } },
+    });
   });
 });
 

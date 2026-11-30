@@ -316,7 +316,7 @@ describe("turn", () => {
         assert.strictEqual(captured[1]?.["reasoning"], "high");
       });
 
-      it("passes no provider options when the gateway is not opencode", async () => {
+      it("passes anthropic cache control when the gateway is not opencode", async () => {
         let capturedOptions: Record<string, unknown> | undefined;
         mockGenerateText(async (options: Record<string, unknown>) => {
           capturedOptions = options;
@@ -325,7 +325,9 @@ describe("turn", () => {
 
         await runTurn("hello");
 
-        assert.deepStrictEqual(capturedOptions?.["providerOptions"], {});
+        assert.deepStrictEqual(capturedOptions?.["providerOptions"], {
+          anthropic: { cacheControl: { type: "ephemeral" } },
+        });
       });
 
       it("passes opencode provider options to generateText", async () => {
@@ -340,6 +342,7 @@ describe("turn", () => {
 
         assert.deepStrictEqual(capturedOptions?.["providerOptions"], {
           openai: { store: false },
+          anthropic: { cacheControl: { type: "ephemeral" } },
         });
       });
 

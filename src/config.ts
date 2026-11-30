@@ -33,13 +33,20 @@ export function getHeaders() {
   return headers;
 }
 
-export function getProviderOptions() {
+export function getBaseProviderOptions() {
   if (getState().config.gateway === "opencode") {
     return {
       openai: { store: false },
     };
   }
   return {};
+}
+
+export function getTurnProviderOptions() {
+  return {
+    ...getBaseProviderOptions(),
+    anthropic: { cacheControl: { type: "ephemeral" } },
+  };
 }
 
 export function getLanguageModel(model = getState().config.model) {

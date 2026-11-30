@@ -16,7 +16,7 @@ import {
 } from "./printing.ts";
 import { interruptContent } from "./session.ts";
 import { appendConversation } from "./conversation.ts";
-import { getLanguageModel, getProviderOptions } from "./config.ts";
+import { getLanguageModel, getTurnProviderOptions } from "./config.ts";
 import { appendModelUsage } from "./usage.ts";
 import {
   getApproxRequestInputTokens,
@@ -119,7 +119,7 @@ export async function runTurn(userInput: string): Promise<string | null> {
           messages: getState().conversation.messages as AiModelMessage[],
         };
       },
-      providerOptions: getProviderOptions(),
+      providerOptions: getTurnProviderOptions(),
     }),
   );
 

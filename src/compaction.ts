@@ -19,7 +19,7 @@ import {
   type ModelSummary,
 } from "./schemas.ts";
 import { getUnicodeChar, print } from "./printing.ts";
-import { getLanguageModel, getProviderOptions } from "./config.ts";
+import { getLanguageModel, getBaseProviderOptions } from "./config.ts";
 import { appendModelUsage } from "./usage.ts";
 import {
   compactConversation,
@@ -98,7 +98,7 @@ export async function getMergedSummaries({
       stopWhen: aiDeps.isLoopFinished(),
       abortSignal,
       timeout: timeoutSettings,
-      providerOptions: getProviderOptions(),
+      providerOptions: getBaseProviderOptions(),
       maxOutputTokens: maxTokenCountPerSummary,
     }),
   );
@@ -144,7 +144,7 @@ export async function getConversationSummary({
       stopWhen: aiDeps.isLoopFinished(),
       abortSignal,
       timeout: timeoutSettings,
-      providerOptions: getProviderOptions(),
+      providerOptions: getBaseProviderOptions(),
       maxOutputTokens: maxTokenCountPerSummary,
     }),
   );
