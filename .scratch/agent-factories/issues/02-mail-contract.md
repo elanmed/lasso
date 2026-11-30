@@ -33,3 +33,7 @@ A batch of new mail is injected as a single user-role turn, each item rendered w
 **Failures.** If the database is locked, unreadable, or corrupt, Lasso prints one clear error and stops polling for the remainder of that session rather than failing once per second or crashing the session.
 
 **Out of scope.** Channels, live push updates, a delete command, cross-machine delivery, and per-item read receipts (the cursor is the only delivery bookkeeping).
+
+## Comments
+
+- 2026-11-30 — The **Receiving** rule above is superseded by [ADR 0008](../../../docs/adr/0008-deliver-mail-at-the-step-boundary.md). The poller still runs only while idle and still ends the prompt, but it no longer delivers: it starts a **Turn** with no user input of its own, and that Turn's `prepareStep` delivers the batch, so Mail arriving mid-Turn is Delivered at the next step boundary. "There is no mid-turn interrupt" still holds — no step is aborted. Work is tracked in `.scratch/mail-delivery-point/issues/01-deliver-mail-at-the-step-boundary.md`.

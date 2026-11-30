@@ -96,7 +96,7 @@ The two directions of a **Mail** note from one **Session**'s point of view: sent
 _Avoid_: Outbox, inbox item
 
 **Delivered**:
-A **Mail** note that a **Session**'s inbox poller has staged into its **Conversation**; the session's mail cursor records the id of the last delivered note, so notes past it are addressed to the session but not yet delivered to its **Agent**. Being delivered is not the same as being read: viewing mail leaves the cursor alone.
+A **Mail** note that a **Session**'s **Turn** has staged into that session's **Conversation** at a step boundary; the session's mail cursor records the id of the last delivered note, so notes past it are addressed to the session but not yet delivered to its **Agent**. An idle session's inbox poller starts a **Turn** for new mail rather than delivering it. Being delivered is not the same as being read: viewing mail leaves the cursor alone.
 _Avoid_: Seen, consumed
 
 **Usage limits**
