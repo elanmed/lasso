@@ -1357,9 +1357,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 3023,
+        value: 3049,
         stale: true,
-        charLength: 9071,
+        charLength: 9151,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1381,11 +1381,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 3,035 (2.373% of context window)${RESET}\n`,
+        `${BLUE}Token count: 3,062 (2.394% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,880
-- Base system prompt: 1,140
+- Base system prompt: 1,167
 - Skill descriptions: 1
 `,
         "\n",
@@ -1404,8 +1404,8 @@ second
         `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 5
 - Context files: 1
-- Harness and MCP tools: 928
-- Base system prompt: 563
+- Harness and MCP tools: 920
+- Base system prompt: 571
 - Skill descriptions: 0
 `,
         "\n",
@@ -1418,11 +1418,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 3,035 (30.37% of context window)${RESET}\n`,
+        `${BLUE}Token count: 3,062 (30.64% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,880
-- Base system prompt: 1,140
+- Base system prompt: 1,167
 - Skill descriptions: 1
 `,
         "\n",
@@ -4742,11 +4742,11 @@ log content
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 3,020 (30.22% of context window)${RESET}\n`,
+          `${BLUE}Token count: 3,047 (30.48% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
 - Harness and MCP tools: 1,880
-- Base system prompt: 1,140
+- Base system prompt: 1,167
 - Skill descriptions: 0
 `,
           "\n",
@@ -4933,7 +4933,7 @@ commands diff
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert.strictEqual(warningWrite, getContextOverheadWarning("73.05%"));
+        assert.strictEqual(warningWrite, getContextOverheadWarning("73.08%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -4987,7 +4987,7 @@ commands diff
 `,
         );
         assert.notStrictEqual(
-          getWrites().indexOf(getContextOverheadWarning("73.05%")),
+          getWrites().indexOf(getContextOverheadWarning("73.08%")),
           -1,
         );
       });

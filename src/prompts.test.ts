@@ -28,11 +28,12 @@ describe("prompts", () => {
       "",
       "## [lasso] Mail",
       "",
-      "- Mail: a note one session sends to another, addressed by session id, written with `send_mail({ recipients, body })`; ids come from `list_sessions` and a launch result",
-      "- The harness mails you when a subagent you launched starts, when a step of its turn changed files, and when it finishes - do not ask a subagent for reports",
-      "- Mail a non-blocking subagent to steer it: a new instruction, a correction, or a decision it is waiting on",
-      "- Do not mail a blocking subagent: its answer arrives as the tool result, and it reads no mail",
-      "- Read your inbox before touching a file another session announced it would change",
+      "- Mail: a note one session sends another, addressed by session id, sent with `send_mail({ recipients, body })`",
+      "- Mail arrives on its own, as a user message before the next step of your turn. Never poll for mail i.e sleeping with the `bash` tool.",
+      "- When you (the parent) use the `launch_non_blocking_subagent` tool, the subagent's session id comes back in the launch result",
+      "- The subagent's harness mails you (the parent) automatically when it starts, after each step that changes files, and when it finishes or fails.",
+      "- Never ask a subagent to send Mail that its harness will send automatically",
+      "- Mail the subagent to steer it: a new instruction, a correction, or an answer it is waiting on",
       "",
       "## [lasso] Web search",
       "",
@@ -229,7 +230,7 @@ describe("getSubagentPrompt", () => {
       }),
     );
 
-    assert.deepStrictEqual(lines.slice(0, 12), [
+    assert.deepStrictEqual(lines.slice(0, 14), [
       "# [lasso] Base system prompt",
       "",
       "## [lasso] Core principles",
@@ -238,10 +239,12 @@ describe("getSubagentPrompt", () => {
       "",
       "## [lasso] Mail",
       "",
-      "- Mail: a note one session sends to another, addressed by session id, written with `send_mail({ recipients, body })`; ids come from `list_sessions` and a launch result",
-      "- Your parent session id is parent-session: mail it only to ask or to steer",
-      "- Before you change any file, announce the files you intend to change to your parent, and read your inbox before touching a file another subagent has announced",
-      "- The harness mails your start, your file changes and your finish to your parent, so report neither progress nor results yourself",
+      "- Mail: a note one session sends another, addressed by session id, sent with `send_mail({ recipients, body })`",
+      "- Mail arrives on its own, as a user message before the next step of your turn. Never poll for mail i.e sleeping with the `bash` tool.",
+      "- Your parent session id is parent-session: it is also in `LASSO_PARENT_SESSION_ID` and in your `list_sessions` row as the parent",
+      "- Mail your parent to ask a question you cannot answer yourself, or to say you are blocked",
+      "- Your harness mails your parent when you start, after each step that changes files, and when you finish or fail.",
+      "- Never send Mail to the parent that your harness will send automatically",
     ]);
     assert.deepStrictEqual(lines.slice(-2), ["", "port the parser"]);
   });
