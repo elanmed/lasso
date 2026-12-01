@@ -77,6 +77,16 @@ const subagentModelsHeadingTwo = `## [lasso] Available subagent models`;
 const getSubagentModelsLis = (subagentModels: string[]) =>
   subagentModels.map((model) => `- ${model}`).join("\n");
 
+const mailHeadingTwo = `## [lasso] Mail`;
+
+const mailIntroLi = `- Mail: a note one session sends to another, addressed by session id, written with \`send_mail({ recipients, body })\`; ids come from \`list_sessions\` and a launch result`;
+
+const mainAgentMailLis = `${mailIntroLi}
+- The harness mails you when a subagent you launched starts, when a step of its turn changed files, and when it finishes - do not ask a subagent for reports
+- Mail a non-blocking subagent to steer it: a new instruction, a correction, or a decision it is waiting on
+- Do not mail a blocking subagent: its answer arrives as the tool result, and it reads no mail
+- Read your inbox before touching a file another session announced it would change`;
+
 const webSearchHeadingTwo = `## [lasso] Web search`;
 
 const webSearchLis = `- When using the \`web_fetch_html\` or \`web_fetch_json\` tools for web search, note that Google, Bing, and most other search engines block automated requests.
@@ -102,8 +112,10 @@ ${corePrinciplesHeading}
   - Prefer lists or prose to markdown tables — tables wrap badly in narrow terminals
 - After a successful file-modifying tool (bash with fileSystemAccessType create-update-delete): the CLI auto-outputs a diff. Do NOT repeat the code, file contents, or a diff of the change in your response — summarize in prose only. Verification via a targeted read (e.g. sed -n) is fine, but don't re-echo what the diff already showed
 - Bash: multi-line commands must use real newlines, not \`;\` separators — the command is printed to the user
-- Mail: send a note to another session, including a non-blocking subagent you launched, with the \`send_mail\` tool; read your inbox before touching a file one of them announced
-  - The harness mails you when a subagent starts, changes files and finishes, so do not ask a subagent for reports; mail it to steer it
+
+${mailHeadingTwo}
+
+${mainAgentMailLis}
 
 ${webSearchHeadingTwo}
 
@@ -131,9 +143,10 @@ const getSubagentRoleLi = (access: "read-only" | "read-write") => {
   return `- You are a subagent with read-write access.`;
 };
 
-const getSubagentMailLis = (parentSessionId: string) =>
-  `- Mail: your parent session reads mail, not your logs. Before you change any file, announce the files you intend to change, and read your inbox before touching a file another subagent has announced.
-- Your parent session id is ${parentSessionId}; mail it with the \`send_mail\` tool only to ask or to steer, because the harness reports your start, your file changes and your finish.`;
+const getSubagentMailLis = (parentSessionId: string) => `${mailIntroLi}
+- Your parent session id is ${parentSessionId}: mail it only to ask or to steer
+- Before you change any file, announce the files you intend to change to your parent, and read your inbox before touching a file another subagent has announced
+- The harness mails your start, your file changes and your finish to your parent, so report neither progress nor results yourself`;
 
 export const getSubagentPrompt = ({
   access,
@@ -150,6 +163,8 @@ export const getSubagentPrompt = ({
 ${corePrinciplesHeading}
 
 ${getSubagentRoleLi(access)}
+
+${mailHeadingTwo}
 
 ${getSubagentMailLis(parentSessionId)}
 

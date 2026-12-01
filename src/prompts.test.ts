@@ -25,8 +25,14 @@ describe("prompts", () => {
       "  - Prefer lists or prose to markdown tables — tables wrap badly in narrow terminals",
       "- After a successful file-modifying tool (bash with fileSystemAccessType create-update-delete): the CLI auto-outputs a diff. Do NOT repeat the code, file contents, or a diff of the change in your response — summarize in prose only. Verification via a targeted read (e.g. sed -n) is fine, but don't re-echo what the diff already showed",
       "- Bash: multi-line commands must use real newlines, not `;` separators — the command is printed to the user",
-      "- Mail: send a note to another session, including a non-blocking subagent you launched, with the `send_mail` tool; read your inbox before touching a file one of them announced",
-      "  - The harness mails you when a subagent starts, changes files and finishes, so do not ask a subagent for reports; mail it to steer it",
+      "",
+      "## [lasso] Mail",
+      "",
+      "- Mail: a note one session sends to another, addressed by session id, written with `send_mail({ recipients, body })`; ids come from `list_sessions` and a launch result",
+      "- The harness mails you when a subagent you launched starts, when a step of its turn changed files, and when it finishes, so never ask a subagent for reports",
+      "- Mail a non-blocking subagent to steer it: a new instruction, a correction, or a decision it is waiting on",
+      "- Do not mail a blocking subagent: its answer arrives as the tool result, and it reads no mail",
+      "- Read your inbox before touching a file another session announced it would change",
       "",
       "## [lasso] Web search",
       "",
@@ -223,15 +229,19 @@ describe("getSubagentPrompt", () => {
       }),
     );
 
-    assert.deepStrictEqual(lines.slice(0, 8), [
+    assert.deepStrictEqual(lines.slice(0, 12), [
       "# [lasso] Base system prompt",
       "",
       "## [lasso] Core principles",
       "",
       "- You are a read-only subagent. Although you have access to a bash tool, you must NOT use it to perform any modifications to the file system.",
       "",
-      "- Mail: your parent session reads mail, not your logs. Before you change any file, announce the files you intend to change, and read your inbox before touching a file another subagent has announced.",
-      "- Your parent session id is parent-session; mail it with the `send_mail` tool only to ask or to steer, because the harness reports your start, your file changes and your finish.",
+      "## [lasso] Mail",
+      "",
+      "- Mail: a note one session sends to another, addressed by session id, written with `send_mail({ recipients, body })`; ids come from `list_sessions` and a launch result",
+      "- Your parent session id is parent-session: mail it only to ask or to steer",
+      "- Before you change any file, announce the files you intend to change to your parent, and read your inbox before touching a file another subagent has announced",
+      "- The harness mails your start, your file changes and your finish to your parent, so report neither progress nor results yourself",
     ]);
     assert.deepStrictEqual(lines.slice(-2), ["", "port the parser"]);
   });
