@@ -73,7 +73,7 @@ async function runInteractive() {
 async function main() {
   process.on("exit", stopAllProcesses);
   const options = getCliOptionsOrExit(process.argv.slice(2));
-  if (options.headless) {
+  if (options.mode !== "interactive") {
     await runHeadlessAndExit(options);
   }
   await runInteractive();

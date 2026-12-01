@@ -11,4 +11,4 @@
 
 ## Consequences
 
-The code follows the word: `send_mail`, the `mail` table, `readNewMail`, `getMailCursor`, `--wait-for-mail`. Renaming again costs a wide mechanical diff plus the exact token and character expectations in the tool-listing tests, which is what makes this worth recording.
+The code follows the word: `send_mail`, the `mail` table, `readNewMail`, `getMailCursor`, and the listening mode of `--mode`. Renaming again costs a wide mechanical diff plus the exact token and character expectations in the tool-listing tests, which is what makes this worth recording.

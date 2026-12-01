@@ -36,8 +36,8 @@ export function buildSubagentCommand({
   return [
     execPath,
     ...script,
-    "--headless",
-    ...(mode === "non-blocking" ? ["--wait-for-mail", "--silent"] : []),
+    "--mode",
+    mode === "non-blocking" ? "listen" : "oneshot",
     "--model",
     shellQuote(model),
     ...(readOnly ? ["--read-only"] : []),

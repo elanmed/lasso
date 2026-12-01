@@ -2,23 +2,32 @@ import { parseArgs } from "node:util";
 import { getMessageFromError, tryCatch } from "./utils.ts";
 import { processDeps } from "./deps.ts";
 
+export type CliMode = "interactive" | "listen" | "oneshot";
+
 export interface CliOptions {
   blocking: boolean;
-  headless: boolean;
+  mode: CliMode;
   model: string | null;
   readOnly: boolean;
-  silent: boolean;
-  waitForMail: boolean;
 }
 
 const cliOptionDefs = {
   blocking: { type: "boolean" },
-  headless: { type: "boolean" },
+  mode: { type: "string" },
   model: { type: "string" },
   "read-only": { type: "boolean" },
-  silent: { type: "boolean" },
-  "wait-for-mail": { type: "boolean" },
 } as const;
+
+function parseMode(value: string | undefined): CliMode {
+  if (value === undefined) return "interactive";
+  if (value === "interactive" || value === "listen" || value === "oneshot") {
+    return value;
+  }
+
+  throw new Error(
+    `Unknown mode '${value}': expected interactive, listen or oneshot`,
+  );
+}
 
 function parseCliOptions(argv: string[]): CliOptions {
   const { values } = parseArgs({
@@ -28,16 +37,11 @@ function parseCliOptions(argv: string[]): CliOptions {
     strict: true,
   });
 
-  const waitForMail = values["wait-for-mail"] === true;
-  const silent = values.silent === true;
-
   return {
     blocking: values.blocking === true,
-    headless: values.headless === true || silent || waitForMail,
+    mode: parseMode(values.mode),
     model: values.model ?? null,
     readOnly: values["read-only"] === true,
-    silent,
-    waitForMail,
   };
 }
 

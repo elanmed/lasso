@@ -43,7 +43,7 @@ describe("subagents", () => {
 
             readOnly: false,
           }),
-          "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --silent --model 'test-model'",
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model'",
         );
       });
 
@@ -55,12 +55,12 @@ describe("subagents", () => {
 
             readOnly: true,
           }),
-          "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --silent --model 'test-model' --read-only",
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --read-only",
         );
       });
     });
 
-    it("omits --wait-for-mail for a blocking subagent", () => {
+    it("runs a blocking subagent in oneshot mode", () => {
       mockSubagentPaths();
 
       assert.strictEqual(
@@ -70,7 +70,7 @@ describe("subagents", () => {
 
           readOnly: false,
         }),
-        "'/usr/local/bin/lasso' --headless --model 'test-model' --blocking",
+        "'/usr/local/bin/lasso' --mode oneshot --model 'test-model' --blocking",
       );
     });
 
@@ -87,7 +87,7 @@ describe("subagents", () => {
 
           readOnly: false,
         }),
-        "'/usr/local/bin/lasso' --headless --wait-for-mail --silent --model 'test-model'",
+        "'/usr/local/bin/lasso' --mode listen --model 'test-model'",
       );
     });
   });
@@ -111,7 +111,7 @@ describe("subagents", () => {
       assert.deepStrictEqual(spawnCalls, [
         {
           command:
-            "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --silent --model 'test-model' --read-only",
+            "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --read-only",
           options: {
             shell: "/bin/bash",
             detached: true,
@@ -156,7 +156,7 @@ describe("subagents", () => {
       assert.deepStrictEqual(spawnCalls, [
         {
           command:
-            "'/usr/local/bin/lasso' --headless --model 'test-model' --blocking",
+            "'/usr/local/bin/lasso' --mode oneshot --model 'test-model' --blocking",
           options: {
             shell: "/bin/bash",
             detached: true,

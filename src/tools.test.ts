@@ -1299,7 +1299,7 @@ describe("tools", () => {
       assert.deepStrictEqual(spawnCalls, [
         {
           command:
-            "'/usr/local/bin/lasso' --headless --wait-for-mail --silent --model 'subagent-model'",
+            "'/usr/local/bin/lasso' --mode listen --model 'subagent-model'",
           options: {
             shell: "/bin/bash",
             detached: true,
@@ -1325,7 +1325,7 @@ describe("tools", () => {
       assert.deepStrictEqual(
         spawnCalls.map((call) => call.command),
         [
-          "'/usr/local/bin/lasso' --headless --wait-for-mail --silent --model 'subagent-model' --read-only",
+          "'/usr/local/bin/lasso' --mode listen --model 'subagent-model' --read-only",
         ],
       );
     });
@@ -1640,8 +1640,8 @@ describe("tools", () => {
       assert.deepStrictEqual(
         spawnCalls.map((call) => call.command),
         [
-          "'/usr/local/bin/lasso' --headless --model 'model-one' --read-only --blocking",
-          "'/usr/local/bin/lasso' --headless --model 'model-one' --blocking",
+          "'/usr/local/bin/lasso' --mode oneshot --model 'model-one' --read-only --blocking",
+          "'/usr/local/bin/lasso' --mode oneshot --model 'model-one' --blocking",
         ],
       );
     });

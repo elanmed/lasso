@@ -12,81 +12,81 @@ describe("parseCliArgs", () => {
   it("returns the interactive defaults with no arguments", () => {
     assert.deepStrictEqual(parseCliArgs([]), {
       blocking: false,
-      headless: false,
+      mode: "interactive",
       model: null,
       readOnly: false,
-      silent: false,
-      waitForMail: false,
     });
   });
 
-  it("enables headless for --headless", () => {
-    assert.deepStrictEqual(parseCliArgs(["--headless"]), {
+  it("reads oneshot mode", () => {
+    assert.deepStrictEqual(parseCliArgs(["--mode", "oneshot"]), {
       blocking: false,
-      headless: true,
+      mode: "oneshot",
       model: null,
       readOnly: false,
-      silent: false,
-      waitForMail: false,
+    });
+  });
+
+  it("reads listen mode", () => {
+    assert.deepStrictEqual(parseCliArgs(["--mode", "listen"]), {
+      blocking: false,
+      mode: "listen",
+      model: null,
+      readOnly: false,
+    });
+  });
+
+  it("reads interactive mode", () => {
+    assert.deepStrictEqual(parseCliArgs(["--mode", "interactive"]), {
+      blocking: false,
+      mode: "interactive",
+      model: null,
+      readOnly: false,
     });
   });
 
   it("reads --blocking", () => {
     assert.deepStrictEqual(parseCliArgs(["--blocking"]), {
       blocking: true,
-      headless: false,
+      mode: "interactive",
       model: null,
       readOnly: false,
-      silent: false,
-      waitForMail: false,
-    });
-  });
-
-  it("reads --silent and implies headless", () => {
-    assert.deepStrictEqual(parseCliArgs(["--silent"]), {
-      blocking: false,
-      headless: true,
-      model: null,
-      readOnly: false,
-      silent: true,
-      waitForMail: false,
-    });
-  });
-
-  it("implies headless for --wait-for-mail", () => {
-    assert.deepStrictEqual(parseCliArgs(["--wait-for-mail"]), {
-      blocking: false,
-      headless: true,
-      model: null,
-      readOnly: false,
-      silent: false,
-      waitForMail: true,
     });
   });
 
   it("reads the value of --model", () => {
     assert.deepStrictEqual(parseCliArgs(["--model", "other-model"]), {
       blocking: false,
-      headless: false,
+      mode: "interactive",
       model: "other-model",
       readOnly: false,
-      silent: false,
-      waitForMail: false,
     });
   });
 
   it("reads flags and the model in any order", () => {
     assert.deepStrictEqual(
-      parseCliArgs(["--read-only", "--model", "other-model", "--headless"]),
+      parseCliArgs([
+        "--read-only",
+        "--model",
+        "other-model",
+        "--mode",
+        "listen",
+      ]),
       {
         blocking: false,
-        headless: true,
+        mode: "listen",
         model: "other-model",
         readOnly: true,
-        silent: false,
-        waitForMail: false,
       },
     );
+  });
+
+  it("returns null for an unknown mode", () => {
+    assert.strictEqual(parseCliArgs(["--mode", "serve"]), null);
+  });
+
+  it("returns null for a missing mode value", () => {
+    assert.strictEqual(parseCliArgs(["--mode"]), null);
   });
 
   it("returns null for an unknown flag", () => {
@@ -98,11 +98,11 @@ describe("parseCliArgs", () => {
   });
 
   it("returns null for a flag consumed as the model value", () => {
-    assert.strictEqual(parseCliArgs(["--model", "--headless"]), null);
+    assert.strictEqual(parseCliArgs(["--model", "--mode"]), null);
   });
 
   it("returns null for a positional argument", () => {
-    assert.strictEqual(parseCliArgs(["--headless", "task.txt"]), null);
+    assert.strictEqual(parseCliArgs(["--mode", "listen", "task.txt"]), null);
   });
 });
 
@@ -117,14 +117,12 @@ describe("getCliOptionsOrExit", () => {
 
   it("returns the parsed options", () => {
     assert.deepStrictEqual(
-      getCliOptionsOrExit(["--headless", "--model", "other-model"]),
+      getCliOptionsOrExit(["--mode", "oneshot", "--model", "other-model"]),
       {
         blocking: false,
-        headless: true,
+        mode: "oneshot",
         model: "other-model",
         readOnly: false,
-        silent: false,
-        waitForMail: false,
       },
     );
   });
@@ -143,12 +141,28 @@ describe("getCliOptionsOrExit", () => {
     assert.deepStrictEqual(getStderrWrites(), ["Unknown option '--bogus'\n"]);
   });
 
+  it("writes an unknown mode to stderr and exits one", () => {
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
+    mockProcessExit();
+
+    assert.throws(
+      () => getCliOptionsOrExit(["--mode", "serve"]),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(getWrites(), []);
+    assert.deepStrictEqual(getStderrWrites(), [
+      "Unknown mode 'serve': expected interactive, listen or oneshot\n",
+    ]);
+  });
+
   it("writes a positional argument to stderr and exits one", () => {
     const getStderrWrites = mockStderrWrites();
     mockProcessExit();
 
     assert.throws(
-      () => getCliOptionsOrExit(["--headless", "task.txt"]),
+      () => getCliOptionsOrExit(["--mode", "listen", "task.txt"]),
       /process.exit called/,
     );
 

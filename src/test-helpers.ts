@@ -1162,11 +1162,9 @@ export function mockFailingDatabase(message = "database is locked") {
 export function makeCliOptions(overrides: Partial<CliOptions> = {}) {
   return {
     blocking: false,
-    headless: true,
+    mode: "oneshot" as const,
     model: "main-model",
     readOnly: false,
-    silent: false,
-    waitForMail: false,
     ...overrides,
   };
 }

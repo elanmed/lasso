@@ -12,7 +12,7 @@ export function applyCliOptions(options: CliOptions) {
   actions.terminal.setIsBlocking(options.blocking);
   actions.terminal.setIsHeadless(true);
   actions.terminal.setIsReadOnly(options.readOnly);
-  actions.terminal.setIsSilent(options.silent);
+  actions.terminal.setIsSilent(options.mode === "listen");
   if (options.model !== null) actions.config.setModel(options.model);
 }
 
@@ -51,12 +51,12 @@ export async function runHeadlessAndExit(options: CliOptions): Promise<never> {
   await initState();
   applyCliOptions(options);
   initInbox();
-  if (options.waitForMail) exitOnSigterm();
+  if (options.mode === "listen") exitOnSigterm();
 
   const task = await readStdin();
   const answer = await runTurn(task);
   if (answer !== null) print.headless(answer);
-  if (options.waitForMail) return await runMailLoop();
+  if (options.mode === "listen") return await runMailLoop();
 
   return await exitProcess(answer === null ? 1 : 0);
 }
