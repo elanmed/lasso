@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~9,300 lines of source code, ~21,200 lines of tests
+- **Minimal**: ~9,400 lines of source code, ~21,600 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -416,6 +416,7 @@ echo "summarise README.md" | lasso --headless
 | `--headless`      | Run one turn and exit, reading the task from stdin                         |
 | `--model <name>`  | Model to run, overriding the configured one                                |
 | `--read-only`     | Narrow the tool set: `bash` may only read, and no subagent tool is offered |
+| `--blocking`      | Write no Mail reports to the parent, for a blocking subagent's one-turn run |
 | `--wait-for-mail` | Implies `--headless`, then stays alive to answer mail                      |
 
 Flags are long-form only. An unrecognised flag or a positional argument exits `1` with the reason on stderr.

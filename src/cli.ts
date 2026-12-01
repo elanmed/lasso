@@ -3,6 +3,7 @@ import { getMessageFromError, tryCatch } from "./utils.ts";
 import { processDeps } from "./deps.ts";
 
 export interface CliOptions {
+  blocking: boolean;
   headless: boolean;
   model: string | null;
   readOnly: boolean;
@@ -10,6 +11,7 @@ export interface CliOptions {
 }
 
 const cliOptionDefs = {
+  blocking: { type: "boolean" },
   headless: { type: "boolean" },
   model: { type: "string" },
   "read-only": { type: "boolean" },
@@ -27,6 +29,7 @@ function parseCliOptions(argv: string[]): CliOptions {
   const waitForMail = values["wait-for-mail"] === true;
 
   return {
+    blocking: values.blocking === true,
     headless: values.headless === true || waitForMail,
     model: values.model ?? null,
     readOnly: values["read-only"] === true,

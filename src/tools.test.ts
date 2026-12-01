@@ -11,6 +11,7 @@ import {
   bashToolInputSchema,
   executeBashTool,
   getBaseAgentTools,
+  getDeclaredFilePaths,
   isBuiltinToolName,
   executeMcpListResourcesTool,
   executeMcpReadResourceTool,
@@ -1224,6 +1225,59 @@ describe("tools", () => {
     });
   });
 
+  describe("getDeclaredFilePaths", () => {
+    it("reads the paths of a writing bash call", () => {
+      assert.deepStrictEqual(
+        getDeclaredFilePaths({
+          toolCallId: "call-1",
+          toolName: "bash",
+          input: {
+            fileSystemAccessType: "create-update-delete",
+            filePaths: ["a.ts", "b.ts"],
+            command: "write",
+          },
+        }),
+        ["a.ts", "b.ts"],
+      );
+    });
+
+    it("returns nothing for a read-only bash call", () => {
+      assert.deepStrictEqual(
+        getDeclaredFilePaths({
+          toolCallId: "call-1",
+          toolName: "bash",
+          input: { fileSystemAccessType: "read", command: "ls" },
+        }),
+        [],
+      );
+    });
+
+    it("returns nothing for another tool", () => {
+      assert.deepStrictEqual(
+        getDeclaredFilePaths({
+          toolCallId: "call-1",
+          toolName: "read_image",
+          input: { filePath: "a.png" },
+        }),
+        [],
+      );
+    });
+
+    it("returns nothing for input the schema rejects", () => {
+      assert.deepStrictEqual(
+        getDeclaredFilePaths({
+          toolCallId: "call-1",
+          toolName: "bash",
+          input: {
+            fileSystemAccessType: "create-update-delete",
+            command: "write",
+          },
+        }),
+        [],
+      );
+    });
+  });
+
   describe("launch_non_blocking_subagent", () => {
     beforeEach(() => {
       stopAllProcesses();
@@ -1586,8 +1640,8 @@ describe("tools", () => {
       assert.deepStrictEqual(
         spawnCalls.map((call) => call.command),
         [
-          "'/usr/local/bin/lasso' --headless --model 'model-one' --read-only",
-          "'/usr/local/bin/lasso' --headless --model 'model-one'",
+          "'/usr/local/bin/lasso' --headless --model 'model-one' --read-only --blocking",
+          "'/usr/local/bin/lasso' --headless --model 'model-one' --blocking",
         ],
       );
     });

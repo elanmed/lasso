@@ -27,6 +27,7 @@ import {
 import {
   createToolCallDiffer,
   getBaseAgentTools,
+  getDeclaredFilePaths,
   presentToolCall,
   settleToolCall,
   timeoutSettings,
@@ -34,12 +35,14 @@ import {
 import { isApiStreamCancelledForSteering } from "./commands.ts";
 import { maybeCompact } from "./compaction.ts";
 import { stageMail } from "./inbox.ts";
+import { reportChangedFiles, reportFailed, reportFinished } from "./mail.ts";
 
 export async function runTurn(
   userInput: string | null,
 ): Promise<string | null> {
   const toolCallDiffer = createToolCallDiffer();
   const systemContent = getSystemContent();
+  const changedFilePaths = new Set<string>();
 
   actions.conversation.resetToolEditDiffs();
   actions.usage.setApiStartTime();
@@ -68,6 +71,10 @@ export async function runTurn(
           { ...toolCall, succeeded: toolOutput.type === "tool-result" },
           { toolCallDiffer },
         );
+        if (getState().terminal.isReadOnly) return;
+        for (const filePath of getDeclaredFilePaths(toolCall)) {
+          changedFilePaths.add(filePath);
+        }
       },
       onStepEnd: async ({ usage, text, response }) => {
         appendModelUsage(usage);
@@ -89,6 +96,9 @@ export async function runTurn(
           getRequestInputCharLength(),
         );
         actions.usage.setRequestInputTokensStale(false);
+
+        reportChangedFiles([...changedFilePaths]);
+        changedFilePaths.clear();
       },
       // NOTE: usage isn't provided on error, can't be accounted for
       onStepError: async ({ error }) => {
@@ -130,6 +140,7 @@ export async function runTurn(
   actions.usage.setApiEndTime();
 
   if (!generateTextResult.ok) {
+    reportFailed(generateTextResult.error);
     actions.usage.setRequestInputTokensStale(true);
     await toolCallDiffer.cleanupAllTempFiles();
 
@@ -149,7 +160,9 @@ export async function runTurn(
     return null;
   }
 
-  return generateTextResult.value.text;
+  const text = generateTextResult.value.text;
+  reportFinished(text);
+  return text;
 }
 
 async function appendUserMessage(content: string) {

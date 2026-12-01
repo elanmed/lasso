@@ -8,9 +8,11 @@ import { aiDeps, processDeps } from "./deps.ts";
 import { sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
 import {
+  completeGenerateTextStep,
   expectSigtermExit,
   failGenerateTextStep,
   getPrepareStep,
+  getToolExecutionEndCallback,
   makeCliOptions,
   makeGenerateTextResult,
   mockGenerateTextResults,
@@ -20,6 +22,8 @@ import {
   mockStdoutWrites,
   RED,
   RESET,
+  getParentMailBodies,
+  makeBashWriteCall,
   setupTestContext,
   testConfig,
   testFs,
@@ -108,6 +112,63 @@ describe("runHeadlessAndExit", () => {
     assert.deepStrictEqual(getStderrWrites(), []);
     assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
     assert.strictEqual(getState().config.model, "main-model");
+  });
+
+  it("reports its start, its changes and its finish to the parent", async () => {
+    testFs._files.set(
+      getGlobalConfigPath(),
+      JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
+    );
+    mockStdoutWrites();
+    mockProcessExit();
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
+    mock.method(
+      aiDeps,
+      "generateText",
+      async (options: Record<string, unknown>) => {
+        await getToolExecutionEndCallback(options)({
+          toolCall: makeBashWriteCall(["/test/a.txt"]),
+          toolOutput: { type: "tool-result" },
+        });
+        return completeGenerateTextStep(
+          options,
+          makeGenerateTextResult({ text: "the answer" }),
+        );
+      },
+    );
+
+    await assert.rejects(
+      runHeadlessAndExit(makeCliOptions()),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(getParentMailBodies("parent-session"), [
+      "Started.",
+      "Changed /test/a.txt.",
+      "Finished: the answer",
+    ]);
+  });
+
+  it("reports nothing as a blocking subagent", async () => {
+    testFs._files.set(
+      getGlobalConfigPath(),
+      JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
+    );
+    mockStdoutWrites();
+    mockProcessExit();
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
+    mock.method(aiDeps, "generateText", () =>
+      Promise.resolve(makeGenerateTextResult({ text: "the answer" })),
+    );
+
+    await assert.rejects(
+      runHeadlessAndExit(makeCliOptions({ blocking: true })),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(listNewMail("parent-session"), []);
   });
 
   it("registers the headless session under its parent", async () => {

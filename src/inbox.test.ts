@@ -1,14 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { stageMail, waitForMailBatch } from "./inbox.ts";
-import { sendMail } from "./mail.ts";
+import { initInbox, stageMail, waitForMailBatch } from "./inbox.ts";
+import { readSessionMail, sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
-import { registerSession } from "./sessions.ts";
+import { listSessions, registerSession } from "./sessions.ts";
 import {
   BLUE,
   BOLD,
   BOLD_RESET,
+  getParentMailBodies,
   GREY,
   mockClearInterval,
   mockFailingDatabase,
@@ -17,7 +18,41 @@ import {
   RED,
   RESET,
   setupTestContext,
+  testProcessEnv,
 } from "./test-helpers.ts";
+
+describe("initInbox", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("registers the session and tells its parent it started", () => {
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+
+    initInbox();
+
+    assert.deepStrictEqual(listSessions(), [
+      {
+        sessionId: "test-uuid",
+        cwd: "/test-cwd",
+        parentSessionId: "parent-session",
+        lastAliveAt: 0,
+        isAlive: true,
+      },
+    ]);
+    assert.deepStrictEqual(getParentMailBodies("parent-session"), ["Started."]);
+  });
+
+  it("sends no start note without a parent session", () => {
+    initInbox();
+
+    assert.deepStrictEqual(readSessionMail("test-uuid"), []);
+  });
+});
 
 describe("stageMail", () => {
   let database: DatabaseSync;

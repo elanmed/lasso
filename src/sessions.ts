@@ -17,6 +17,10 @@ export interface SessionSummary {
   isAlive: boolean;
 }
 
+export function getParentSessionId() {
+  return processDeps.env.get("LASSO_PARENT_SESSION_ID") ?? null;
+}
+
 export function registerSession(sessionId: string) {
   return insertSession({
     sessionId,
@@ -24,7 +28,7 @@ export function registerSession(sessionId: string) {
     startedAt: getState().session.sessionStartDate,
     lastAliveAt: Date.now(),
     pid: process.pid,
-    parentSessionId: processDeps.env.get("LASSO_PARENT_SESSION_ID") ?? null,
+    parentSessionId: getParentSessionId(),
   });
 }
 

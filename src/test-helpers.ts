@@ -26,7 +26,7 @@ import {
   processDeps,
 } from "./deps.ts";
 import type { CliOptions } from "./cli.ts";
-import { closeDatabase, insertSession } from "./storage.ts";
+import { closeDatabase, insertSession, listNewMail } from "./storage.ts";
 import { initKeypress } from "./app.ts";
 import type { ToolCall } from "./tools.ts";
 import { initSigInt, mutedStdout } from "./commands.ts";
@@ -805,6 +805,22 @@ export function mockGenerateText(implementation: unknown) {
   mock.method(aiDeps, "generateText", implementation as never);
 }
 
+export function getParentMailBodies(parentSessionId: string) {
+  return listNewMail(parentSessionId)?.map((item) => item.body);
+}
+
+export function makeBashWriteCall(filePaths: string[], toolCallId = "call-1") {
+  return {
+    toolName: "bash",
+    toolCallId,
+    input: {
+      fileSystemAccessType: "create-update-delete" as const,
+      filePaths,
+      command: "write",
+    },
+  };
+}
+
 export function mockGenerateTextCapturingPrepareSteps(
   capturedMessages: ModelMessage[][],
 ) {
@@ -1129,6 +1145,7 @@ export function mockFailingDatabase(message = "database is locked") {
 
 export function makeCliOptions(overrides: Partial<CliOptions> = {}) {
   return {
+    blocking: false,
     headless: true,
     model: "main-model",
     readOnly: false,

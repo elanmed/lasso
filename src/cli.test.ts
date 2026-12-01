@@ -11,6 +11,7 @@ import {
 describe("parseCliArgs", () => {
   it("returns the interactive defaults with no arguments", () => {
     assert.deepStrictEqual(parseCliArgs([]), {
+      blocking: false,
       headless: false,
       model: null,
       readOnly: false,
@@ -20,7 +21,18 @@ describe("parseCliArgs", () => {
 
   it("enables headless for --headless", () => {
     assert.deepStrictEqual(parseCliArgs(["--headless"]), {
+      blocking: false,
       headless: true,
+      model: null,
+      readOnly: false,
+      waitForMail: false,
+    });
+  });
+
+  it("reads --blocking", () => {
+    assert.deepStrictEqual(parseCliArgs(["--blocking"]), {
+      blocking: true,
+      headless: false,
       model: null,
       readOnly: false,
       waitForMail: false,
@@ -29,6 +41,7 @@ describe("parseCliArgs", () => {
 
   it("implies headless for --wait-for-mail", () => {
     assert.deepStrictEqual(parseCliArgs(["--wait-for-mail"]), {
+      blocking: false,
       headless: true,
       model: null,
       readOnly: false,
@@ -38,6 +51,7 @@ describe("parseCliArgs", () => {
 
   it("reads the value of --model", () => {
     assert.deepStrictEqual(parseCliArgs(["--model", "other-model"]), {
+      blocking: false,
       headless: false,
       model: "other-model",
       readOnly: false,
@@ -49,6 +63,7 @@ describe("parseCliArgs", () => {
     assert.deepStrictEqual(
       parseCliArgs(["--read-only", "--model", "other-model", "--headless"]),
       {
+        blocking: false,
         headless: true,
         model: "other-model",
         readOnly: true,
@@ -87,6 +102,7 @@ describe("getCliOptionsOrExit", () => {
     assert.deepStrictEqual(
       getCliOptionsOrExit(["--headless", "--model", "other-model"]),
       {
+        blocking: false,
         headless: true,
         model: "other-model",
         readOnly: false,

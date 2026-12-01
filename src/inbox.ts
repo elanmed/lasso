@@ -6,6 +6,7 @@ import {
   setLastReadMailId,
 } from "./storage.ts";
 import { formatCount } from "./utils.ts";
+import { reportToParent } from "./mail.ts";
 import { getState } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1_000;
@@ -13,6 +14,7 @@ const POLL_INTERVAL_MS = 1_000;
 export function initInbox() {
   const { sessionId } = getState().session;
   registerSession(sessionId);
+  reportToParent("Started.");
   const stopHeartbeat = startSessionHeartbeat(sessionId);
 
   process.once("exit", () => {

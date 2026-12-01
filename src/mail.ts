@@ -1,4 +1,7 @@
+import { getState } from "./state.ts";
+import { getParentSessionId } from "./sessions.ts";
 import { deleteExpiredMail, insertMail, listSessionMail } from "./storage.ts";
+import { getMessageFromError } from "./utils.ts";
 
 const MAIL_RETENTION_MS = 1_000 * 60 * 60 * 24 * 7;
 
@@ -34,6 +37,36 @@ export function sendMail({
     body,
     createdAt: Date.now(),
   });
+}
+
+export function reportToParent(body: string) {
+  const parentSessionId = getParentSessionId();
+  if (parentSessionId === null) return false;
+  if (getState().terminal.isBlocking) return false;
+
+  return (
+    sendMail({
+      senderSessionId: getState().session.sessionId,
+      recipients: [parentSessionId],
+      body,
+    }) !== null
+  );
+}
+
+export function reportChangedFiles(filePaths: string[]) {
+  if (filePaths.length === 0) return false;
+
+  return reportToParent(`Changed ${filePaths.join(", ")}.`);
+}
+
+export function reportFinished(text: string) {
+  return reportToParent(text === "" ? "Finished." : `Finished: ${text}`);
+}
+
+export function reportFailed(error: unknown) {
+  return reportToParent(
+    `Failed: ${getMessageFromError(error, { forceSingleLine: true })}`,
+  );
 }
 
 export function readSessionMail(sessionId: string) {

@@ -6,6 +6,8 @@ import { cancelApiStreamForSteering } from "./commands.ts";
 import { actions, getState } from "./state.ts";
 import { defaultConfig } from "./schemas.ts";
 import {
+  getParentMailBodies,
+  makeBashWriteCall,
   setupTestContext,
   getCapturedMessages,
   getCapturedTool,
@@ -14,6 +16,7 @@ import {
   getToolExecutionEndCallback,
   testFs,
   mockExec,
+  mockFailingDatabase,
   mockStdoutWrites,
   BLUE,
   RESET,
@@ -30,6 +33,7 @@ import {
   getPrepareStep,
   makeMockUsage,
   mockGenerateTextCapturingPrepareSteps,
+  testProcessEnv,
   makeAbortError,
   PURPLE,
   RED,
@@ -643,15 +647,7 @@ describe("turn", () => {
           async (opts: Record<string, unknown>) => {
             const onStart = getToolExecutionStartCallback(opts);
             await onStart({
-              toolCall: {
-                toolName: "bash",
-                toolCallId: "call-1",
-                input: {
-                  fileSystemAccessType: "create-update-delete",
-                  filePaths: ["/test/file.txt"],
-                  command: "write",
-                },
-              },
+              toolCall: makeBashWriteCall(["/test/file.txt"]),
             });
             return makeGenerateTextResult();
           },
@@ -696,26 +692,10 @@ describe("turn", () => {
             const onStart = getToolExecutionStartCallback(opts);
             const onFinish = getToolExecutionEndCallback(opts);
             await onStart({
-              toolCall: {
-                toolName: "bash",
-                toolCallId: "call-1",
-                input: {
-                  fileSystemAccessType: "create-update-delete",
-                  filePaths: ["/test/file.txt"],
-                  command: "write",
-                },
-              },
+              toolCall: makeBashWriteCall(["/test/file.txt"]),
             });
             await onFinish({
-              toolCall: {
-                toolName: "bash",
-                toolCallId: "call-1",
-                input: {
-                  fileSystemAccessType: "create-update-delete",
-                  filePaths: ["/test/file.txt"],
-                  command: "write",
-                },
-              },
+              toolCall: makeBashWriteCall(["/test/file.txt"]),
               toolOutput: { type: "tool-result" },
             });
             return makeGenerateTextResult();
@@ -744,26 +724,10 @@ describe("turn", () => {
             const onStart = getToolExecutionStartCallback(opts);
             const onFinish = getToolExecutionEndCallback(opts);
             await onStart({
-              toolCall: {
-                toolName: "bash",
-                toolCallId: "call-1",
-                input: {
-                  fileSystemAccessType: "create-update-delete",
-                  filePaths: ["/test/file.txt"],
-                  command: "write",
-                },
-              },
+              toolCall: makeBashWriteCall(["/test/file.txt"]),
             });
             await onFinish({
-              toolCall: {
-                toolName: "bash",
-                toolCallId: "call-1",
-                input: {
-                  fileSystemAccessType: "create-update-delete",
-                  filePaths: ["/test/file.txt"],
-                  command: "write",
-                },
-              },
+              toolCall: makeBashWriteCall(["/test/file.txt"]),
               toolOutput: { type: "tool-error" },
             });
             return makeGenerateTextResult();
@@ -913,6 +877,188 @@ describe("turn", () => {
             message: "[Interrupted before a response was generated]",
           },
         ]);
+      });
+    });
+
+    describe("reports to the parent", () => {
+      beforeEach(() => {
+        registerSession("test-uuid");
+        testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+        mock.method(Date, "now", () => 1_000);
+      });
+
+      it("reports the files a step changed, once per step", async () => {
+        mockExec({ stdout: "" });
+        mock.method(
+          aiDeps,
+          "generateText",
+          async (options: Record<string, unknown>) => {
+            const onChange = getToolExecutionEndCallback(options);
+            await onChange({
+              toolCall: makeBashWriteCall([
+                "/test/a.txt",
+                "/test/b.txt",
+                "/test/c.txt",
+                "/test/d.txt",
+              ]),
+              toolOutput: { type: "tool-result" },
+            });
+            await onChange({
+              toolCall: makeBashWriteCall(["/test/d.txt"]),
+              toolOutput: { type: "tool-result" },
+            });
+            return completeGenerateTextStep(
+              options,
+              makeGenerateTextResult({ text: "response text" }),
+            );
+          },
+        );
+
+        await runTurn("edit files");
+
+        assert.deepStrictEqual(getParentMailBodies("parent-session"), [
+          "Changed /test/a.txt, /test/b.txt, /test/c.txt, /test/d.txt.",
+          "Finished: response text",
+        ]);
+      });
+
+      it("reports the files of a failed tool call", async () => {
+        mock.method(
+          aiDeps,
+          "generateText",
+          async (options: Record<string, unknown>) => {
+            const onChange = getToolExecutionEndCallback(options);
+            await onChange({
+              toolCall: makeBashWriteCall(["/test/a.txt"]),
+              toolOutput: { type: "tool-error" },
+            });
+            return completeGenerateTextStep(options, makeGenerateTextResult());
+          },
+        );
+
+        await runTurn("edit file");
+
+        assert.deepStrictEqual(getParentMailBodies("parent-session"), [
+          "Changed /test/a.txt.",
+          "Finished: response text",
+        ]);
+      });
+
+      it("reports nothing for a step that changed no files", async () => {
+        mock.method(
+          aiDeps,
+          "generateText",
+          async (options: Record<string, unknown>) => {
+            const onChange = getToolExecutionEndCallback(options);
+            await onChange({
+              toolCall: {
+                toolName: "bash",
+                toolCallId: "call-1",
+                input: {
+                  fileSystemAccessType: "read",
+                  command: "ls",
+                },
+              },
+              toolOutput: { type: "tool-result" },
+            });
+            return completeGenerateTextStep(options, makeGenerateTextResult());
+          },
+        );
+
+        await runTurn("list files");
+
+        assert.deepStrictEqual(getParentMailBodies("parent-session"), [
+          "Finished: response text",
+        ]);
+      });
+
+      it("reports a failed turn", async () => {
+        mock.method(aiDeps, "generateText", () =>
+          Promise.reject(new Error("api down")),
+        );
+
+        await runTurn("hello");
+
+        assert.deepStrictEqual(getParentMailBodies("parent-session"), [
+          "Failed: api down",
+        ]);
+      });
+
+      it("keeps the turn when the report cannot be written", async () => {
+        mockFailingDatabase();
+        mock.method(
+          aiDeps,
+          "generateText",
+          async (options: Record<string, unknown>) => {
+            await getToolExecutionEndCallback(options)({
+              toolCall: makeBashWriteCall(["/test/a.txt"]),
+              toolOutput: { type: "tool-result" },
+            });
+            return completeGenerateTextStep(
+              options,
+              makeGenerateTextResult({ text: "response text" }),
+            );
+          },
+        );
+
+        assert.strictEqual(await runTurn("hello"), "response text");
+        assert.deepStrictEqual(listNewMail("parent-session"), null);
+      });
+
+      it("reports an empty answer without a trailing colon", async () => {
+        mock.method(aiDeps, "generateText", () =>
+          Promise.resolve(makeGenerateTextResult({ text: "" })),
+        );
+
+        await runTurn("hello");
+
+        assert.deepStrictEqual(getParentMailBodies("parent-session"), [
+          "Finished.",
+        ]);
+      });
+
+      it("reports no changes from a read-only session", async () => {
+        actions.terminal.setIsReadOnly(true);
+        mock.method(
+          aiDeps,
+          "generateText",
+          async (options: Record<string, unknown>) => {
+            await getToolExecutionEndCallback(options)({
+              toolCall: makeBashWriteCall(["/test/a.txt"]),
+              toolOutput: { type: "tool-result" },
+            });
+            return completeGenerateTextStep(
+              options,
+              makeGenerateTextResult({ text: "response text" }),
+            );
+          },
+        );
+
+        await runTurn("try to edit");
+
+        assert.deepStrictEqual(getParentMailBodies("parent-session"), [
+          "Finished: response text",
+        ]);
+      });
+
+      it("reports nothing from a blocking subagent", async () => {
+        actions.terminal.setIsBlocking(true);
+        mock.method(
+          aiDeps,
+          "generateText",
+          async (options: Record<string, unknown>) => {
+            const onChange = getToolExecutionEndCallback(options);
+            await onChange({
+              toolCall: makeBashWriteCall(["/test/a.txt"]),
+              toolOutput: { type: "tool-result" },
+            });
+            return completeGenerateTextStep(options, makeGenerateTextResult());
+          },
+        );
+
+        await runTurn("edit file");
+
+        assert.deepStrictEqual(listNewMail("parent-session"), []);
       });
     });
 

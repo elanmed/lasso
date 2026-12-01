@@ -22,13 +22,13 @@ export interface SubagentTaskResult {
 }
 
 export function buildSubagentCommand({
+  mode,
   model,
   readOnly,
-  waitForMail,
 }: {
+  mode: "blocking" | "non-blocking";
   model: string;
   readOnly: boolean;
-  waitForMail: boolean;
 }) {
   const execPath = shellQuote(processDeps.execPath());
   const scriptPath = processDeps.scriptPath();
@@ -37,10 +37,11 @@ export function buildSubagentCommand({
     execPath,
     ...script,
     "--headless",
-    ...(waitForMail ? ["--wait-for-mail"] : []),
+    ...(mode === "non-blocking" ? ["--wait-for-mail"] : []),
     "--model",
     shellQuote(model),
     ...(readOnly ? ["--read-only"] : []),
+    ...(mode === "blocking" ? ["--blocking"] : []),
   ].join(" ");
 }
 
@@ -51,7 +52,7 @@ export function launchNonBlockingSubagent({
 }: SubagentTask) {
   const sessionId = getShortId();
   const processId = runInBackground(
-    buildSubagentCommand({ model, readOnly, waitForMail: true }),
+    buildSubagentCommand({ mode: "non-blocking", model, readOnly }),
     {
       stdin: getSubagentPrompt({
         access: readOnly ? "read-only" : "read-write",
@@ -75,7 +76,7 @@ export async function runSubagentTask(
 ): Promise<SubagentTaskResult> {
   const startResult = tryCatch(() =>
     runInBackground(
-      buildSubagentCommand({ model, readOnly, waitForMail: false }),
+      buildSubagentCommand({ mode: "blocking", model, readOnly }),
       {
         stdin: prompt,
         env: { LASSO_PARENT_SESSION_ID: getState().session.sessionId },

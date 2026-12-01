@@ -1,9 +1,15 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
-import { purgeExpiredMail, readSessionMail, sendMail } from "./mail.ts";
+import {
+  purgeExpiredMail,
+  readSessionMail,
+  reportToParent,
+  sendMail,
+} from "./mail.ts";
 import { registerSession } from "./sessions.ts";
 import { listNewMail, setLastReadMailId } from "./storage.ts";
-import { setupTestContext } from "./test-helpers.ts";
+import { actions } from "./state.ts";
+import { setupTestContext, testProcessEnv } from "./test-helpers.ts";
 
 describe("messages", () => {
   beforeEach(() => {
@@ -35,6 +41,47 @@ describe("messages", () => {
         2,
       );
     });
+  });
+});
+
+describe("reportToParent", () => {
+  beforeEach(() => {
+    setupTestContext();
+    mock.method(Date, "now", () => 1_000);
+    registerSession("test-uuid");
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("sends the note to the parent session", () => {
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+
+    assert.strictEqual(reportToParent("Started."), true);
+    assert.deepStrictEqual(listNewMail("parent-session"), [
+      {
+        id: 1,
+        senderSessionId: "test-uuid",
+        recipients: ["parent-session"],
+        body: "Started.",
+        createdAt: 1_000,
+      },
+    ]);
+  });
+
+  it("sends nothing without a parent session", () => {
+    assert.strictEqual(reportToParent("Started."), false);
+    assert.deepStrictEqual(readSessionMail("test-uuid"), []);
+  });
+
+  it("sends nothing from a blocking subagent", () => {
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    actions.terminal.setIsBlocking(true);
+
+    assert.strictEqual(reportToParent("Started."), false);
+    assert.deepStrictEqual(listNewMail("parent-session"), []);
+    assert.deepStrictEqual(readSessionMail("test-uuid"), []);
   });
 });
 

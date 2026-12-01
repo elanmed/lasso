@@ -116,6 +116,7 @@ interface TerminalState {
   loadingStateFrameIdx: number;
   isNonBlockingProcessOngoing: boolean;
   isExecutingUserInput: boolean;
+  isBlocking: boolean;
   isHeadless: boolean;
   isInitializing: boolean;
   isReadOnly: boolean;
@@ -201,6 +202,7 @@ const createInitialState = (): State => ({
     editorInputValue: null,
     isNonBlockingProcessOngoing: false,
     isExecutingUserInput: false,
+    isBlocking: false,
     isHeadless: false,
     isInitializing: false,
     isReadOnly: false,
@@ -393,6 +395,9 @@ export const actions = {
     },
     setIsReadOnly(isReadOnly: boolean) {
       state.terminal.isReadOnly = isReadOnly;
+    },
+    setIsBlocking(isBlocking: boolean) {
+      state.terminal.isBlocking = isBlocking;
     },
     setIsHeadless(isHeadless: boolean) {
       state.terminal.isHeadless = isHeadless;

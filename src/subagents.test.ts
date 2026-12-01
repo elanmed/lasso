@@ -39,8 +39,9 @@ describe("subagents", () => {
         assert.strictEqual(
           buildSubagentCommand({
             model: "test-model",
+            mode: "non-blocking",
+
             readOnly: false,
-            waitForMail: true,
           }),
           "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --model 'test-model'",
         );
@@ -50,8 +51,9 @@ describe("subagents", () => {
         assert.strictEqual(
           buildSubagentCommand({
             model: "test-model",
+            mode: "non-blocking",
+
             readOnly: true,
-            waitForMail: true,
           }),
           "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --model 'test-model' --read-only",
         );
@@ -64,10 +66,11 @@ describe("subagents", () => {
       assert.strictEqual(
         buildSubagentCommand({
           model: "test-model",
+          mode: "blocking",
+
           readOnly: false,
-          waitForMail: false,
         }),
-        "'/usr/local/bin/lasso' --headless --model 'test-model'",
+        "'/usr/local/bin/lasso' --headless --model 'test-model' --blocking",
       );
     });
 
@@ -80,8 +83,9 @@ describe("subagents", () => {
       assert.strictEqual(
         buildSubagentCommand({
           model: "test-model",
+          mode: "non-blocking",
+
           readOnly: false,
-          waitForMail: true,
         }),
         "'/usr/local/bin/lasso' --headless --wait-for-mail --model 'test-model'",
       );
@@ -150,7 +154,8 @@ describe("subagents", () => {
       });
       assert.deepStrictEqual(spawnCalls, [
         {
-          command: "'/usr/local/bin/lasso' --headless --model 'test-model'",
+          command:
+            "'/usr/local/bin/lasso' --headless --model 'test-model' --blocking",
           options: {
             shell: "/bin/bash",
             detached: true,
