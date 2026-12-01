@@ -22,7 +22,7 @@ Grilling, 2026-11-30. The prompt rewrite that introduced `## [lasso] Mail` assum
 
 A note body starts with the event word in plain text: `Started.`, `Changed src/a.ts, src/b.ts.`, `Finished: <answer>`. There is no tag that separates Harness notes from Agent notes, because the parent **Session** does not need that separation: the sender session ID already names the child, and the event word cannot describe an opinion. A tag would also suggest a guarantee that does not exist, since any **Agent** can write one.
 
-One change note per **Turn** step, not per Tool call and not per Turn. Parallel Tool calls in one model call become one note, and a long Turn stays visible. A note lists at most 3 paths in order, then `and N more`.
+One change note per **Turn** step, not per Tool call and not per Turn. Parallel Tool calls in one model call become one note, and a long Turn stays visible. A note lists every path of the step, in order.
 
 The `Finished` note carries the answer exactly as the **Agent** wrote it. Mail display still cuts a note to 4 lines on the terminal, so the human view stays small while the **Conversation** receives the whole text.
 
