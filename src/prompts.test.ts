@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
-  getBaseAgentPrompt,
+  getMainAgentPrompt,
   getConversationSummaryPrompt,
   getMergeSummariesPrompt,
   getSubagentPrompt,
@@ -9,7 +9,7 @@ import {
 import { makeFakeMcpClient } from "./test-helpers.ts";
 
 describe("prompts", () => {
-  const baseAgentPromptExpectation = (
+  const mainAgentPromptExpectation = (
     mcpServersLis: string,
     subagentModelsLis = "",
   ) =>
@@ -29,7 +29,7 @@ describe("prompts", () => {
       "## [lasso] Mail",
       "",
       "- Mail: a note one session sends to another, addressed by session id, written with `send_mail({ recipients, body })`; ids come from `list_sessions` and a launch result",
-      "- The harness mails you when a subagent you launched starts, when a step of its turn changed files, and when it finishes, so never ask a subagent for reports",
+      "- The harness mails you when a subagent you launched starts, when a step of its turn changed files, and when it finishes - do not ask a subagent for reports",
       "- Mail a non-blocking subagent to steer it: a new instruction, a correction, or a decision it is waiting on",
       "- Do not mail a blocking subagent: its answer arrives as the tool result, and it reads no mail",
       "- Read your inbox before touching a file another session announced it would change",
@@ -99,20 +99,20 @@ describe("prompts", () => {
     ].join("\n");
 
   describe("system prompts", () => {
-    it("formats the base agent prompt exactly", () => {
+    it("formats the main agent prompt exactly", () => {
       assert.strictEqual(
-        getBaseAgentPrompt({ mcpClients: {}, subagentModels: [] }),
-        baseAgentPromptExpectation("No available MCP servers"),
+        getMainAgentPrompt({ mcpClients: {}, subagentModels: [] }),
+        mainAgentPromptExpectation("No available MCP servers"),
       );
     });
 
     it("lists available subagent models in the base agent prompt", () => {
       assert.strictEqual(
-        getBaseAgentPrompt({
+        getMainAgentPrompt({
           mcpClients: {},
           subagentModels: ["fast-model", "strong-model"],
         }),
-        baseAgentPromptExpectation(
+        mainAgentPromptExpectation(
           "No available MCP servers",
           "- fast-model\n- strong-model",
         ),
@@ -122,20 +122,20 @@ describe("prompts", () => {
     describe("mcp servers", () => {
       it("formats the base agent prompt with mcp server bullets", () => {
         assert.strictEqual(
-          getBaseAgentPrompt({
+          getMainAgentPrompt({
             mcpClients: {
               alpha: makeFakeMcpClient(),
               beta: makeFakeMcpClient(),
             },
             subagentModels: [],
           }),
-          baseAgentPromptExpectation("- alpha\n- beta"),
+          mainAgentPromptExpectation("- alpha\n- beta"),
         );
       });
 
       it("lists server instructions in the base agent prompt", () => {
         assert.strictEqual(
-          getBaseAgentPrompt({
+          getMainAgentPrompt({
             mcpClients: {
               alpha: makeFakeMcpClient({
                 instructions: "Call the alpha tool for edits.",
@@ -143,7 +143,7 @@ describe("prompts", () => {
             },
             subagentModels: [],
           }),
-          baseAgentPromptExpectation(
+          mainAgentPromptExpectation(
             "- alpha\n  Instructions: Call the alpha tool for edits.",
           ),
         );
@@ -151,8 +151,8 @@ describe("prompts", () => {
 
       it("uses No available MCP servers as the list when there are none", () => {
         assert.strictEqual(
-          getBaseAgentPrompt({ mcpClients: {}, subagentModels: [] }),
-          baseAgentPromptExpectation("No available MCP servers"),
+          getMainAgentPrompt({ mcpClients: {}, subagentModels: [] }),
+          mainAgentPromptExpectation("No available MCP servers"),
         );
       });
     });

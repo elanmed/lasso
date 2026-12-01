@@ -1,6 +1,6 @@
 import { removeMediaReplacer, decimalToPercent, stringify } from "./utils.ts";
 import { getState } from "./state.ts";
-import { getBaseAgentPrompt } from "./prompts.ts";
+import { getMainAgentPrompt } from "./prompts.ts";
 import {
   dedicatedSummaryRatio,
   maxTokenCountPerSummary,
@@ -54,7 +54,7 @@ export function stringifyMessages(messages: ModelMessage[]) {
 
 export function getSystemContent() {
   return [
-    getBaseAgentPrompt({
+    getMainAgentPrompt({
       mcpClients: getState().mcp.clients,
       subagentModels: getState().config.subagentModels,
     }),
@@ -171,7 +171,7 @@ export function getTokensByArea(): TokensByArea {
     context: strToApproxTokens(getState().content.contextStr),
     tools: strToApproxTokens(stringifyTools()),
     basePrompt: strToApproxTokens(
-      getBaseAgentPrompt({
+      getMainAgentPrompt({
         mcpClients: getState().mcp.clients,
         subagentModels: getState().config.subagentModels,
       }),

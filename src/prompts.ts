@@ -95,7 +95,7 @@ const webSearchLis = `- When using the \`web_fetch_html\` or \`web_fetch_json\` 
   - \`https://search.marginalia.nu/search?query=<url-encoded query>\` (use with \`web_fetch_html\`)
   - \`https://en.wikipedia.org/w/index.php?search=<url-encoded query>\` (use with \`web_fetch_html\`)`;
 
-export const getBaseAgentPrompt = ({
+export const getMainAgentPrompt = ({
   mcpClients,
   subagentModels,
 }: {

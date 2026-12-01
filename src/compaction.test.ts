@@ -118,7 +118,7 @@ describe("compaction", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 28_037,
           stale: false,
-          charLength: 9130,
+          charLength: 9129,
         });
       });
 
@@ -358,9 +358,9 @@ describe("compaction", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 28_064,
+          value: 28_063,
           stale: false,
-          charLength: 9210,
+          charLength: 9209,
         });
         assert.strictEqual(withMcpTools > withoutMcpTools, true);
       });
@@ -512,7 +512,7 @@ describe("compaction", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 28_037,
           stale: false,
-          charLength: 9130,
+          charLength: 9129,
         });
         assert.deepStrictEqual(getState().usage.modelUsageForSession, {
           "claude-sonnet-4-20250514": [
@@ -563,7 +563,7 @@ describe("compaction", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 28_037,
           stale: false,
-          charLength: 9130,
+          charLength: 9129,
         });
       });
 
@@ -637,7 +637,7 @@ describe("compaction", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 25,
           stale: false,
-          charLength: 9250,
+          charLength: 9249,
         });
         const compactionCall = calls[0];
         assert(compactionCall !== undefined);
@@ -908,7 +908,7 @@ describe("compaction", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 3867,
           stale: false,
-          charLength: 9203,
+          charLength: 9202,
         });
       });
 
@@ -971,7 +971,7 @@ describe("compaction", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 4052,
           stale: false,
-          charLength: 9207,
+          charLength: 9206,
         });
       });
     });

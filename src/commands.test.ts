@@ -1359,7 +1359,7 @@ second
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
         value: 3023,
         stale: true,
-        charLength: 9072,
+        charLength: 9071,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,

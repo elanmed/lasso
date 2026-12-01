@@ -25,7 +25,7 @@ import {
 } from "./tokens.ts";
 import { actions, getState } from "./state.ts";
 import { processDeps } from "./deps.ts";
-import { getBaseAgentPrompt } from "./prompts.ts";
+import { getMainAgentPrompt } from "./prompts.ts";
 import {
   setupTestContext,
   mockStdoutWrites,
@@ -118,7 +118,7 @@ describe("state", () => {
       actions.content.setAvailableSkillsStr("skills body");
       assert.strictEqual(
         getSystemContent(),
-        `${getBaseAgentPrompt({ mcpClients: {}, subagentModels: [] })}
+        `${getMainAgentPrompt({ mcpClients: {}, subagentModels: [] })}
 
 ctx body
 
@@ -186,7 +186,7 @@ describe("getRequestInputCharLength", () => {
   });
 
   it("counts serialized messages and input overhead characters", () => {
-    assert.strictEqual(getRequestInputCharLength(), 9105);
+    assert.strictEqual(getRequestInputCharLength(), 9104);
   });
 });
 
