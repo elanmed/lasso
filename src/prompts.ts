@@ -103,6 +103,7 @@ ${corePrinciplesHeading}
 - After a successful file-modifying tool (bash with fileSystemAccessType create-update-delete): the CLI auto-outputs a diff. Do NOT repeat the code, file contents, or a diff of the change in your response — summarize in prose only. Verification via a targeted read (e.g. sed -n) is fine, but don't re-echo what the diff already showed
 - Bash: multi-line commands must use real newlines, not \`;\` separators — the command is printed to the user
 - Mail: send a note to another session, including a non-blocking subagent you launched, with the \`send_mail\` tool; read your inbox before touching a file one of them announced
+  - The harness mails you when a subagent starts, changes files and finishes, so do not ask a subagent for reports; mail it to steer it
 
 ${webSearchHeadingTwo}
 
@@ -130,15 +131,19 @@ const getSubagentRoleLi = (access: "read-only" | "read-write") => {
   return `- You are a subagent with read-write access.`;
 };
 
-const subagentMailLis = `- Mail: your parent session reads mail, not your logs. Before you change any file, announce the files you intend to change, and read your inbox before touching a file another subagent has announced. At the end of each turn, report what you changed and what you need from your parent next, in under 100 words.`;
+const getSubagentMailLis = (parentSessionId: string) =>
+  `- Mail: your parent session reads mail, not your logs. Before you change any file, announce the files you intend to change, and read your inbox before touching a file another subagent has announced.
+- Your parent session id is ${parentSessionId}; mail it with the \`send_mail\` tool only to ask or to steer, because the harness reports your start, your file changes and your finish.`;
 
 export const getSubagentPrompt = ({
   access,
   mcpClients,
+  parentSessionId,
   task,
 }: {
   access: "read-only" | "read-write";
   mcpClients: MCPClients;
+  parentSessionId: string;
   task: string;
 }) => `${headingOne}
 
@@ -146,7 +151,7 @@ ${corePrinciplesHeading}
 
 ${getSubagentRoleLi(access)}
 
-${subagentMailLis}
+${getSubagentMailLis(parentSessionId)}
 
 ${webSearchHeadingTwo}
 

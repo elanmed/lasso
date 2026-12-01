@@ -16,6 +16,7 @@ import {
   makeCliOptions,
   makeGenerateTextResult,
   mockGenerateTextResults,
+  mockHeadlessTask,
   mockProcessExit,
   mockSetInterval,
   mockStderrWrites,
@@ -50,6 +51,12 @@ describe("applyCliOptions", () => {
     applyCliOptions(makeCliOptions({ model: null, readOnly: true }));
 
     assert.strictEqual(getState().terminal.isReadOnly, true);
+  });
+
+  it("marks the session silent when asked", () => {
+    applyCliOptions(makeCliOptions({ model: null, silent: true }));
+
+    assert.strictEqual(getState().terminal.isSilent, true);
   });
 
   it("sets the model when one is given", () => {
@@ -91,17 +98,10 @@ describe("runHeadlessAndExit", () => {
   });
 
   it("writes the answer to stdout and exits zero", async () => {
-    testFs._files.set(
-      getGlobalConfigPath(),
-      JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
-    );
     const getWrites = mockStdoutWrites();
     const getStderrWrites = mockStderrWrites();
     const exitMock = mockProcessExit();
-    mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
-    mock.method(aiDeps, "generateText", () =>
-      Promise.resolve(makeGenerateTextResult({ text: "the answer" })),
-    );
+    mockHeadlessTask();
 
     await assert.rejects(
       runHeadlessAndExit(makeCliOptions()),
@@ -112,6 +112,25 @@ describe("runHeadlessAndExit", () => {
     assert.deepStrictEqual(getStderrWrites(), []);
     assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
     assert.strictEqual(getState().config.model, "main-model");
+  });
+
+  it("writes nothing to stdout when the run is silent", async () => {
+    const getWrites = mockStdoutWrites();
+    const exitMock = mockProcessExit();
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    mockHeadlessTask();
+
+    await assert.rejects(
+      runHeadlessAndExit(makeCliOptions({ silent: true })),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(getWrites(), []);
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
+    assert.deepStrictEqual(getParentMailBodies("parent-session"), [
+      "Started.",
+      "Finished: the answer",
+    ]);
   });
 
   it("reports its start, its changes and its finish to the parent", async () => {
@@ -151,17 +170,10 @@ describe("runHeadlessAndExit", () => {
   });
 
   it("reports nothing as a blocking subagent", async () => {
-    testFs._files.set(
-      getGlobalConfigPath(),
-      JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
-    );
     mockStdoutWrites();
     mockProcessExit();
     testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
-    mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
-    mock.method(aiDeps, "generateText", () =>
-      Promise.resolve(makeGenerateTextResult({ text: "the answer" })),
-    );
+    mockHeadlessTask();
 
     await assert.rejects(
       runHeadlessAndExit(makeCliOptions({ blocking: true })),
@@ -172,15 +184,8 @@ describe("runHeadlessAndExit", () => {
   });
 
   it("registers the headless session under its parent", async () => {
-    testFs._files.set(
-      getGlobalConfigPath(),
-      JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
-    );
     mockProcessExit();
-    mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
-    mock.method(aiDeps, "generateText", () =>
-      Promise.resolve(makeGenerateTextResult({ text: "the answer" })),
-    );
+    mockHeadlessTask();
     testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
 
     await assert.rejects(
@@ -240,6 +245,37 @@ describe("runHeadlessAndExit with wait-for-mail", () => {
 
     assert.deepStrictEqual(getWrites(), ["the answer", "the reply"]);
     assert.deepStrictEqual(getStderrWrites(), []);
+    expectSigtermExit();
+  });
+
+  it("writes no mail answer to stdout when the child is silent", async () => {
+    const getWrites = mockStdoutWrites();
+    mockProcessExit();
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    mockGenerateTextResults([{ text: "the answer" }, { text: "the reply" }]);
+    const callbacks = mockSetInterval();
+    sendMail({
+      senderSessionId: "other-session",
+      recipients: ["test-uuid"],
+      body: "how goes it",
+    });
+
+    runHeadlessAndExit(
+      makeCliOptions({ silent: true, waitForMail: true }),
+    ).catch(() => undefined);
+    await waitUntil(() => callbacks.length === 2);
+
+    const poll = callbacks[1];
+    assert(poll !== undefined);
+    poll();
+    await waitUntil(() => getParentMailBodies("parent-session")?.length === 3);
+
+    assert.deepStrictEqual(getWrites(), []);
+    assert.deepStrictEqual(getParentMailBodies("parent-session"), [
+      "Started.",
+      "Finished: the answer",
+      "Finished: the reply",
+    ]);
     expectSigtermExit();
   });
 

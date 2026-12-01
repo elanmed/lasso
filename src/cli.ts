@@ -7,6 +7,7 @@ export interface CliOptions {
   headless: boolean;
   model: string | null;
   readOnly: boolean;
+  silent: boolean;
   waitForMail: boolean;
 }
 
@@ -15,6 +16,7 @@ const cliOptionDefs = {
   headless: { type: "boolean" },
   model: { type: "string" },
   "read-only": { type: "boolean" },
+  silent: { type: "boolean" },
   "wait-for-mail": { type: "boolean" },
 } as const;
 
@@ -27,12 +29,14 @@ function parseCliOptions(argv: string[]): CliOptions {
   });
 
   const waitForMail = values["wait-for-mail"] === true;
+  const silent = values.silent === true;
 
   return {
     blocking: values.blocking === true,
-    headless: values.headless === true || waitForMail,
+    headless: values.headless === true || silent || waitForMail,
     model: values.model ?? null,
     readOnly: values["read-only"] === true,
+    silent,
     waitForMail,
   };
 }

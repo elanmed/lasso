@@ -1299,7 +1299,7 @@ describe("tools", () => {
       assert.deepStrictEqual(spawnCalls, [
         {
           command:
-            "'/usr/local/bin/lasso' --headless --wait-for-mail --model 'subagent-model'",
+            "'/usr/local/bin/lasso' --headless --wait-for-mail --silent --model 'subagent-model'",
           options: {
             shell: "/bin/bash",
             detached: true,
@@ -1325,7 +1325,7 @@ describe("tools", () => {
       assert.deepStrictEqual(
         spawnCalls.map((call) => call.command),
         [
-          "'/usr/local/bin/lasso' --headless --wait-for-mail --model 'subagent-model' --read-only",
+          "'/usr/local/bin/lasso' --headless --wait-for-mail --silent --model 'subagent-model' --read-only",
         ],
       );
     });

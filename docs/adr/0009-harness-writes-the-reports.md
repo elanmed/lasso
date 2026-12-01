@@ -1,0 +1,17 @@
+# The harness writes the reports, and the prompt stops asking
+
+Reporting was a prompt duty. Every non-blocking **Subagent** was told to acknowledge its launch, note each change and report its finish, and every parent was told to ask for exactly that, so a model that forgot left its parent unable to tell a running child from a stuck one — and a model that remembered spent a **Turn**'s worth of tokens writing facts the harness already had. The harness knows all three events for free: registration, each step boundary, and the end of the **Turn**. `reportToParent` in `mail.ts` sends one note to the parent **Session** from `LASSO_PARENT_SESSION_ID`, and sends nothing when the session has no parent or runs with `--blocking`. `initInbox` writes `Started.` once the session's row exists so the parent can answer at once; `turn.ts` flushes one `Changed a.ts, b.ts.` note per step from the paths of that step's `create-update-delete` `bash` calls, successful or failed; and the end of the **Turn** writes `Finished: <answer>` or `Failed: <message>`.
+
+The prompt keeps only what the model must do itself: read mail, never poll, and treat mail as the way to steer and be steered. The parent's **Mail** li says the harness reports a subagent's start, changes and finish, so it does not ask a subagent for reports; it mails the child to steer it. The child keeps the announce-before-you-change li, because intent is what the harness cannot see, and gains the parent's session id with one rule attached: mail it only to ask or to steer. `--silent` goes on every non-blocking launch, so the child writes nothing to stdout and its `Finished` note is the only copy of its answer.
+
+## Considered Options
+
+- **Leave reporting to the prompt** — what the first version did. It costs a Turn's tokens per report, and it fails silently: a child that never mails is indistinguishable from a child that is thinking, which is the exact confusion the reporting was for.
+- **Tag each note `[ack]`/`[changed]`/`[finished]`** — rejected. The sender session id already names the child and the event word cannot describe an opinion, so a tag buys nothing while implying an authorship boundary that does not exist: any **Agent** can write one.
+- **One note per Tool call** — a thirty-edit Turn becomes thirty notes to read and thirty rows to store. One per step batches parallel calls and still reports during a long Turn.
+- **A heartbeat instead of a start note** — rejected. The **Session registry** already shows liveness, and a heartbeat says nothing about what the child is doing.
+- **Printing the child's answers to its own stdout for the parent to read** — rejected once the child reports its finish, because two copies of an answer means the parent reads a stale one; `--silent` makes the note the only copy.
+
+## Consequences
+
+A **Blocking subagent** never sends a **Report**: its parent is parked inside the Tool call that will return the answer, so a note would arrive after the result and say less. Neither does a session without a parent, which is why the top-level session needs no special case. Every send is best-effort — storage prints its own diagnostic to stderr and the caller ignores the result — so a Mail failure cannot fail a **Turn** or a Tool call. The prompt lis that told a child to report are gone, which is what keeps the model from double-reporting; the cost is that the harness's wording is now the only report a parent gets, so a change to it edits `mail.ts` rather than a prompt.

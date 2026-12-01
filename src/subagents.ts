@@ -37,7 +37,7 @@ export function buildSubagentCommand({
     execPath,
     ...script,
     "--headless",
-    ...(mode === "non-blocking" ? ["--wait-for-mail"] : []),
+    ...(mode === "non-blocking" ? ["--wait-for-mail", "--silent"] : []),
     "--model",
     shellQuote(model),
     ...(readOnly ? ["--read-only"] : []),
@@ -57,6 +57,7 @@ export function launchNonBlockingSubagent({
       stdin: getSubagentPrompt({
         access: readOnly ? "read-only" : "read-write",
         mcpClients: getState().mcp.clients,
+        parentSessionId: getState().session.sessionId,
         task: prompt,
       }),
       env: {

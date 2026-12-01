@@ -99,6 +99,7 @@ export const print = {
     buildColorPrint()(text, "none", opts),
   headless: (text: string) => {
     if (text === "") return;
+    if (getState().terminal.isSilent) return;
     processDeps.stdout.write(text);
   },
 };

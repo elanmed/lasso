@@ -937,7 +937,7 @@ describe("fence", () => {
         fencePrint("Output", { showSessionInfo: true });
 
         assert.deepStrictEqual(getWrites(), [
-          `${GREY}━━ ${BOLD}Output${BOLD_RESET} (500ms) (0 tokens in session) (2.243% of context window) ━━${RESET}\n`,
+          `${GREY}━━ ${BOLD}Output${BOLD_RESET} (500ms) (0 tokens in session) (2.278% of context window) ━━${RESET}\n`,
         ]);
       });
 
@@ -1336,6 +1336,18 @@ describe("headless output", () => {
 
     assert.deepStrictEqual(getWrites(), ["the answer"]);
     assert.deepStrictEqual(getStderrWrites(), []);
+  });
+
+  it("writes nothing to stdout when the session is silent", () => {
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
+    actions.terminal.setIsSilent(true);
+
+    print.headless("the answer");
+    print.error("a failure");
+
+    assert.deepStrictEqual(getWrites(), []);
+    assert.deepStrictEqual(getStderrWrites(), [`${RED}‼ a failure${RESET}\n`]);
   });
 
   it("writes nothing for an empty answer", () => {

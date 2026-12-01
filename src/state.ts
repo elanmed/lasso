@@ -121,6 +121,7 @@ interface TerminalState {
   isInitializing: boolean;
   isReadOnly: boolean;
   isRecording: boolean;
+  isSilent: boolean;
   bufferedStdoutWhileEditorOpen: string;
   stdoutTail: string;
   editorInputValue: string | null;
@@ -207,6 +208,7 @@ const createInitialState = (): State => ({
     isInitializing: false,
     isReadOnly: false,
     isRecording: false,
+    isSilent: false,
     stdoutTail: "",
     rl: null,
     loadingStateTimeout: null,
@@ -392,6 +394,9 @@ export const actions = {
     },
     setIsExecutingUserInput(isExecutingUserInput: boolean) {
       state.terminal.isExecutingUserInput = isExecutingUserInput;
+    },
+    setIsSilent(isSilent: boolean) {
+      state.terminal.isSilent = isSilent;
     },
     setIsReadOnly(isReadOnly: boolean) {
       state.terminal.isReadOnly = isReadOnly;

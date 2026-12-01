@@ -15,6 +15,7 @@ describe("parseCliArgs", () => {
       headless: false,
       model: null,
       readOnly: false,
+      silent: false,
       waitForMail: false,
     });
   });
@@ -25,6 +26,7 @@ describe("parseCliArgs", () => {
       headless: true,
       model: null,
       readOnly: false,
+      silent: false,
       waitForMail: false,
     });
   });
@@ -35,6 +37,18 @@ describe("parseCliArgs", () => {
       headless: false,
       model: null,
       readOnly: false,
+      silent: false,
+      waitForMail: false,
+    });
+  });
+
+  it("reads --silent and implies headless", () => {
+    assert.deepStrictEqual(parseCliArgs(["--silent"]), {
+      blocking: false,
+      headless: true,
+      model: null,
+      readOnly: false,
+      silent: true,
       waitForMail: false,
     });
   });
@@ -45,6 +59,7 @@ describe("parseCliArgs", () => {
       headless: true,
       model: null,
       readOnly: false,
+      silent: false,
       waitForMail: true,
     });
   });
@@ -55,6 +70,7 @@ describe("parseCliArgs", () => {
       headless: false,
       model: "other-model",
       readOnly: false,
+      silent: false,
       waitForMail: false,
     });
   });
@@ -67,6 +83,7 @@ describe("parseCliArgs", () => {
         headless: true,
         model: "other-model",
         readOnly: true,
+        silent: false,
         waitForMail: false,
       },
     );
@@ -106,6 +123,7 @@ describe("getCliOptionsOrExit", () => {
         headless: true,
         model: "other-model",
         readOnly: false,
+        silent: false,
         waitForMail: false,
       },
     );

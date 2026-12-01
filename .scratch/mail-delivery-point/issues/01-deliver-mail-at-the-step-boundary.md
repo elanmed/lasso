@@ -1,7 +1,7 @@
 # Deliver Mail at the Turn's step boundary
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -60,3 +60,7 @@ Rejected along the way: a mid-turn interrupt (unwinds a tool call at an arbitrar
 See `docs/adr/0008-deliver-mail-at-the-step-boundary.md`.
 
 Re-run `./agent-pnpm-run.sh ci` and `./agent-pnpm-run.sh cloc`; update the README line counts if either has crossed a nearest-100 boundary.
+
+## Answer
+
+2026-12-01 — Verified against the tree and closed. `runTurn(userInput: string | null)` appends no user message for `null` and passes `""` to `maybeCompact` at step 0; `prepareStep` calls `inbox.stageMail` before every step, appends the batch as one user-role message and moves the cursor to the last id of the batch; the poller resolves `mail` or `storageFailed` and delivers nothing; `resolveNextInput` returns `input`, `wake` or `none`, with `wake` running `runTurn(null)`; the headless mail loop keeps only its wake and its print, and `pendingInboxMailId` and `confirmInboxDelivery` are gone. `send_mail`'s description says sessions read mail at their next turn step.

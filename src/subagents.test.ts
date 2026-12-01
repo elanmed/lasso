@@ -43,7 +43,7 @@ describe("subagents", () => {
 
             readOnly: false,
           }),
-          "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --model 'test-model'",
+          "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --silent --model 'test-model'",
         );
       });
 
@@ -55,7 +55,7 @@ describe("subagents", () => {
 
             readOnly: true,
           }),
-          "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --model 'test-model' --read-only",
+          "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --silent --model 'test-model' --read-only",
         );
       });
     });
@@ -87,7 +87,7 @@ describe("subagents", () => {
 
           readOnly: false,
         }),
-        "'/usr/local/bin/lasso' --headless --wait-for-mail --model 'test-model'",
+        "'/usr/local/bin/lasso' --headless --wait-for-mail --silent --model 'test-model'",
       );
     });
   });
@@ -111,7 +111,7 @@ describe("subagents", () => {
       assert.deepStrictEqual(spawnCalls, [
         {
           command:
-            "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --model 'test-model' --read-only",
+            "'/usr/local/bin/node' '/repo/src/index.ts' --headless --wait-for-mail --silent --model 'test-model' --read-only",
           options: {
             shell: "/bin/bash",
             detached: true,
@@ -129,6 +129,7 @@ describe("subagents", () => {
         getSubagentPrompt({
           access: "read-only",
           mcpClients: {},
+          parentSessionId: "test-uuid",
           task: "port the parser",
         }),
       ]);

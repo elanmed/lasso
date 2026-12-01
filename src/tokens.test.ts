@@ -139,11 +139,11 @@ describe("getRequestInputOverheadTokensApprox", () => {
   });
 
   it("sums the approx of system content and tools", () => {
-    assert.strictEqual(getRequestInputOverheadTokensApprox(), 2872);
+    assert.strictEqual(getRequestInputOverheadTokensApprox(), 2917);
   });
 
   it("takes tools into account when computing the input overhead approx", () => {
-    assert.strictEqual(getApproxRequestInputTokens(), 2872);
+    assert.strictEqual(getApproxRequestInputTokens(), 2917);
   });
 
   it("combines system content and tools for input overhead", () => {
@@ -186,7 +186,7 @@ describe("getRequestInputCharLength", () => {
   });
 
   it("counts serialized messages and input overhead characters", () => {
-    assert.strictEqual(getRequestInputCharLength(), 8651);
+    assert.strictEqual(getRequestInputCharLength(), 8787);
   });
 });
 
@@ -198,7 +198,7 @@ describe("getApproxRequestInputTokens", () => {
 
   it("sums messages approx with the system instructions approx", () => {
     actions.conversation.setMessages([{ role: "user", content: "hello" }]);
-    assert.strictEqual(getApproxRequestInputTokens(), 2883);
+    assert.strictEqual(getApproxRequestInputTokens(), 2928);
   });
 });
 
@@ -221,7 +221,7 @@ describe("resolveRequestInputTokens", () => {
   it("returns the approx request input tokens when stale", () => {
     actions.usage.setRequestInputTokens(50);
     actions.usage.setRequestInputTokensStale(true);
-    assert.strictEqual(resolveRequestInputTokens(), 2872);
+    assert.strictEqual(resolveRequestInputTokens(), 2917);
   });
 });
 
@@ -239,7 +239,7 @@ describe("getTokensByArea", () => {
       messages: 11,
       context: 3,
       tools: 1880,
-      basePrompt: 989,
+      basePrompt: 1034,
       skills: 1,
     });
   });
@@ -250,7 +250,7 @@ describe("getTokensByArea", () => {
       messages: 11,
       context: 3,
       tools: 1880,
-      basePrompt: 989,
+      basePrompt: 1034,
       skills: 1,
     });
   });
@@ -260,10 +260,10 @@ describe("getTokensByArea", () => {
     actions.usage.setRequestInputTokensCharLength(getRequestInputCharLength());
     actions.usage.setRequestInputTokensStale(false);
     assert.deepStrictEqual(getTokensByArea(), {
-      messages: 6,
+      messages: 5,
       context: 1,
-      tools: 976,
-      basePrompt: 514,
+      tools: 961,
+      basePrompt: 529,
       skills: 0,
     });
   });
@@ -284,7 +284,7 @@ describe("getPrettyTokensByArea", () => {
       `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,880
-- Base system prompt: 989
+- Base system prompt: 1,034
 - Skill descriptions: 1`,
     );
   });
@@ -295,10 +295,10 @@ describe("getPrettyTokensByArea", () => {
     actions.usage.setRequestInputTokensStale(false);
     assert.strictEqual(
       getPrettyTokensByArea(),
-      `- Chat messages: 6
+      `- Chat messages: 5
 - Context files: 1
-- Harness and MCP tools: 976
-- Base system prompt: 514
+- Harness and MCP tools: 961
+- Base system prompt: 529
 - Skill descriptions: 0`,
     );
   });
@@ -329,7 +329,7 @@ describe("printLargeContextOverheadWarning", () => {
     const getWrites = mockStdoutWrites();
     printLargeContextOverheadWarning();
     assert.deepStrictEqual(getWrites(), [
-      `${YELLOW}▲ The current set of context, skills, and tools is 72.87% of the 100,000 token context window!\n\nLasso reserves 25% of the context window for compacted summaries with the assumption that at most 70% of the context window will be used for input overhead. As is, the input overhead is large enough to break this assumption and, along with any user messages, may breach the llm's context window and cause API calls to be rejected. Consider converting some of your context to skills and minimizing MCP servers.${RESET}\n`,
+      `${YELLOW}▲ The current set of context, skills, and tools is 72.92% of the 100,000 token context window!\n\nLasso reserves 25% of the context window for compacted summaries with the assumption that at most 70% of the context window will be used for input overhead. As is, the input overhead is large enough to break this assumption and, along with any user messages, may breach the llm's context window and cause API calls to be rejected. Consider converting some of your context to skills and minimizing MCP servers.${RESET}\n`,
     ]);
   });
 });
@@ -432,7 +432,7 @@ describe("getPrettyContextWindowUsage", () => {
       actions.config.setModel("test-model");
       actions.config.setContextWindowPerModel({ "test-model": 10_000 });
       const result = getPrettyContextWindowUsage();
-      assert.strictEqual(result, "28.71% of context window");
+      assert.strictEqual(result, "29.16% of context window");
     });
 
     it("returns the percent of the context window used", () => {
@@ -474,7 +474,7 @@ describe("getPrettyContextWindowUsage", () => {
       actions.usage.setRequestInputTokens(5_000);
       actions.usage.setRequestInputTokensStale(true);
       const result = getPrettyContextWindowUsage();
-      assert.strictEqual(result, "28.83% of context window");
+      assert.strictEqual(result, "29.28% of context window");
     });
 
     it("uses the stored token count when tokens are not stale", () => {
@@ -493,6 +493,6 @@ describe("getPrettyContextWindowUsage", () => {
     actions.config.setModel("test-model");
     actions.config.setContextWindowPerModel({ "test-model": 10_000 });
     const result = getPrettyContextWindowUsage();
-    assert.strictEqual(result, "28.71% of context window");
+    assert.strictEqual(result, "29.16% of context window");
   });
 });

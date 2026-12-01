@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~9,400 lines of source code, ~21,600 lines of tests
+- **Minimal**: ~9,500 lines of source code, ~21,600 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -411,13 +411,14 @@ messageQueueDelimiter: "ll\n"
 echo "summarise README.md" | lasso --headless
 ```
 
-| Flag              | Description                                                                |
-| ----------------- | -------------------------------------------------------------------------- |
-| `--headless`      | Run one turn and exit, reading the task from stdin                         |
-| `--model <name>`  | Model to run, overriding the configured one                                |
-| `--read-only`     | Narrow the tool set: `bash` may only read, and no subagent tool is offered |
-| `--blocking`      | Write no Mail reports to the parent, for a blocking subagent's one-turn run |
-| `--wait-for-mail` | Implies `--headless`, then stays alive to answer mail                      |
+| Flag              | Description                                                                      |
+| ----------------- | -------------------------------------------------------------------------------- |
+| `--headless`      | Run one turn and exit, reading the task from stdin                               |
+| `--model <name>`  | Model to run, overriding the configured one                                      |
+| `--read-only`     | Narrow the tool set: `bash` may only read, and no subagent tool is offered       |
+| `--blocking`      | Write no Mail reports to the parent, for a blocking subagent's one-turn run      |
+| `--silent`        | Implies `--headless`, and writes nothing to stdout: only Mail carries the answer |
+| `--wait-for-mail` | Implies `--headless`, then stays alive to answer mail                            |
 
 Flags are long-form only. An unrecognised flag or a positional argument exits `1` with the reason on stderr.
 
@@ -429,7 +430,9 @@ echo "list the TODO comments" | lasso --headless > todos.txt
 
 stderr carries warnings and errors only; tool prints, diffs, and loading states are suppressed. The exit code is`0` when the turn produced an answer and `1` when it did not.
 
-`--wait-for-mail` keeps the process alive after its task so other sessions can reach it by mail. It polls its inbox every second, and each batch of new mail becomes one turn whose answer goes on stdout.
+`--silent` keeps stdout empty, for a child whose answers travel by Mail instead of a pipe; stderr still carries its warnings and errors.
+
+`--wait-for-mail` keeps the process alive after its task so other sessions can reach it by mail. It polls its inbox every second, and each batch of new mail becomes one turn whose answer goes on stdout unless the run is silent.
 
 ## AGENTS.md Context
 
@@ -530,20 +533,23 @@ A subagent is a Lasso session started by another Lasso session. It gets its own 
 
 **Blocking.** `launch_blocking_subagent` takes a list of tasks, each with a `prompt`, a `model` and an `access` of `read-only` or `read-write`. Every task runs as its own headless process, in parallel, and each answer comes back on its own, so parallel work stays independent.
 
-**Non-blocking.** `launch_non_blocking_subagent({ prompt, model, readOnly })` starts one headless process — `--headless --wait-for-mail` — and hands back its **process id** and its **session id** straight away, so the parent can already address it by **Mail**. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Because the child inherits the parent's session id, `list_sessions` and `/sessions` report it as that session's child.
+**Non-blocking.** `launch_non_blocking_subagent({ prompt, model, readOnly })` starts one headless process — `--headless --wait-for-mail --silent` — and hands back its **process id** and its **session id** straight away, so the parent can already address it by **Mail**. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Because the child inherits the parent's session id, `list_sessions` and `/sessions` report it as that session's child.
 
 ### Mail
 
 Sessions reach each other by mail addressed to session ids:
 
 - `send_mail({ recipients, body })` records one message for every recipient and returns its id. Ids can be read from `list_sessions`.
-- While a session is idle it checks its inbox once a second for anything past its cursor. Each batch of new mail runs as a single turn; for a non-blocking subagent the answer goes to stdout, which the parent reads with `read_process_output`.
+- Each turn delivers whatever arrived since its last step, so mail reaches the agent during a long turn rather than after it. While a session is idle it checks its inbox once a second for anything past its cursor and starts a turn for each new batch.
+- A non-blocking subagent runs `--silent`, so its turns write nothing to stdout; its answer reaches the parent as the harness's `Finished: …` note.
 - Mail older than seven days is pruned at startup, so the database stays small.
 - `/mail` shows the mail this session sent and received in a pager. It never advances the cursor, so reading it cannot consume mail the agent has not been told about; anything undelivered is marked as such.
 
 ### Working alongside the parent
 
 Subagents share the parent's working directory, so all of their work lands in the same checkout. Each task prompt carries a standing instruction to match — announce the files you intend to change to your parent before changing them, and read your inbox before touching a file another subagent has announced — which keeps parallel edits coordinated.
+
+Reporting runs the other way, from the harness: a non-blocking subagent's start, each step that changed files, and its finish arrive at the parent as Mail on their own, so the parent never asks for a status update and mails the child only to steer it. A blocking subagent reports nothing, because its parent is parked in the tool call that will return its answer.
 
 ## Conversation compaction
 

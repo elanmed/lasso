@@ -99,6 +99,10 @@ _Avoid_: Outbox, inbox item
 A **Mail** note that a **Session**'s **Turn** has staged into that session's **Conversation** at a step boundary; the session's mail cursor records the id of the last delivered note, so notes past it are addressed to the session but not yet delivered to its **Agent**. An idle session's inbox poller starts a **Turn** for new mail rather than delivering it. Being delivered is not the same as being read: viewing mail leaves the cursor alone.
 _Avoid_: Seen, consumed
 
+**Report**:
+A **Mail** note the **Harness** sends to a **Subagent**'s parent **Session** on the child's start, on each **Turn** step that changed files, and on the end of a **Turn**; the child's **Agent** never writes one. A blocking subagent never sends a **Report**, and neither does a session with no parent.
+_Avoid_: Status update, ack
+
 **Usage limits**
 
 **Usage limit**:

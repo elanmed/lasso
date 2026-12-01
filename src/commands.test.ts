@@ -42,6 +42,7 @@ import {
 } from "./commands.ts";
 import { actions, getState } from "./state.ts";
 import {
+  getContextOverheadWarning,
   setupTestContext,
   resetTestState,
   testFs,
@@ -1356,9 +1357,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2872,
+        value: 2917,
         stale: true,
-        charLength: 8618,
+        charLength: 8754,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1380,11 +1381,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,884 (2.255% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,929 (2.29% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,880
-- Base system prompt: 989
+- Base system prompt: 1,034
 - Skill descriptions: 1
 `,
         "\n",
@@ -1400,11 +1401,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
-        `- Chat messages: 6
+        `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
+        `- Chat messages: 5
 - Context files: 1
-- Harness and MCP tools: 976
-- Base system prompt: 514
+- Harness and MCP tools: 961
+- Base system prompt: 529
 - Skill descriptions: 0
 `,
         "\n",
@@ -1417,11 +1418,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,884 (28.86% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,929 (29.31% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,880
-- Base system prompt: 989
+- Base system prompt: 1,034
 - Skill descriptions: 1
 `,
         "\n",
@@ -4741,11 +4742,11 @@ log content
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 2,869 (28.71% of context window)${RESET}\n`,
+          `${BLUE}Token count: 2,914 (29.16% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
 - Harness and MCP tools: 1,880
-- Base system prompt: 989
+- Base system prompt: 1,034
 - Skill descriptions: 0
 `,
           "\n",
@@ -4932,12 +4933,7 @@ commands diff
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert(warningWrite !== undefined);
-        assert.ok(
-          warningWrite.startsWith(
-            `${YELLOW}▲ The current set of context, skills, and tools is 72.9% of the 100,000 token context window!`,
-          ),
-        );
+        assert.strictEqual(warningWrite, getContextOverheadWarning("72.95%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -4990,12 +4986,9 @@ commands diff
 
 `,
         );
-        assert.ok(
-          getWrites().some((w) =>
-            w.includes(
-              "The current set of context, skills, and tools is 72.9% of the 100,000 token context window!",
-            ),
-          ),
+        assert.notStrictEqual(
+          getWrites().indexOf(getContextOverheadWarning("72.95%")),
+          -1,
         );
       });
 
