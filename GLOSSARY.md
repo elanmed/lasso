@@ -42,6 +42,10 @@ _Avoid_: Request, exchange
 
 ## User input and control
 
+**Initializing**:
+The window between process start and the first prompt, during which a printable keypress opens the editor to draft an input instead of submitting one. It is not the loading state, which is the spinner and also runs during a **Turn**.
+_Avoid_: initializing loading state, startup
+
 **Reload**:
 Re-reading configuration and **Context** into the running process without replacing the **Session**.
 _Avoid_: Restart, refresh
