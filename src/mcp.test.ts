@@ -8,14 +8,6 @@ import {
   BLUE,
   RESET,
   makeFakeMcpClient,
-  makeStartupPerformanceLogger,
-  CLEAR_LINE,
-  CR,
-  DOWN_1,
-  DOWN_2,
-  GREEN,
-  UP_1,
-  UP_2,
   makeFakeMcpToolSet,
   mockMcpClients,
   setMcpClients,
@@ -53,8 +45,7 @@ describe("mcp", () => {
       const secondClient = makeFakeMcpClient({ close: closeSecond });
       setMcpClients({ clients: { first: firstClient, second: secondClient } });
 
-      const performanceLogger = makeStartupPerformanceLogger();
-      await initMcpState({ performanceLogger });
+      await initMcpState();
 
       assert.equal(closeFirst.mock.callCount(), 1);
       assert.equal(closeSecond.mock.callCount(), 1);
@@ -66,8 +57,7 @@ describe("mcp", () => {
       mockMcpClients(new Error("connection refused"));
       setMcps("first", "second");
 
-      const performanceLogger = makeStartupPerformanceLogger();
-      await initMcpState({ performanceLogger });
+      await initMcpState();
 
       assert.deepStrictEqual(getState().mcp.clients, {});
       assert.deepStrictEqual(getState().mcp.tools, {});
@@ -79,8 +69,7 @@ describe("mcp", () => {
         first: { type: "stdio", command: "mcp-server" },
       });
 
-      const performanceLogger = makeStartupPerformanceLogger();
-      await initMcpState({ performanceLogger });
+      await initMcpState();
 
       assert.deepStrictEqual(getState().mcp.clients, {});
       assert.deepStrictEqual(getState().mcp.tools, {});
@@ -98,8 +87,7 @@ describe("mcp", () => {
       setMcps("first");
       actions.mcp.setClientsAndTools({ first: firstClient }, {});
 
-      const performanceLogger = makeStartupPerformanceLogger();
-      await initMcpState({ performanceLogger });
+      await initMcpState();
 
       assert.deepStrictEqual(getState().content.configWarningMessages, [
         `Failed to close the \`first\` mcp server while reloading, ignoring. Error: close boom`,
@@ -117,8 +105,7 @@ describe("mcp", () => {
       mockMcpClients(firstClient, secondClient);
       setMcps("first", "second");
 
-      const performanceLogger = makeStartupPerformanceLogger();
-      await initMcpState({ performanceLogger });
+      await initMcpState();
 
       assert.deepStrictEqual(getState().mcp.clients, {
         first: firstClient,
@@ -143,115 +130,11 @@ describe("mcp", () => {
       mockMcpClients(firstClient, secondClient);
       setMcps("first", "second");
 
-      const performanceLogger = makeStartupPerformanceLogger();
-      await initMcpState({ performanceLogger });
+      await initMcpState();
 
       assert.deepStrictEqual(getState().mcp.tools, {
         greet: { description: "says hello" },
       });
-    });
-  });
-
-  describe("startup printing", () => {
-    it("records a warning when a client fails to start", async () => {
-      mockMcpClients(new Error("connection refused"));
-      setMcps("first");
-
-      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-      const performanceLogger = makeStartupPerformanceLogger();
-      performanceLogger.printAllLabels();
-      await initMcpState({ performanceLogger });
-
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Starting first mcp server: ${RESET}\n`,
-        `${UP_1}${CLEAR_LINE}${CR}`,
-        `${BLUE}Starting first mcp server: ${RESET}`,
-        `${GREEN}0.0ms${RESET}`,
-        `${DOWN_1}${CR}`,
-      ]);
-      assert.deepStrictEqual(getState().content.configWarningMessages, [
-        "Failed to start the first mcp server, ignoring. Error: connection refused",
-      ]);
-    });
-
-    it("records a warning for every server that fails to start", async () => {
-      mockMcpClients(new Error("first error"), new Error("second error"));
-      setMcps("first", "second");
-
-      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-      const performanceLogger = makeStartupPerformanceLogger();
-      performanceLogger.printAllLabels();
-      await initMcpState({ performanceLogger });
-
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Starting first mcp server: ${RESET}\n`,
-        `${BLUE}Starting second mcp server: ${RESET}\n`,
-        `${UP_2}${CLEAR_LINE}${CR}`,
-        `${BLUE}Starting first mcp server: ${RESET}`,
-        `${GREEN}0.0ms${RESET}`,
-        `${DOWN_2}${CR}`,
-        `${UP_1}${CLEAR_LINE}${CR}`,
-        `${BLUE}Starting second mcp server: ${RESET}`,
-        `${GREEN}0.0ms${RESET}`,
-        `${DOWN_1}${CR}`,
-      ]);
-      assert.deepStrictEqual(getState().content.configWarningMessages, [
-        "Failed to start the first mcp server, ignoring. Error: first error",
-        "Failed to start the second mcp server, ignoring. Error: second error",
-      ]);
-    });
-
-    it("prints the mcp server start duration when suppressStartupDurations is false", async () => {
-      mockMcpClients(makeFakeMcpClient());
-      setMcps("first");
-
-      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-      const performanceLogger = makeStartupPerformanceLogger();
-      performanceLogger.printAllLabels();
-      await initMcpState({ performanceLogger });
-
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Starting first mcp server: ${RESET}\n`,
-        `${UP_1}${CLEAR_LINE}${CR}`,
-        `${BLUE}Starting first mcp server: ${RESET}`,
-        `${GREEN}0.0ms${RESET}`,
-        `${DOWN_1}${CR}`,
-      ]);
-    });
-
-    it("hides the mcp server start duration when suppressStartupDurations is true", async () => {
-      mockMcpClients(makeFakeMcpClient());
-      actions.config.setSuppressStartupDurations(true);
-      setMcps("first");
-
-      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-      const performanceLogger = makeStartupPerformanceLogger();
-      await initMcpState({ performanceLogger });
-
-      assert.deepStrictEqual(getWrites(), []);
-    });
-
-    it("prints an error when a client's tools() call fails", async () => {
-      mockMcpClients(
-        makeFakeMcpClient({ tools: () => Promise.reject(new Error("boom")) }),
-      );
-      setMcps("first");
-
-      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-      const performanceLogger = makeStartupPerformanceLogger();
-      performanceLogger.printAllLabels();
-      await initMcpState({ performanceLogger });
-
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Starting first mcp server: ${RESET}\n`,
-        `${UP_1}${CLEAR_LINE}${CR}`,
-        `${BLUE}Starting first mcp server: ${RESET}`,
-        `${GREEN}0.0ms${RESET}`,
-        `${DOWN_1}${CR}`,
-      ]);
-      assert.deepStrictEqual(getState().content.configWarningMessages, [
-        "Failed to import the tools for the `first` mcp server, ignoring. Error: boom",
-      ]);
     });
   });
 });

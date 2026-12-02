@@ -33,6 +33,7 @@ import {
   mockStdoutWrites,
   BLUE,
   RESET,
+  GREEN,
   YELLOW,
   GREY,
   BOLD,
@@ -1576,6 +1577,73 @@ describe("config", () => {
       await initStateRepeatable();
 
       assert.strictEqual(getToolsContentStr(), stringifyTools());
+    });
+
+    describe("startup loading state", () => {
+      it("shows one loading line and one total duration", async () => {
+        testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+        actions.terminal.setIsInitializing(true);
+        const hrtimeValues = [BigInt(1_000_000_000)];
+        mock.method(
+          process.hrtime,
+          "bigint",
+          () => hrtimeValues.shift() ?? BigInt(1_234_567_890),
+        );
+        const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+        await initState();
+
+        assert.deepStrictEqual(getWrites(), [
+          "\r| Initializing… (type to queue a message)",
+          "\r                                         \r",
+          `${GREEN}Initialized in 234.567ms${RESET}\n`,
+        ]);
+      });
+
+      it("prints the duration around a reload too, without the initializing hint", async () => {
+        testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+        actions.terminal.setIsInitializing(true);
+        const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+        await initState();
+        actions.terminal.setIsInitializing(false);
+        await initStateRepeatable();
+
+        assert.deepStrictEqual(getWrites(), [
+          "\r| Initializing… (type to queue a message)",
+          "\r                                         \r",
+          `${GREEN}Initialized in 0.0ms${RESET}\n`,
+          "\r|",
+          "\r \r",
+          `${GREEN}Initialized in 0.0ms${RESET}\n`,
+        ]);
+      });
+
+      it("prints no duration when suppressStartupDurations is set", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({ ...testConfig, suppressStartupDurations: true }),
+        );
+        actions.terminal.setIsInitializing(true);
+        const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+        await initState();
+
+        assert.deepStrictEqual(getWrites(), [
+          "\r| Initializing… (type to queue a message)",
+          "\r                                         \r",
+        ]);
+      });
+
+      it("prints nothing during a headless initialization", async () => {
+        testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+        actions.terminal.setIsHeadless(true);
+        const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+        await initState();
+
+        assert.deepStrictEqual(getWrites(), []);
+      });
     });
   });
 });

@@ -36,18 +36,15 @@ import {
 } from "./paths.ts";
 import {
   print,
-  createParallelPerformanceLogger,
+  finishInitializingLoadingState,
+  startInitializingLoadingState,
   printNewline,
   stopLoadingState,
   printSessionStartDate,
   streamingSupportedWithSpacing,
   createFencePrint,
 } from "./printing.ts";
-import type {
-  ParallelPerformanceLogger,
-  LogIdToLabel,
-  SpacingOpts,
-} from "./printing.ts";
+import type { SpacingOpts } from "./printing.ts";
 import {
   initSessionFile,
   deleteExpiredSessionFiles,
@@ -56,7 +53,7 @@ import {
 } from "./session.ts";
 import { appendConversation } from "./conversation.ts";
 import { initStateFromConfig, initStateFirst } from "./config.ts";
-import { initMcpState, getMcpLogIdToLabel } from "./mcp.ts";
+import { initMcpState } from "./mcp.ts";
 import {
   syncInitialModelUsageForLimitWindow,
   getPrettyTokenUsage,
@@ -283,57 +280,34 @@ export function debugLog(content: string) {
   );
 }
 
-export async function initStateFromFs({
-  performanceLogger,
-}: {
-  performanceLogger: ParallelPerformanceLogger;
-}) {
+export async function initStateFromFs() {
   syncInitialModelUsageForLimitWindow();
   await deleteExpiredSessionFiles();
   actions.session.setFiles(await listSessionFiles());
 
-  performanceLogger.start("context");
   const contextEntries = await getContextEntries();
   actions.content.setContextEntries(contextEntries);
   actions.content.setContextStr(getContextFilesStr(contextEntries));
-  performanceLogger.end("context");
 
-  performanceLogger.start("skills");
   const skills = await getSkills();
   actions.content.setSkills(skills);
   actions.content.setAvailableSkillsStr(getSkillsStr(skills));
-  performanceLogger.end("skills");
 
-  performanceLogger.start("commands");
   const slashCommands = await getAvailableSlashCommands();
   actions.content.setSlashCommands(slashCommands);
-  performanceLogger.end("commands");
 }
 
 export async function initStateRepeatable() {
   const { globalConfig, localConfig } = await initStateFirst();
   initStateFromConfig({ globalConfig, localConfig });
 
-  const performanceLogger = createParallelPerformanceLogger({
-    logDuration: !getState().config.suppressStartupDurations,
-    logIdToLabel: getStartupLogIdToLabel(),
-  });
-  performanceLogger.printAllLabels();
+  const startTime = startInitializingLoadingState();
 
   initSessionFile();
 
-  await Promise.all([
-    initMcpState({ performanceLogger }),
-    initStateFromFs({ performanceLogger }),
-  ]);
-}
+  await Promise.all([initMcpState(), initStateFromFs()]);
 
-export function getStartupLogIdToLabel(): LogIdToLabel {
-  return getMcpLogIdToLabel().concat([
-    ["context", "Reading context files: "],
-    ["skills", "Reading skills: "],
-    ["commands", "Reading slash commands: "],
-  ]);
+  finishInitializingLoadingState(startTime);
 }
 
 export async function initBatAvailable() {
@@ -368,11 +342,7 @@ export async function initState({
 
   initStateFromConfig({ globalConfig, localConfig });
 
-  const performanceLogger = createParallelPerformanceLogger({
-    logDuration: !getState().config.suppressStartupDurations,
-    logIdToLabel: getStartupLogIdToLabel(),
-  });
-  performanceLogger.printAllLabels();
+  const startTime = startInitializingLoadingState();
 
   initSessionFile();
   purgeExpiredMail();
@@ -380,11 +350,13 @@ export async function initState({
   onEditorReady?.();
 
   await Promise.all([
-    initMcpState({ performanceLogger }),
-    initStateFromFs({ performanceLogger }),
+    initMcpState(),
+    initStateFromFs(),
     deleteExpiredWebpageFiles(),
     initBatAvailable(),
   ]);
+
+  finishInitializingLoadingState(startTime);
 }
 
 Object.defineProperties(mutedStdout, {

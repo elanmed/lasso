@@ -11,7 +11,6 @@ import { defaultConfig, MISSING } from "./schemas.ts";
 import {
   makeFakeMcpClient,
   makeFakeRl,
-  makeStartupPerformanceLogger,
   setupTestContext,
   testProcessEnv,
 } from "./test-helpers.ts";
@@ -452,8 +451,7 @@ describe("state", () => {
         {},
       );
 
-      const performanceLogger = makeStartupPerformanceLogger();
-      await initMcpState({ performanceLogger });
+      await initMcpState();
 
       assert.equal(closeFirst.mock.callCount(), 1);
       assert.equal(closeSecond.mock.callCount(), 1);

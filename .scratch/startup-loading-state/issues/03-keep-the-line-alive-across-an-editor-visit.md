@@ -4,8 +4,12 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Closing the editor during initialization restores the loading line
-- [ ] Closing the editor during a turn still restores the turn-time spinner
-- [ ] Closing the editor when no loading state is wanted starts none
+- [x] Closing the editor during initialization restores the loading line
+- [x] Closing the editor during a turn still restores the turn-time spinner
+- [x] Closing the editor when no loading state is wanted starts none
+
+## Comments
+
+2026-12-02 — Implemented as `resumeLoadingState`, which restores the line while `isInitializing` and the turn-time spinner while an API stream is ongoing. A reload is neither, so a reload whose editor is open loses its line until it prints its duration; nothing else depends on it. The first draft keyed the restore on whether a line was showing when the editor opened, which restarted the line for good if initialization finished mid-edit.

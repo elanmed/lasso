@@ -1,7 +1,6 @@
 import os from "node:os";
 import { stdin } from "node:process";
 import {
-  assertAtBuildtime,
   tryCatchAsync,
   getMessageFromError,
   assertAtRuntime,
@@ -152,95 +151,6 @@ export function buildColorPrint(
 
 export const colorPrint = buildColorPrint();
 
-export function createPerformanceLogger({
-  logDuration,
-}: {
-  logDuration: boolean;
-}) {
-  const enabled = logDuration && !getState().terminal.isHeadless;
-  let startTime: bigint | null = null;
-  function start(label: string) {
-    if (!enabled) return;
-    assertAtRuntime(startTime === null);
-    startTime = process.hrtime.bigint();
-    print.info(label, { appendNewline: false });
-  }
-
-  function end() {
-    if (!enabled) return;
-    assertAtRuntime(startTime !== null);
-    const endTime = process.hrtime.bigint();
-    const duration = getPrettyDuration(startTime, endTime, {
-      includeMicroseconds: true,
-    });
-    colorPrint(duration, getDurationColor(startTime, endTime));
-    startTime = null;
-  }
-
-  return { start, end };
-}
-
-export type ParallelPerformanceLogger = ReturnType<
-  typeof createParallelPerformanceLogger
->;
-
-export type LogIdToLabel = [logId: string, label: string][];
-
-function writeStdout(out: string) {
-  if (getState().terminal.isNonBlockingProcessOngoing) {
-    actions.terminal.appendBufferedStdoutWhileEditorOpen(out);
-    return;
-  }
-  processDeps.stdout.write(out);
-}
-
-export function createParallelPerformanceLogger({
-  logDuration,
-  logIdToLabel,
-}: {
-  logDuration: boolean;
-  logIdToLabel: LogIdToLabel;
-}) {
-  const enabled = logDuration && !getState().terminal.isHeadless;
-  const startTimeByLogId = new Map<string, bigint>();
-  const labels = logIdToLabel.map(([, label]) => label);
-
-  function printAllLabels() {
-    if (!enabled) return;
-    for (const labelContent of labels) {
-      print.info(labelContent);
-    }
-  }
-
-  function start(logId: string) {
-    if (!enabled) return;
-    startTimeByLogId.set(logId, process.hrtime.bigint());
-  }
-
-  function end(logId: string) {
-    if (!enabled) return;
-    const startTime = startTimeByLogId.get(logId);
-    assertAtRuntime(startTime !== undefined);
-    const endTime = process.hrtime.bigint();
-    const duration = getPrettyDuration(startTime, endTime, {
-      includeMicroseconds: true,
-    });
-    const labelEntry = logIdToLabel.find(([id]) => id === logId);
-    assertAtBuildtime(labelEntry !== undefined);
-    const labelIndex = logIdToLabel.indexOf(labelEntry);
-    const linesUp = labels.length - labelIndex;
-    const label = labelEntry[1];
-    writeStdout(`\x1b[${String(linesUp)}A\x1b[2K\r`);
-    print.info(label, { appendNewline: false });
-    colorPrint(duration, getDurationColor(startTime, endTime), {
-      appendNewline: false,
-    });
-    writeStdout(`\x1b[${String(linesUp)}B\r`);
-  }
-
-  return { printAllLabels, start, end };
-}
-
 export function printNewline() {
   if (getState().terminal.stdoutTail.endsWith("\n\n")) return;
   colorPrint("", "none");
@@ -257,6 +167,26 @@ export function errorWithSpacing(cb: () => void) {
   printNewline();
 }
 
+export function startInitializingLoadingState() {
+  const startTime = process.hrtime.bigint();
+  startLoadingState();
+  return startTime;
+}
+
+export function finishInitializingLoadingState(startTime: bigint) {
+  stopLoadingState();
+  if (getState().config.suppressStartupDurations) return;
+
+  const endTime = process.hrtime.bigint();
+  const duration = getPrettyDuration(startTime, endTime, {
+    includeMicroseconds: true,
+  });
+  colorPrint(
+    `Initialized in ${duration}`,
+    getDurationColor(startTime, endTime),
+  );
+}
+
 export function startLoadingState() {
   if (getState().terminal.isHeadless) return;
   if (getState().terminal.isNonBlockingProcessOngoing) return;
@@ -269,11 +199,22 @@ export function startLoadingState() {
   actions.terminal.setLoadingStateTimeout(timeout);
 }
 
+function getLoadingStateLabel() {
+  if (getState().terminal.isInitializing) {
+    return `Initializing${getUnicodeChar("…")} (type to queue a message)`;
+  }
+  return null;
+}
+
 function writeLoadingStateFrame() {
   const { loadingStateFrames } = getState().config;
-  processDeps.stdout.write(
-    `\r${String(loadingStateFrames[getState().terminal.loadingStateFrameIdx % loadingStateFrames.length])}`,
+  const frame = String(
+    loadingStateFrames[
+      getState().terminal.loadingStateFrameIdx % loadingStateFrames.length
+    ],
   );
+  const label = getLoadingStateLabel();
+  processDeps.stdout.write(`\r${label === null ? frame : `${frame} ${label}`}`);
   actions.terminal.incrementLoadingStateFrameIdx();
 }
 
@@ -284,9 +225,11 @@ export function stopLoadingState() {
   clearInterval(loadingStateTimeout);
   actions.terminal.setLoadingStateTimeout(null);
 
-  processDeps.stdout.write(
-    `\r${" ".repeat(getState().config.loadingStateFrames[0]?.length ?? 0)}\r`,
-  );
+  const { loadingStateFrames } = getState().config;
+  const label = getLoadingStateLabel();
+  const labelWidth = label === null ? 0 : label.length + 1;
+  const lineLength = (loadingStateFrames[0]?.length ?? 0) + labelWidth;
+  processDeps.stdout.write(`\r${" ".repeat(lineLength)}\r`);
   actions.terminal.resetLoadingStateFrameIdx();
 }
 
@@ -543,7 +486,7 @@ export async function wrapToOpenNonBlockingProcess<T>(
     processDeps.stdout.write(bufferedStdout);
     actions.terminal.resetBufferedStdoutWhileEditorOpen();
   }
-  if (isApiStreamOngoing()) {
+  if (getState().terminal.isInitializing || isApiStreamOngoing()) {
     startLoadingState();
   }
   return ret;

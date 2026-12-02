@@ -653,7 +653,7 @@ describe("startup editor", () => {
         {
           editorInputValue: "saved draft",
           readlineWrites: [{ chunk: null, key: { ctrl: true, name: "u" } }],
-          stdout: [],
+          stdout: ["\r| Initializing… (type to queue a message)"],
         },
       );
     } finally {
@@ -4829,15 +4829,7 @@ commands diff
         );
         assert.deepStrictEqual(writes(), [
           `${RED}‼ Failed to write to a temp file. Error: write failed${RESET}\n`,
-          `${BLUE}Reading context files: ${RESET}\n`,
-          `${BLUE}Reading skills: ${RESET}\n`,
-          `${BLUE}Reading slash commands: ${RESET}\n`,
-          `${BLUE}Reading context files: ${RESET}`,
-          `${GREEN}0.0ms${RESET}`,
-          `${BLUE}Reading skills: ${RESET}`,
-          `${GREEN}0.0ms${RESET}`,
-          `${BLUE}Reading slash commands: ${RESET}`,
-          `${GREEN}0.0ms${RESET}`,
+          `${GREEN}Initialized in 0.0ms${RESET}\n`,
           "\n",
           `${YELLOW}▲ Warnings:${RESET}\n`,
           `${YELLOW}- A default context window of 128,000 tokens is used because there is no \`contextWindowPerModel\` entry for the current model \`__MISSING__\`${RESET}\n`,
@@ -4889,15 +4881,7 @@ commands diff
 `,
         );
         assert.deepStrictEqual(writes(), [
-          `${BLUE}Reading context files: ${RESET}\n`,
-          `${BLUE}Reading skills: ${RESET}\n`,
-          `${BLUE}Reading slash commands: ${RESET}\n`,
-          `${BLUE}Reading context files: ${RESET}`,
-          `${GREEN}0.0ms${RESET}`,
-          `${BLUE}Reading skills: ${RESET}`,
-          `${GREEN}0.0ms${RESET}`,
-          `${BLUE}Reading slash commands: ${RESET}`,
-          `${GREEN}0.0ms${RESET}`,
+          `${GREEN}Initialized in 0.0ms${RESET}\n`,
           `${RED}‼ Failed to write to a temp file. Error: write failed${RESET}\n`,
           "\n",
           `${YELLOW}▲ Warnings:${RESET}\n`,
@@ -5002,15 +4986,7 @@ commands diff
 
         assert.strictEqual(result, null);
         assert.deepStrictEqual(writes(), [
-          `${BLUE}Reading context files: ${RESET}\n`,
-          `${BLUE}Reading skills: ${RESET}\n`,
-          `${BLUE}Reading slash commands: ${RESET}\n`,
-          `${BLUE}Reading context files: ${RESET}`,
-          `${GREEN}0.0ms${RESET}`,
-          `${BLUE}Reading skills: ${RESET}`,
-          `${GREEN}0.0ms${RESET}`,
-          `${BLUE}Reading slash commands: ${RESET}`,
-          `${GREEN}0.0ms${RESET}`,
+          `${GREEN}Initialized in 0.0ms${RESET}\n`,
           `${RED}‼ An error occurred when getting the diff: fatal${RESET}\n`,
         ]);
         assert.deepStrictEqual(

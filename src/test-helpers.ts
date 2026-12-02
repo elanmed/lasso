@@ -11,12 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { type LanguageModelUsage, type ModelMessage, type ToolSet } from "ai";
 import { type MCPClient } from "@ai-sdk/mcp";
-import {
-  createParallelPerformanceLogger,
-  baseBatFlags,
-  markdownBatFlags,
-} from "./printing.ts";
-import { getMcpLogIdToLabel } from "./mcp.ts";
+import { baseBatFlags, markdownBatFlags } from "./printing.ts";
 import {
   aiDeps,
   childProcessDeps,
@@ -1183,6 +1178,11 @@ export async function waitUntil(condition: () => boolean) {
   throw new Error("Condition was never met");
 }
 
+export function mockStdinFlow() {
+  mock.method(stdin, "pause", () => stdin);
+  mock.method(stdin, "resume", () => stdin);
+}
+
 export function mockSetInterval() {
   const callbacks: (() => void)[] = [];
   mock.method(globalThis, "setInterval", (cb: () => void) => {
@@ -1333,12 +1333,5 @@ export function mockMcpClients(...clients: (MCPClient | Error)[]) {
       );
     }
     return Promise.resolve(client);
-  });
-}
-
-export function makeStartupPerformanceLogger() {
-  return createParallelPerformanceLogger({
-    logDuration: !getState().config.suppressStartupDurations,
-    logIdToLabel: getMcpLogIdToLabel(),
   });
 }

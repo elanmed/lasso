@@ -1,10 +1,11 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert, { AssertionError } from "node:assert/strict";
 import {
-  createParallelPerformanceLogger,
-  createPerformanceLogger,
   startLoadingState,
+  startInitializingLoadingState,
+  finishInitializingLoadingState,
   stopLoadingState,
+  wrapToOpenNonBlockingProcess,
   colorPrint,
   buildColorPrint,
   print,
@@ -32,17 +33,12 @@ import {
   RESET,
   YELLOW,
   testProcessEnv,
-  CLEAR_LINE,
-  CR,
-  DOWN_1,
-  DOWN_2,
   GREEN,
   PURPLE,
   RED,
-  UP_1,
-  UP_2,
   mockSetInterval,
   mockClearInterval,
+  mockStdinFlow,
   GREY,
   BOLD,
   BOLD_RESET,
@@ -239,172 +235,6 @@ describe("print", () => {
       await Promise.resolve();
 
       assert.deepStrictEqual(getWrites(), ["X\n", "Y\n", "Z\n"]);
-    });
-  });
-
-  describe("createPerformanceLogger", () => {
-    it("prints the label when starting and the colored duration when ending", () => {
-      mock.method(process.hrtime, "bigint", () => BigInt(1_000_000_000));
-      const logger = createPerformanceLogger({ logDuration: true });
-      const getWrites = mockStdoutWrites();
-      logger.start("Reading context files: ");
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Reading context files: ${RESET}`,
-      ]);
-      mock.method(process.hrtime, "bigint", () => BigInt(1_234_567_890));
-
-      logger.end();
-
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Reading context files: ${RESET}`,
-        `${GREEN}234.567ms${RESET}\n`,
-      ]);
-    });
-
-    it("can start again after end", () => {
-      let callIdx = 0;
-      const values = [
-        1_000_000_000, 1_000_000_000, 2_000_000_000, 3_000_000_000,
-      ];
-      mock.method(process.hrtime, "bigint", () =>
-        BigInt(values[callIdx++] ?? 0),
-      );
-      const logger = createPerformanceLogger({ logDuration: true });
-      const getWrites = mockStdoutWrites();
-
-      logger.start("a: ");
-      logger.end();
-      logger.start("a: ");
-      logger.end();
-
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}a: ${RESET}`,
-        `${GREEN}0.0ms${RESET}\n`,
-        `${BLUE}a: ${RESET}`,
-        `${RED}1s 0.0ms${RESET}\n`,
-      ]);
-    });
-
-    it("does nothing when logDuration is false", () => {
-      mock.method(process.hrtime, "bigint", () => BigInt(1_000_000_000));
-      const logger = createPerformanceLogger({ logDuration: false });
-      const getWrites = mockStdoutWrites();
-      logger.start("a: ");
-      logger.end();
-      assert.deepStrictEqual(getWrites(), []);
-    });
-
-    it("throws when started twice", () => {
-      const logger = createPerformanceLogger({ logDuration: true });
-      logger.start("a: ");
-      assert.throws(() => logger.start("a: "));
-    });
-
-    it("throws when ended without start", () => {
-      const logger = createPerformanceLogger({ logDuration: true });
-      assert.throws(() => logger.end());
-    });
-  });
-
-  describe("createParallelPerformanceLogger", () => {
-    it("prints every label on its own line upfront", () => {
-      const logger = createParallelPerformanceLogger({
-        logDuration: true,
-        logIdToLabel: [
-          ["a", "Starting a: "],
-          ["b", "Starting b: "],
-        ],
-      });
-      const getWrites = mockStdoutWrites();
-
-      logger.printAllLabels();
-
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Starting a: ${RESET}\n`,
-        `${BLUE}Starting b: ${RESET}\n`,
-      ]);
-    });
-
-    it("rewrites each label in place with its duration", () => {
-      mock.method(process.hrtime, "bigint", () => BigInt(1_000_000_000));
-      const logger = createParallelPerformanceLogger({
-        logDuration: true,
-        logIdToLabel: [
-          ["a", "Starting a: "],
-          ["b", "Starting b: "],
-        ],
-      });
-      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-
-      logger.printAllLabels();
-      logger.start("a");
-      mock.method(process.hrtime, "bigint", () => BigInt(1_234_567_890));
-      logger.end("a");
-      logger.start("b");
-      mock.method(process.hrtime, "bigint", () => BigInt(2_234_567_890));
-      logger.end("b");
-
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Starting a: ${RESET}\n`,
-        `${BLUE}Starting b: ${RESET}\n`,
-        `${UP_2}${CLEAR_LINE}${CR}`,
-        `${BLUE}Starting a: ${RESET}`,
-        `${GREEN}234.567ms${RESET}`,
-        `${DOWN_2}${CR}`,
-        `${UP_1}${CLEAR_LINE}${CR}`,
-        `${BLUE}Starting b: ${RESET}`,
-        `${RED}1s 0.0ms${RESET}`,
-        `${DOWN_1}${CR}`,
-      ]);
-    });
-
-    it("buffers the rewrite escapes while a non-blocking process is ongoing", () => {
-      mock.method(process.hrtime, "bigint", () => BigInt(1_000_000_000));
-      const logger = createParallelPerformanceLogger({
-        logDuration: true,
-        logIdToLabel: [
-          ["a", "Starting a: "],
-          ["b", "Starting b: "],
-        ],
-      });
-      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-
-      logger.printAllLabels();
-      logger.start("a");
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
-      mock.method(process.hrtime, "bigint", () => BigInt(1_234_567_890));
-      logger.end("a");
-
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Starting a: ${RESET}\n`,
-        `${BLUE}Starting b: ${RESET}\n`,
-      ]);
-      assert.deepStrictEqual(
-        getState().terminal.bufferedStdoutWhileEditorOpen,
-        `${UP_2}${CLEAR_LINE}${CR}${BLUE}Starting a: ${RESET}${GREEN}234.567ms${RESET}${DOWN_2}${CR}`,
-      );
-    });
-
-    it("does nothing when logDuration is false", () => {
-      const logger = createParallelPerformanceLogger({
-        logDuration: false,
-        logIdToLabel: [["a", "Starting a: "]],
-      });
-      const getWrites = mockStdoutWrites();
-
-      logger.printAllLabels();
-      logger.start("a");
-      logger.end("a");
-
-      assert.deepStrictEqual(getWrites(), []);
-    });
-
-    it("throws when ended without start", () => {
-      const logger = createParallelPerformanceLogger({
-        logDuration: true,
-        logIdToLabel: [["a", "Starting a: "]],
-      });
-      assert.throws(() => logger.end("a"));
     });
   });
 
@@ -1410,29 +1240,175 @@ describe("headless output", () => {
 
     assert.strictEqual(getState().terminal.loadingStateTimeout, null);
   });
+});
 
-  it("writes nothing from the performance logger", () => {
-    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-    const logger = createPerformanceLogger({ logDuration: true });
-
-    logger.start("Reading context files: ");
-    logger.end();
-
-    assert.deepStrictEqual(getWrites(), []);
+describe("initializing loading state", () => {
+  afterEach(() => {
+    mock.restoreAll();
   });
 
-  it("writes nothing from the parallel performance logger", () => {
-    mock.method(process.hrtime, "bigint", () => BigInt(1_000_000_000));
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  it("writes the label after every frame while initializing", () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+    actions.terminal.setIsInitializing(true);
+    actions.config.setLoadingStateFrames(["a", "b"]);
+
     const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-    const logger = createParallelPerformanceLogger({
-      logDuration: true,
-      logIdToLabel: [["context", "Reading context files: "]],
+
+    startLoadingState();
+    callbacks.forEach((cb) => cb());
+    stopLoadingState();
+
+    assert.deepStrictEqual(getWrites(), [
+      "\ra Initializing… (type to queue a message)",
+      "\rb Initializing… (type to queue a message)",
+      "\r                                         \r",
+    ]);
+  });
+
+  it("writes no label outside initialization", () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+    startLoadingState();
+
+    assert.deepStrictEqual(getWrites(), ["\r|"]);
+  });
+
+  it("writes the initializing line from startInitializingLoadingState", () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+    actions.terminal.setIsInitializing(true);
+
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+    startInitializingLoadingState();
+
+    assert.deepStrictEqual(getWrites(), [
+      "\r| Initializing… (type to queue a message)",
+    ]);
+  });
+
+  it("degrades the ellipsis of the initializing line in ascii mode", () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+    actions.terminal.setIsInitializing(true);
+    actions.config.setAsciiOnly(true);
+
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+    startInitializingLoadingState();
+
+    assert.deepStrictEqual(getWrites(), [
+      "\r| Initializing~ (type to queue a message)",
+    ]);
+  });
+
+  it("erases the initializing line and prints its total duration", () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+    actions.terminal.setIsInitializing(true);
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+    mock.method(process.hrtime, "bigint", () => BigInt(1_000_000_000));
+    const startTime = startInitializingLoadingState();
+    mock.method(process.hrtime, "bigint", () => BigInt(1_234_567_890));
+    finishInitializingLoadingState(startTime);
+
+    assert.deepStrictEqual(getWrites(), [
+      "\r| Initializing… (type to queue a message)",
+      "\r                                         \r",
+      `${GREEN}Initialized in 234.567ms${RESET}\n`,
+    ]);
+  });
+
+  it("keeps the initializing line but prints no duration when suppressStartupDurations is set", () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+    actions.terminal.setIsInitializing(true);
+    actions.config.setSuppressStartupDurations(true);
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+    const startTime = startInitializingLoadingState();
+    finishInitializingLoadingState(startTime);
+
+    assert.deepStrictEqual(getWrites(), [
+      "\r| Initializing… (type to queue a message)",
+      "\r                                         \r",
+    ]);
+  });
+
+  it("restores the label after a print interrupts the loading state", () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+    actions.terminal.setIsInitializing(true);
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+    startLoadingState();
+    print.info("interrupted");
+
+    assert.deepStrictEqual(getWrites(), [
+      "\r| Initializing… (type to queue a message)",
+      "\r                                         \r",
+      `${BLUE}interrupted${RESET}\n`,
+      "\r| Initializing… (type to queue a message)",
+    ]);
+  });
+
+  it("restores the initializing line after a non-blocking process ends", async () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+    mockStdinFlow();
+    actions.terminal.setIsInitializing(true);
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+    startInitializingLoadingState();
+
+    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null));
+
+    assert.deepStrictEqual(getWrites(), [
+      "\r| Initializing… (type to queue a message)",
+      "\r                                         \r",
+      "\r| Initializing… (type to queue a message)",
+    ]);
+  });
+
+  it("starts no loading state when initialization ends while the editor is open", async () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+    mockStdinFlow();
+    actions.terminal.setIsInitializing(true);
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+    const startTime = startInitializingLoadingState();
+
+    await wrapToOpenNonBlockingProcess(() => {
+      actions.terminal.setIsInitializing(false);
+      finishInitializingLoadingState(startTime);
+      return Promise.resolve(null);
     });
 
-    logger.printAllLabels();
-    logger.start("context");
-    logger.end("context");
+    assert.deepStrictEqual(getWrites(), [
+      "\r| Initializing… (type to queue a message)",
+      "\r                                         \r",
+      `${GREEN}Initialized in 0.0ms${RESET}\n`,
+    ]);
+    assert.strictEqual(getState().terminal.loadingStateTimeout, null);
+  });
+
+  it("starts no loading state after a non-blocking process when none was active", async () => {
+    const callbacks = mockSetInterval();
+    mockClearInterval(callbacks);
+    mockStdinFlow();
+    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+
+    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null));
 
     assert.deepStrictEqual(getWrites(), []);
+    assert.strictEqual(getState().terminal.loadingStateTimeout, null);
   });
 });

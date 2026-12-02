@@ -1677,9 +1677,13 @@ describe("config", () => {
             }),
           );
 
+          actions.terminal.setIsInitializing(true);
           const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
           await initState();
-          assert.deepStrictEqual(getWrites(), []);
+          assert.deepStrictEqual(getWrites(), [
+            "\r| Initializing… (type to queue a message)",
+            "\r                                         \r",
+          ]);
         });
 
         it("uses its promptPrefix over the default config", async () => {

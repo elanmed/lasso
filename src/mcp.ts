@@ -10,7 +10,6 @@ import {
 import { mcpDeps } from "./deps.ts";
 import { type Mcp } from "./schemas.ts";
 import { print, successWithSpacing } from "./printing.ts";
-import type { ParallelPerformanceLogger, LogIdToLabel } from "./printing.ts";
 
 async function createMcpClient(config: Mcp): Promise<Option<MCPClient>> {
   switch (config.type) {
@@ -56,19 +55,13 @@ async function createMcpClient(config: Mcp): Promise<Option<MCPClient>> {
   }
 }
 
-async function getMcpClients({
-  performanceLogger,
-}: {
-  performanceLogger: ParallelPerformanceLogger;
-}) {
+async function getMcpClients() {
   const mcpClients: MCPClients = {};
 
   const serverEntries = Object.entries(getState().config.mcps);
   await Promise.all(
     serverEntries.map(async ([name, config]) => {
-      performanceLogger.start(name);
       const createMcpResult = await createMcpClient(config);
-      performanceLogger.end(name);
       if (createMcpResult.ok) {
         mcpClients[name] = createMcpResult.value;
       } else {
@@ -82,11 +75,7 @@ async function getMcpClients({
   return mcpClients;
 }
 
-export async function initMcpState({
-  performanceLogger,
-}: {
-  performanceLogger: ParallelPerformanceLogger;
-}) {
+export async function initMcpState() {
   const state = getState();
 
   const previousCloseErrors = await state.mcp.close();
@@ -95,9 +84,7 @@ export async function initMcpState({
       `Failed to close the \`${clientName}\` mcp server while reloading, ignoring. Error: ${getMessageFromError(error, { forceSingleLine: true })}`,
     );
   }
-  const clients = await getMcpClients({
-    performanceLogger,
-  });
+  const clients = await getMcpClients();
   const toolSetsPromise = Promise.all(
     Object.entries(clients).map(async ([name, client]) => {
       const toolsPromise = await tryCatchAsync(client.tools());
@@ -116,11 +103,6 @@ export async function initMcpState({
   );
   const tools = Object.assign({}, ...toolSetsResult) as MCPToolSet;
   actions.mcp.setClientsAndTools(clients, tools);
-}
-
-export function getMcpLogIdToLabel(): LogIdToLabel {
-  const serverEntries = Object.entries(getState().config.mcps);
-  return serverEntries.map(([name]) => [name, `Starting ${name} mcp server: `]);
 }
 
 export function printMcps() {

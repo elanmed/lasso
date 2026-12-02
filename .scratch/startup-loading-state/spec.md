@@ -4,7 +4,7 @@ Starting Lasso prints a block of labels — one per configured MCP server, plus 
 
 ## Solution
 
-Startup shows a single line for the whole of initialization — a rotating frame, the word `Loading…`, and a hint that typing queues a message. When initialization finishes, that line is erased and one line takes its place: `Initialized in 412.123ms`, coloured by how long it took. Per-item startup durations and their labels are gone.
+Startup shows a single line for the whole of initialization — a rotating frame, the word `Initializing…`, and a hint that typing queues a message. When initialization finishes, that line is erased and one line takes its place: `Initialized in 412.123ms`, coloured by how long it took. Per-item startup durations and their labels are gone.
 
 ## User Stories
 
@@ -28,7 +28,7 @@ Startup shows a single line for the whole of initialization — a rotating frame
 ## Implementation Decisions
 
 - The parallel and serial startup timing loggers are deleted, along with the log-id/label mapping, the label block printed up front, and the logger argument threaded through MCP initialisation and filesystem initialisation. No startup item reports its own duration.
-- The existing loading state (the spinner) is reused for startup: same configured frames, same configured frame duration, same erase-on-stop behaviour. It gains a required label argument that is rendered after the frame character; the startup call passes the `Loading… (type to queue a message)` label, and every existing caller passes none, so turn-time spinners are unchanged.
+- The existing loading state (the spinner) is reused for startup: same configured frames, same configured frame duration, same erase-on-stop behaviour. It gains a required label argument that is rendered after the frame character; the startup call passes the `Initializing… (type to queue a message)` label, and every existing caller passes none, so turn-time spinners are unchanged.
 - The ellipsis in the label is produced through the existing ASCII-degradation helper, so ascii-only sessions get `Loading...`.
 - One timer covers the whole of initialization. It starts immediately after configuration is applied — so the configured frames and frame duration are in effect from the first frame, and configuration read time is excluded from the reported duration — and stops when initialization completes.
 - When initialization finishes, the loading line is erased and a single line is printed beneath it carrying the total duration, coloured with the existing duration thresholds, formatted with microseconds and whole milliseconds.
