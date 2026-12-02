@@ -25,8 +25,13 @@ import { closeDatabase, insertSession, listNewMail } from "./storage.ts";
 import { getGlobalConfigPath } from "./paths.ts";
 import { initKeypress } from "./app.ts";
 import type { ToolCall } from "./tools.ts";
-import { initSigInt, mutedStdout } from "./commands.ts";
 import {
+  cancelApiStreamForSteering,
+  initSigInt,
+  mutedStdout,
+} from "./commands.ts";
+import {
+  listProcesses,
   runInBackground,
   stopAllProcesses,
   type RunInBackgroundOptions,
@@ -39,6 +44,7 @@ import {
   type SessionFile,
 } from "./schemas.ts";
 import { shellQuote, stringify } from "./utils.ts";
+import { runTurn } from "./turn.ts";
 
 export const testConfig = {
   model: "claude-sonnet-4-6",
@@ -618,6 +624,51 @@ export async function failGenerateTextStep(
   throw error;
 }
 
+async function executeTurnTool(
+  options: Record<string, unknown>,
+  name: string,
+  input: Record<string, unknown>,
+) {
+  const tool = getCapturedTool(options, name);
+  const execute = tool.execute as (
+    input: Record<string, unknown>,
+    callOptions: { abortSignal: AbortSignal },
+  ) => Promise<unknown>;
+  return execute(input, {
+    abortSignal: options["abortSignal"] as AbortSignal,
+  });
+}
+
+export async function expectChildSurvivesAbortedTurn({
+  cancelForSteering,
+}: {
+  cancelForSteering: boolean;
+}) {
+  const { children } = mockBackgroundSpawn({ pid: 4_242 });
+  const signals = mockProcessKill();
+  mock.method(
+    aiDeps,
+    "generateText",
+    async (options: Record<string, unknown>) => {
+      await executeTurnTool(options, "launch_subagent", {
+        prompt: "port the parser",
+        model: "subagent-model",
+      });
+      if (cancelForSteering) cancelApiStreamForSteering();
+      return failGenerateTextStep(options, makeAbortError());
+    },
+  );
+
+  await runTurn("hello");
+
+  assert(children[0] !== undefined);
+  assert.deepStrictEqual(signals, []);
+  assert.deepStrictEqual(
+    listProcesses().map(({ isRunning }) => isRunning),
+    [true],
+  );
+}
+
 export function getContextOverheadWarning(percent: string) {
   return `${YELLOW}▲ The current set of context, skills, and tools is ${percent} of the 100,000 token context window!\n\nLasso reserves 25% of the context window for compacted summaries with the assumption that at most 70% of the context window will be used for input overhead. As is, the input overhead is large enough to break this assumption and, along with any user messages, may breach the llm's context window and cause API calls to be rejected. Consider converting some of your context to skills and minimizing MCP servers.${RESET}\n`;
 }
@@ -1156,7 +1207,6 @@ export function mockFailingDatabase(message = "database is locked") {
 
 export function makeCliOptions(overrides: Partial<CliOptions> = {}) {
   return {
-    blocking: false,
     mode: "oneshot" as const,
     model: "main-model",
     readOnly: false,

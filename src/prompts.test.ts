@@ -30,7 +30,7 @@ describe("prompts", () => {
       "",
       "- Mail: a note one session sends another, addressed by session id, sent with `send_mail({ recipients, body })`",
       "- Mail arrives on its own, as a user message before the next step of your turn. Never poll for mail i.e sleeping with the `bash` tool.",
-      "- When you (the parent) use the `launch_non_blocking_subagent` tool, the subagent's session id comes back in the launch result",
+      "- When you (the parent) use the `launch_subagent` tool, the subagent's session id comes back in the launch result",
       "- The subagent's harness mails you (the parent) automatically when it starts, after each step that changes files, and when it finishes or fails.",
       "- Never ask a subagent to send Mail that its harness will send automatically",
       "- Mail the subagent to steer it: a new instruction, a correction, or an answer it is waiting on",

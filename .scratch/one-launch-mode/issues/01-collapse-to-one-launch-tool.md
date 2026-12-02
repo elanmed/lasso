@@ -1,7 +1,7 @@
 # Collapse to one launch tool
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 

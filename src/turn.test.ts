@@ -34,6 +34,7 @@ import {
   makeMockUsage,
   mockGenerateTextCapturingPrepareSteps,
   testProcessEnv,
+  expectChildSurvivesAbortedTurn,
   makeAbortError,
   PURPLE,
   RED,
@@ -279,9 +280,7 @@ describe("turn", () => {
           "read_process_output",
           "stop_process",
           "list_processes",
-          "launch_non_blocking_subagent",
-          "stop_non_blocking_subagent",
-          "launch_blocking_subagent",
+          "launch_subagent",
           "mcp_tool",
         ]);
       });
@@ -472,7 +471,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 49,
           stale: false,
-          charLength: 9264,
+          charLength: 7811,
         });
       });
 
@@ -539,7 +538,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 9256,
+          charLength: 7803,
         });
       });
 
@@ -574,7 +573,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 55,
           stale: false,
-          charLength: 9258,
+          charLength: 7805,
         });
       });
 
@@ -599,7 +598,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 9221,
+          charLength: 7768,
         });
       });
 
@@ -623,7 +622,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 54,
           stale: false,
-          charLength: 9221,
+          charLength: 7768,
         });
       });
     });
@@ -808,6 +807,14 @@ describe("turn", () => {
           stale: true,
           charLength: 0,
         });
+      });
+
+      it("leaves a launched child running when the turn is interrupted", async () => {
+        await expectChildSurvivesAbortedTurn({ cancelForSteering: false });
+      });
+
+      it("leaves a launched child running when steering cancels the stream", async () => {
+        await expectChildSurvivesAbortedTurn({ cancelForSteering: true });
       });
 
       it("reports steering when the stream is aborted by /steer", async () => {
@@ -1039,26 +1046,6 @@ describe("turn", () => {
         assert.deepStrictEqual(getParentMailBodies("parent-session"), [
           "Finished: response text",
         ]);
-      });
-
-      it("reports nothing from a blocking subagent", async () => {
-        actions.terminal.setIsBlocking(true);
-        mock.method(
-          aiDeps,
-          "generateText",
-          async (options: Record<string, unknown>) => {
-            const onChange = getToolExecutionEndCallback(options);
-            await onChange({
-              toolCall: makeBashWriteCall(["/test/a.txt"]),
-              toolOutput: { type: "tool-result" },
-            });
-            return completeGenerateTextStep(options, makeGenerateTextResult());
-          },
-        );
-
-        await runTurn("edit file");
-
-        assert.deepStrictEqual(listNewMail("parent-session"), []);
       });
     });
 

@@ -11,7 +11,6 @@ import {
 describe("parseCliArgs", () => {
   it("returns the interactive defaults with no arguments", () => {
     assert.deepStrictEqual(parseCliArgs([]), {
-      blocking: false,
       mode: "interactive",
       model: null,
       readOnly: false,
@@ -20,7 +19,6 @@ describe("parseCliArgs", () => {
 
   it("reads oneshot mode", () => {
     assert.deepStrictEqual(parseCliArgs(["--mode", "oneshot"]), {
-      blocking: false,
       mode: "oneshot",
       model: null,
       readOnly: false,
@@ -29,7 +27,6 @@ describe("parseCliArgs", () => {
 
   it("reads listen mode", () => {
     assert.deepStrictEqual(parseCliArgs(["--mode", "listen"]), {
-      blocking: false,
       mode: "listen",
       model: null,
       readOnly: false,
@@ -38,16 +35,6 @@ describe("parseCliArgs", () => {
 
   it("reads interactive mode", () => {
     assert.deepStrictEqual(parseCliArgs(["--mode", "interactive"]), {
-      blocking: false,
-      mode: "interactive",
-      model: null,
-      readOnly: false,
-    });
-  });
-
-  it("reads --blocking", () => {
-    assert.deepStrictEqual(parseCliArgs(["--blocking"]), {
-      blocking: true,
       mode: "interactive",
       model: null,
       readOnly: false,
@@ -56,7 +43,6 @@ describe("parseCliArgs", () => {
 
   it("reads the value of --model", () => {
     assert.deepStrictEqual(parseCliArgs(["--model", "other-model"]), {
-      blocking: false,
       mode: "interactive",
       model: "other-model",
       readOnly: false,
@@ -73,7 +59,6 @@ describe("parseCliArgs", () => {
         "listen",
       ]),
       {
-        blocking: false,
         mode: "listen",
         model: "other-model",
         readOnly: true,
@@ -91,6 +76,10 @@ describe("parseCliArgs", () => {
 
   it("returns null for an unknown flag", () => {
     assert.strictEqual(parseCliArgs(["--bogus"]), null);
+  });
+
+  it("returns null for the removed --blocking flag", () => {
+    assert.strictEqual(parseCliArgs(["--blocking"]), null);
   });
 
   it("returns null for a missing model value", () => {
@@ -119,7 +108,6 @@ describe("getCliOptionsOrExit", () => {
     assert.deepStrictEqual(
       getCliOptionsOrExit(["--mode", "oneshot", "--model", "other-model"]),
       {
-        blocking: false,
         mode: "oneshot",
         model: "other-model",
         readOnly: false,

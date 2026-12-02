@@ -42,7 +42,6 @@ export function sendMail({
 export function reportToParent(body: string) {
   const parentSessionId = getParentSessionId();
   if (parentSessionId === null) return false;
-  if (getState().terminal.isBlocking) return false;
 
   return (
     sendMail({

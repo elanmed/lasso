@@ -150,20 +150,6 @@ describe("runHeadlessAndExit", () => {
     ]);
   });
 
-  it("reports nothing as a blocking subagent", async () => {
-    mockStdoutWrites();
-    mockProcessExit();
-    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
-    mockHeadlessTask();
-
-    await assert.rejects(
-      runHeadlessAndExit(makeCliOptions({ blocking: true })),
-      /process.exit called/,
-    );
-
-    assert.deepStrictEqual(listNewMail("parent-session"), []);
-  });
-
   it("registers the headless session under its parent", async () => {
     mockProcessExit();
     mockHeadlessTask();

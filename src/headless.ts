@@ -9,7 +9,6 @@ import { initInbox, waitForMailBatch } from "./inbox.ts";
 const SIGTERM_EXIT_CODE = 143;
 
 export function applyCliOptions(options: CliOptions) {
-  actions.terminal.setIsBlocking(options.blocking);
   actions.terminal.setIsHeadless(true);
   actions.terminal.setIsReadOnly(options.readOnly);
   actions.terminal.setIsSilent(options.mode === "listen");

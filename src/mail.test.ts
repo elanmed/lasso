@@ -8,7 +8,6 @@ import {
 } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
 import { listNewMail, setLastReadMailId } from "./storage.ts";
-import { actions } from "./state.ts";
 import { setupTestContext, testProcessEnv } from "./test-helpers.ts";
 
 describe("messages", () => {
@@ -72,15 +71,6 @@ describe("reportToParent", () => {
 
   it("sends nothing without a parent session", () => {
     assert.strictEqual(reportToParent("Started."), false);
-    assert.deepStrictEqual(readSessionMail("test-uuid"), []);
-  });
-
-  it("sends nothing from a blocking subagent", () => {
-    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
-    actions.terminal.setIsBlocking(true);
-
-    assert.strictEqual(reportToParent("Started."), false);
-    assert.deepStrictEqual(listNewMail("parent-session"), []);
     assert.deepStrictEqual(readSessionMail("test-uuid"), []);
   });
 });

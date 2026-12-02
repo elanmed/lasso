@@ -5,14 +5,12 @@ import { processDeps } from "./deps.ts";
 export type CliMode = "interactive" | "listen" | "oneshot";
 
 export interface CliOptions {
-  blocking: boolean;
   mode: CliMode;
   model: string | null;
   readOnly: boolean;
 }
 
 const cliOptionDefs = {
-  blocking: { type: "boolean" },
   mode: { type: "string" },
   model: { type: "string" },
   "read-only": { type: "boolean" },
@@ -38,7 +36,6 @@ function parseCliOptions(argv: string[]): CliOptions {
   });
 
   return {
-    blocking: values.blocking === true,
     mode: parseMode(values.mode),
     model: values.model ?? null,
     readOnly: values["read-only"] === true,

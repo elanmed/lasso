@@ -17,7 +17,7 @@ import {
 } from "./utils.ts";
 import { listSessions } from "./sessions.ts";
 import { sendMail } from "./mail.ts";
-import { launchNonBlockingSubagent, runSubagentTask } from "./subagents.ts";
+import { launchSubagent } from "./subagents.ts";
 import {
   listProcesses,
   readProcessOutput,
@@ -676,20 +676,8 @@ const subagentModelSchema = z
     }
   });
 
-export const createSubagentTaskSchema = z.object({
-  prompt: z
-    .string()
-    .describe("The prompt describing the task for the subagent"),
-  access: z
-    .enum(["read-only", "read-write"])
-    .describe(
-      "Whether the subagent may make changes (read-write) or only investigate (read-only)",
-    ),
-  model: subagentModelSchema,
-});
-
-export const launchNonBlockingSubagentToolSchema = z.object({
-  prompt: z.string().describe("The task for the non-blocking subagent"),
+export const launchSubagentToolSchema = z.object({
+  prompt: z.string().describe("The task for the subagent"),
   model: subagentModelSchema,
   readOnly: z
     .boolean()
@@ -698,18 +686,6 @@ export const launchNonBlockingSubagentToolSchema = z.object({
       "Whether the subagent may only investigate, without any write tools",
     ),
 });
-
-export const launchBlockingSubagentToolSchema = z.object({
-  tasks: z
-    .array(createSubagentTaskSchema)
-    .describe("The independent subagent tasks to run in parallel"),
-});
-
-export type LaunchBlockingSubagentTool = z.infer<
-  typeof launchBlockingSubagentToolSchema
->;
-
-export type CreateSubagentTask = z.infer<typeof createSubagentTaskSchema>;
 
 export function isToolCallDiffSafePath(path: string) {
   return !path.startsWith(os.tmpdir());
@@ -825,29 +801,6 @@ export function createToolCallDiffer() {
   };
 }
 
-export async function launchBlockingSubagentTool(
-  { tasks }: LaunchBlockingSubagentTool,
-  signal?: AbortSignal,
-): Promise<ToolResult> {
-  const results = await Promise.all(
-    tasks.map((task) =>
-      runSubagentTask(
-        {
-          prompt: task.prompt,
-          model: task.model,
-          readOnly: task.access === "read-only",
-        },
-        signal,
-      ),
-    ),
-  );
-
-  return {
-    isError: results.some((result) => result.isError),
-    content: stringify(results, { space: 2 }),
-  };
-}
-
 const subagentSafeTools = createSubagentSafeTools({
   toolPrint,
   printDoing: (text) => print.info(text),
@@ -915,7 +868,7 @@ export const processIdToolSchema = z.object({
   id: z
     .string()
     .describe(
-      "The process id from a run_in_background or launch_non_blocking_subagent result",
+      "The process id from a run_in_background or launch_subagent result",
     ),
 });
 
@@ -996,14 +949,14 @@ const backgroundProcessTools = {
   ),
 };
 
-const nonBlockingSubagentTools = {
-  launch_non_blocking_subagent: presented(
+const subagentTools = {
+  launch_subagent: presented(
     tool({
       description:
-        "Start a non-blocking subagent that runs a task in its own headless Lasso session, then waits for mail; returns its process id and session id immediately",
-      inputSchema: launchNonBlockingSubagentToolSchema,
+        "Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the process and session ids immediately, and the child reports by mail rather than returning a result",
+      inputSchema: launchSubagentToolSchema,
       execute: ({ prompt, model, readOnly }) => {
-        const id = launchNonBlockingSubagent({
+        const id = launchSubagent({
           prompt,
           model,
           readOnly: readOnly === true,
@@ -1015,48 +968,12 @@ const nonBlockingSubagentTools = {
       },
     }),
     ({ input }) => {
-      const parsedInput = launchNonBlockingSubagentToolSchema.parse(input);
+      const parsedInput = launchSubagentToolSchema.parse(input);
       toolPrint(
-        "launch_non_blocking_subagent",
+        "launch_subagent",
         `[${parsedInput.model}] ${parsedInput.prompt}`,
         { maxLines: 2 },
       );
-    },
-  ),
-  stop_non_blocking_subagent: presented(
-    tool({
-      description:
-        "Stop a non-blocking subagent by the process id from the launch result; this is the same signal path as stop_process",
-      inputSchema: processIdToolSchema,
-      execute: ({ id }) => stopSupervisedProcess(id),
-    }),
-    ({ input }) => {
-      toolPrint(
-        "stop_non_blocking_subagent",
-        processIdToolSchema.parse(input).id,
-      );
-    },
-  ),
-};
-
-const blockingSubagentTools = {
-  launch_blocking_subagent: presented(
-    tool({
-      description:
-        "Launch parallel subagents for independent investigation or implementation. Prefer read-only subagents for parallel work to avoid conflicts. Read-only subagents can fetch web content, inspect files, and load skills; read-write subagents can modify files or execute commands.",
-      inputSchema: launchBlockingSubagentToolSchema,
-      execute: (args, opts) =>
-        launchBlockingSubagentTool(args, opts.abortSignal),
-    }),
-    ({ input }) => {
-      const parsedInput = launchBlockingSubagentToolSchema.parse(input);
-      for (const task of parsedInput.tasks) {
-        toolPrint(
-          "launch_blocking_subagent",
-          `[${task.model}] ${task.prompt}`,
-          { maxLines: 2 },
-        );
-      }
     },
   ),
 };
@@ -1070,8 +987,7 @@ const baseAgentTools = {
 export const harnessTools = {
   ...baseAgentTools,
   ...backgroundProcessTools,
-  ...nonBlockingSubagentTools,
-  ...blockingSubagentTools,
+  ...subagentTools,
 };
 
 export type BuiltinToolName = keyof typeof harnessTools;

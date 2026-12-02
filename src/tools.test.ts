@@ -3,8 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { z } from "zod";
 import {
-  createSubagentTaskSchema,
-  launchBlockingSubagentTool,
+  launchSubagentToolSchema,
   harnessTools,
   stringifyTools,
   timeoutSettings,
@@ -80,7 +79,7 @@ function executeWebFetchJsonTool(
 }
 
 describe("tool timeout settings", () => {
-  it("sets explicit timeouts for each tool except launch_blocking_subagent", () => {
+  it("sets explicit timeouts for each tool", () => {
     assert.deepStrictEqual(timeoutSettings, {
       tools: {
         bashMs: 180_000,
@@ -972,9 +971,7 @@ describe("tools", () => {
         "read_process_output",
         "stop_process",
         "list_processes",
-        "launch_non_blocking_subagent",
-        "stop_non_blocking_subagent",
-        "launch_blocking_subagent",
+        "launch_subagent",
       ]);
     });
 
@@ -1278,16 +1275,16 @@ describe("tools", () => {
     });
   });
 
-  describe("launch_non_blocking_subagent", () => {
+  describe("launch_subagent", () => {
     beforeEach(() => {
       stopAllProcesses();
       mockSubagentPaths();
     });
 
-    it("starts a non-blocking subagent and returns its process and session ids", async () => {
+    it("starts a subagent and returns its process and session ids", async () => {
       const { spawnCalls } = mockBackgroundSpawn();
 
-      const result = await harnessTools.launch_non_blocking_subagent.execute(
+      const result = await harnessTools.launch_subagent.execute(
         { prompt: "port the parser", model: "subagent-model" },
         {} as never,
       );
@@ -1317,7 +1314,7 @@ describe("tools", () => {
     it("passes --read-only for a read-only task", async () => {
       const { spawnCalls } = mockBackgroundSpawn();
 
-      await harnessTools.launch_non_blocking_subagent.execute(
+      await harnessTools.launch_subagent.execute(
         { prompt: "read the parser", model: "subagent-model", readOnly: true },
         {} as never,
       );
@@ -1333,7 +1330,7 @@ describe("tools", () => {
     it("returns an error result when the subagent cannot be started", async () => {
       mockBackgroundSpawn({ withPid: false });
 
-      const result = await harnessTools.launch_non_blocking_subagent.execute(
+      const result = await harnessTools.launch_subagent.execute(
         { prompt: "port the parser", model: "subagent-model" },
         {} as never,
       );
@@ -1341,6 +1338,43 @@ describe("tools", () => {
       assert.deepStrictEqual(result, {
         content: "Failed to start the subagent",
         isError: true,
+      });
+    });
+
+    it("starts a child even when the turn's signal is already aborted", async () => {
+      mockBackgroundSpawn();
+      const signals = mockProcessKill();
+      const controller = new AbortController();
+      controller.abort();
+
+      const result = await harnessTools.launch_subagent.execute(
+        { prompt: "port the parser", model: "subagent-model" },
+        { abortSignal: controller.signal } as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: '{"processId":"1","sessionId":"test-uuid"}',
+        isError: false,
+      });
+      assert.deepStrictEqual(signals, []);
+    });
+
+    it("is stopped through stop_process", async () => {
+      mockBackgroundSpawn();
+      mockProcessKill();
+      await harnessTools.launch_subagent.execute(
+        { prompt: "port the parser", model: "subagent-model" },
+        {} as never,
+      );
+
+      const result = await harnessTools.stop_process.execute(
+        { id: "1" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "Stopped process 1",
+        isError: false,
       });
     });
   });
@@ -1420,73 +1454,14 @@ describe("tools", () => {
     });
   });
 
-  describe("stop_non_blocking_subagent", () => {
-    beforeEach(() => {
-      stopAllProcesses();
-      mockSubagentPaths();
-    });
-
-    it("stops a running non-blocking subagent by its process id", async () => {
-      mockBackgroundSpawn();
-      mockProcessKill();
-      await harnessTools.launch_non_blocking_subagent.execute(
-        { prompt: "port the parser", model: "subagent-model" },
-        {} as never,
-      );
-
-      const result = await harnessTools.stop_non_blocking_subagent.execute(
-        { id: "1" },
-        {} as never,
-      );
-
-      assert.deepStrictEqual(result, {
-        content: "Stopped process 1",
-        isError: false,
-      });
-    });
-
-    it("returns an error result for an unknown id", async () => {
-      const result = await harnessTools.stop_non_blocking_subagent.execute(
-        { id: "99" },
-        {} as never,
-      );
-
-      assert.deepStrictEqual(result, {
-        content: "No process with id 99",
-        isError: true,
-      });
-    });
-
-    it("refuses to stop a subagent that already exited", async () => {
-      const { children } = mockBackgroundSpawn();
-      mockProcessKill();
-      await harnessTools.launch_non_blocking_subagent.execute(
-        { prompt: "port the parser", model: "subagent-model" },
-        {} as never,
-      );
-      assert(children[0] !== undefined);
-      children[0].emit("exit", 0, null);
-
-      const result = await harnessTools.stop_non_blocking_subagent.execute(
-        { id: "1" },
-        {} as never,
-      );
-
-      assert.deepStrictEqual(result, {
-        content: "Process 1 is not running",
-        isError: true,
-      });
-    });
-  });
-
-  describe("createSubagentTaskSchema", () => {
+  describe("launchSubagentToolSchema", () => {
     it("accepts a configured subagent model", () => {
       actions.config.setModel("model-a");
       actions.config.setSubagentModels(["model-a"]);
       assert.strictEqual(
-        createSubagentTaskSchema.safeParse({
+        launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          access: "read-only",
+          readOnly: true,
           model: "model-a",
         }).success,
         true,
@@ -1497,24 +1472,19 @@ describe("tools", () => {
       actions.config.setModel("model-a");
       actions.config.setSubagentModels(["model-a"]);
       assert.strictEqual(
-        createSubagentTaskSchema.safeParse({
-          prompt: "inspect",
-          access: "read-only",
-        }).success,
+        launchSubagentToolSchema.safeParse({ prompt: "inspect" }).success,
         false,
       );
       assert.strictEqual(
-        createSubagentTaskSchema.safeParse({
+        launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          access: "read-only",
           model: "model-a",
         }).success,
         true,
       );
       assert.strictEqual(
-        createSubagentTaskSchema.safeParse({
+        launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          access: "read-only",
           model: "unknown",
         }).success,
         false,
@@ -1525,17 +1495,15 @@ describe("tools", () => {
       actions.config.setModel("main-model");
       actions.config.setSubagentModels(["fast-model", "strong-model"]);
       assert.strictEqual(
-        createSubagentTaskSchema.safeParse({
+        launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          access: "read-only",
           model: "strong-model",
         }).success,
         true,
       );
       assert.strictEqual(
-        createSubagentTaskSchema.safeParse({
+        launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          access: "read-only",
           model: "main-model",
         }).success,
         false,
@@ -1546,131 +1514,11 @@ describe("tools", () => {
       actions.config.setModel("main-model");
       actions.config.setSubagentModels([]);
       assert.strictEqual(
-        createSubagentTaskSchema.safeParse({
+        launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          access: "read-only",
           model: "main-model",
         }).success,
         false,
-      );
-    });
-  });
-
-  describe("launchBlockingSubagentTool", () => {
-    beforeEach(() => {
-      stopAllProcesses();
-      mockSubagentPaths();
-    });
-
-    it("returns one result per task, each the child stdout", async () => {
-      const { children } = mockBackgroundSpawn();
-
-      const resultPromise = launchBlockingSubagentTool({
-        tasks: [
-          { prompt: "inspect one", access: "read-only", model: "model-one" },
-          { prompt: "inspect two", access: "read-only", model: "model-two" },
-        ],
-      });
-      assert(children[0] !== undefined);
-      assert(children[1] !== undefined);
-      children[0].stdout.emit("data", Buffer.from("result-1"));
-      children[0].emit("exit", 0, null);
-      children[1].stdout.emit("data", Buffer.from("result-2"));
-      children[1].emit("exit", 0, null);
-
-      const result = await resultPromise;
-
-      assert.deepStrictEqual(
-        { ...result, content: parseJson(result.content) },
-        {
-          isError: false,
-          content: [
-            { content: "result-1", isError: false },
-            { content: "result-2", isError: false },
-          ],
-        },
-      );
-    });
-
-    it("reports a failed task without hiding the others", async () => {
-      const { children } = mockBackgroundSpawn();
-
-      const resultPromise = launchBlockingSubagentTool({
-        tasks: [
-          { prompt: "inspect one", access: "read-only", model: "model-one" },
-          { prompt: "inspect two", access: "read-only", model: "model-two" },
-        ],
-      });
-      assert(children[0] !== undefined);
-      assert(children[1] !== undefined);
-      children[0].stderr.emit("data", Buffer.from("boom"));
-      children[0].emit("exit", 1, null);
-      children[1].stdout.emit("data", Buffer.from("result-2"));
-      children[1].emit("exit", 0, null);
-
-      const result = await resultPromise;
-
-      assert.deepStrictEqual(
-        { ...result, content: parseJson(result.content) },
-        {
-          isError: true,
-          content: [
-            { content: "boom", isError: true },
-            { content: "result-2", isError: false },
-          ],
-        },
-      );
-    });
-
-    it("passes --read-only only for read-only tasks", async () => {
-      const { spawnCalls, children } = mockBackgroundSpawn();
-
-      const resultPromise = launchBlockingSubagentTool({
-        tasks: [
-          { prompt: "read it", access: "read-only", model: "model-one" },
-          { prompt: "write it", access: "read-write", model: "model-one" },
-        ],
-      });
-      assert(children[0] !== undefined);
-      assert(children[1] !== undefined);
-      children[0].emit("exit", 0, null);
-      children[1].emit("exit", 0, null);
-      await resultPromise;
-
-      assert.deepStrictEqual(
-        spawnCalls.map((call) => call.command),
-        [
-          "'/usr/local/bin/lasso' --mode oneshot --model 'model-one' --read-only --blocking",
-          "'/usr/local/bin/lasso' --mode oneshot --model 'model-one' --blocking",
-        ],
-      );
-    });
-
-    it("stops the running children when the call is aborted", async () => {
-      const { children } = mockBackgroundSpawn({ pid: 4_242 });
-      const signals = mockProcessKill();
-      mockSetTimeout();
-      const controller = new AbortController();
-
-      const resultPromise = launchBlockingSubagentTool(
-        {
-          tasks: [
-            { prompt: "inspect one", access: "read-only", model: "model-one" },
-          ],
-        },
-        controller.signal,
-      );
-      assert(children[0] !== undefined);
-      controller.abort();
-
-      assert.deepStrictEqual(signals, [{ pid: -4_242, signal: 15 }]);
-
-      children[0].emit("exit", null, "SIGTERM");
-      const result = await resultPromise;
-
-      assert.deepStrictEqual(
-        { ...result, content: parseJson(result.content) },
-        { isError: true, content: [{ content: "", isError: true }] },
       );
     });
   });
@@ -1707,7 +1555,6 @@ describe("presentToolCall", () => {
       ["read_process_output", { id: "proc-1" }],
       ["stop_process", { id: "proc-1" }],
       ["list_processes", {}],
-      ["stop_non_blocking_subagent", { id: "proc-2" }],
     ];
 
     for (const [index, [toolName, input]] of toolCalls.entries()) {
@@ -1727,7 +1574,6 @@ describe("presentToolCall", () => {
       `${BLUE}⚙ ${BOLD}read_process_output${BOLD_RESET}: ${RESET}${GREY}proc-1${RESET}\n`,
       `${BLUE}⚙ ${BOLD}stop_process${BOLD_RESET}: ${RESET}${GREY}proc-1${RESET}\n`,
       `${BLUE}⚙ ${BOLD}list_processes${BOLD_RESET}${RESET}\n`,
-      `${BLUE}⚙ ${BOLD}stop_non_blocking_subagent${BOLD_RESET}: ${RESET}${GREY}proc-2${RESET}\n`,
     ]);
   });
 
@@ -1792,46 +1638,14 @@ describe("presentToolCall", () => {
     ]);
   });
 
-  it("prints one indented line per subagent task", async () => {
-    actions.config.setSubagentModels(["claude-sonnet-4-20250514"]);
-    const getWrites = mockStdoutWrites();
-
-    await presentToolCall(
-      {
-        toolCallId: "call-13",
-        toolName: "launch_blocking_subagent",
-        input: {
-          tasks: [
-            {
-              prompt: "investigate tests",
-              access: "read-only",
-              model: "claude-sonnet-4-20250514",
-            },
-            {
-              prompt: "write code",
-              access: "read-write",
-              model: "claude-sonnet-4-20250514",
-            },
-          ],
-        },
-      },
-      { toolCallDiffer: createToolCallDiffer() },
-    );
-
-    assert.deepStrictEqual(getWrites(), [
-      `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${RESET}${GREY}[claude-sonnet-4-20250514] investigate tests${RESET}\n`,
-      `${BLUE}⚙ ${BOLD}launch_blocking_subagent${BOLD_RESET}: ${RESET}${GREY}[claude-sonnet-4-20250514] write code${RESET}\n`,
-    ]);
-  });
-
-  it("prints the model and prompt of a non-blocking subagent", async () => {
+  it("prints the model and prompt of a subagent", async () => {
     actions.config.setSubagentModels(["deepseek-v4.1-flash"]);
     const getWrites = mockStdoutWrites();
 
     await presentToolCall(
       {
         toolCallId: "call-14",
-        toolName: "launch_non_blocking_subagent",
+        toolName: "launch_subagent",
         input: {
           prompt: "read the package file",
           model: "deepseek-v4.1-flash",
@@ -1842,7 +1656,7 @@ describe("presentToolCall", () => {
     );
 
     assert.deepStrictEqual(getWrites(), [
-      `${BLUE}⚙ ${BOLD}launch_non_blocking_subagent${BOLD_RESET}: ${RESET}${GREY}[deepseek-v4.1-flash] read the package file${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}launch_subagent${BOLD_RESET}: ${RESET}${GREY}[deepseek-v4.1-flash] read the package file${RESET}\n`,
     ]);
   });
 });
