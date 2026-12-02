@@ -21,7 +21,9 @@ CREATE TABLE IF NOT EXISTS sessions (
   last_alive_at INTEGER NOT NULL,
   last_read_id INTEGER NOT NULL DEFAULT 0,
   pid INTEGER,
-  parent_session_id TEXT
+  parent_session_id TEXT,
+  prompt TEXT,
+  is_read_only INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS usage (
@@ -58,6 +60,9 @@ export interface SessionRecord {
   lastAliveAt: number;
   pid: number;
   parentSessionId: string | null;
+  prompt: string | null;
+  isReadOnly: boolean;
+  unreadMailCount: number;
 }
 
 export interface UsageEntry {
@@ -79,8 +84,26 @@ function getDatabase() {
     connection.exec("PRAGMA journal_mode = WAL");
     connection.exec("PRAGMA busy_timeout = 5000");
     connection.exec(schema);
+    migrateSessionColumns(connection);
   }
   return connection;
+}
+
+function migrateSessionColumns(database: DatabaseSync) {
+  const columns = new Set(
+    database
+      .prepare("PRAGMA table_info(sessions)")
+      .all()
+      .map((row) => String(row["name"])),
+  );
+  if (!columns.has("prompt")) {
+    database.exec("ALTER TABLE sessions ADD COLUMN prompt TEXT");
+  }
+  if (!columns.has("is_read_only")) {
+    database.exec(
+      "ALTER TABLE sessions ADD COLUMN is_read_only INTEGER NOT NULL DEFAULT 0",
+    );
+  }
 }
 
 export function closeDatabase() {
@@ -139,6 +162,9 @@ function toSessionRecord(row: Row): SessionRecord {
       row["parent_session_id"] === null
         ? null
         : String(row["parent_session_id"]),
+    prompt: row["prompt"] === null ? null : String(row["prompt"]),
+    isReadOnly: row["is_read_only"] === 1,
+    unreadMailCount: Number(row["unread_mail_count"]),
   };
 }
 
@@ -255,12 +281,12 @@ export function deleteExpiredMail(createdAtBefore: number) {
   });
 }
 
-export function insertSession(record: SessionRecord) {
+export function insertSession(record: Omit<SessionRecord, "unreadMailCount">) {
   return runAction("register the session", () => {
     getDatabase()
       .prepare(
-        `INSERT INTO sessions (session_id, cwd, started_at, last_alive_at, pid, parent_session_id)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO sessions (session_id, cwd, started_at, last_alive_at, pid, parent_session_id, prompt, is_read_only)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         record.sessionId,
@@ -269,6 +295,8 @@ export function insertSession(record: SessionRecord) {
         record.lastAliveAt,
         record.pid,
         record.parentSessionId,
+        record.prompt,
+        record.isReadOnly ? 1 : 0,
       );
   });
 }
@@ -277,7 +305,22 @@ export function listSessionRecords() {
   return runValue("list sessions", () =>
     getDatabase()
       .prepare(
-        `SELECT session_id, cwd, started_at, last_alive_at, pid, parent_session_id
+        `SELECT session_id, cwd, started_at, last_alive_at, pid, parent_session_id,
+                prompt, is_read_only,
+                (
+                  SELECT COUNT(*) FROM mail
+                  WHERE id > COALESCE(
+                      (
+                        SELECT last_read_id FROM sessions AS own
+                        WHERE own.session_id = sessions.session_id
+                      ),
+                      0
+                    )
+                    AND EXISTS (
+                      SELECT 1 FROM json_each(mail.recipients)
+                      WHERE value = sessions.session_id
+                    )
+                ) AS unread_mail_count
          FROM sessions
          ORDER BY started_at, session_id`,
       )

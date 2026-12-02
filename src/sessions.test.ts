@@ -5,6 +5,7 @@ import {
   registerSession,
   startSessionHeartbeat,
 } from "./sessions.ts";
+import { actions } from "./state.ts";
 import {
   mockFailingDatabase,
   mockSetInterval,
@@ -37,6 +38,30 @@ describe("sessions", () => {
           parentSessionId: null,
           lastAliveAt: 1_000,
           isAlive: true,
+          prompt: null,
+          isReadOnly: false,
+          unreadMailCount: 0,
+        },
+      ]);
+    });
+
+    it("records the task and access scope the session was launched with", () => {
+      mock.method(Date, "now", () => 1_000);
+      testProcessEnv._set("LASSO_TASK", "port the parser");
+      actions.terminal.setIsReadOnly(true);
+
+      registerSession("test-uuid");
+
+      assert.deepStrictEqual(listSessions(), [
+        {
+          sessionId: "test-uuid",
+          cwd: "/test-cwd",
+          parentSessionId: null,
+          lastAliveAt: 1_000,
+          isAlive: true,
+          prompt: "port the parser",
+          isReadOnly: true,
+          unreadMailCount: 0,
         },
       ]);
     });
@@ -56,6 +81,9 @@ describe("sessions", () => {
           parentSessionId: "parent-session",
           lastAliveAt: 1_000,
           isAlive: true,
+          prompt: null,
+          isReadOnly: false,
+          unreadMailCount: 0,
         },
       ]);
     });
@@ -73,6 +101,9 @@ describe("sessions", () => {
           parentSessionId: null,
           lastAliveAt: 1_000,
           isAlive: false,
+          prompt: null,
+          isReadOnly: false,
+          unreadMailCount: 0,
         },
       ]);
     });
@@ -95,6 +126,9 @@ describe("sessions", () => {
           parentSessionId: null,
           lastAliveAt: 20_000,
           isAlive: true,
+          prompt: null,
+          isReadOnly: false,
+          unreadMailCount: 0,
         },
       ]);
       stopHeartbeat();

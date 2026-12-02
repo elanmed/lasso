@@ -291,6 +291,26 @@ export function getPrettyDuration(
   return `${prettyMin}${prettySec}${prettyMs}`;
 }
 
+export function getTimeAgo(timestamp: number, now: number) {
+  const seconds = Math.floor((now - timestamp) / 1_000);
+  if (seconds < 60) {
+    return `${String(seconds)} ${seconds === 1 ? "second" : "seconds"} ago`;
+  }
+
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) {
+    return `${String(minutes)} ${minutes === 1 ? "minute" : "minutes"} ago`;
+  }
+
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) {
+    return `${String(hours)} ${hours === 1 ? "hour" : "hours"} ago`;
+  }
+
+  const days = Math.floor(hours / 24);
+  return `${String(days)} ${days === 1 ? "day" : "days"} ago`;
+}
+
 export function getPrettyDate(timestamp: number) {
   return new Date(timestamp).toLocaleString("en-US", {
     dateStyle: "medium",

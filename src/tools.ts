@@ -17,7 +17,7 @@ import {
 } from "./utils.ts";
 import { listSessions } from "./sessions.ts";
 import { sendMail } from "./mail.ts";
-import { launchSubagent } from "./subagents.ts";
+import { launchSubagent, listSubagents } from "./subagents.ts";
 import {
   listProcesses,
   readProcessOutput,
@@ -864,38 +864,41 @@ export const runInBackgroundToolSchema = z.object({
   command: z.string().describe("The bash command to run"),
 });
 
-export const processIdToolSchema = z.object({
-  id: z
-    .string()
-    .describe(
-      "The process id from a run_in_background or launch_subagent result",
-    ),
+export const processPidToolSchema = z.object({
+  pid: z
+    .number()
+    .int()
+    .positive()
+    .describe("The pid from a run_in_background or launch_subagent result"),
 });
 
-function stopSupervisedProcess(id: string): ToolResult {
-  const output = readProcessOutput(id);
+function stopSupervisedProcess(pid: number): ToolResult {
+  const output = readProcessOutput(pid);
   if (output === null) {
-    return { content: `No process with id ${id}`, isError: true };
+    return { content: `No process with pid ${String(pid)}`, isError: true };
   }
   if (!output.isRunning) {
-    return { content: `Process ${id} is not running`, isError: true };
+    return {
+      content: `Process ${String(pid)} is not running`,
+      isError: true,
+    };
   }
-  stopProcess(id);
-  return { content: `Stopped process ${id}`, isError: false };
+  stopProcess(pid);
+  return { content: `Stopped process ${String(pid)}`, isError: false };
 }
 
 const backgroundProcessTools = {
   run_in_background: presented(
     tool({
       description:
-        "Start a bash command that keeps running after this turn returns, and get its process id",
+        "Start a bash command that keeps running after this turn returns, and get its pid",
       inputSchema: runInBackgroundToolSchema,
       execute: ({ command }) => {
-        const id = runInBackground(command, {});
-        if (id === null) {
+        const pid = runInBackground(command, { kind: "command" });
+        if (pid === null) {
           return { content: "Failed to start the command", isError: true };
         }
-        return { content: id, isError: false };
+        return { content: String(pid), isError: false };
       },
     }),
     ({ input }) => {
@@ -909,34 +912,40 @@ const backgroundProcessTools = {
     tool({
       description:
         "Read the captured stdout, stderr, running state, and exit code of a background process",
-      inputSchema: processIdToolSchema,
-      execute: ({ id }) => {
-        const output = readProcessOutput(id);
+      inputSchema: processPidToolSchema,
+      execute: ({ pid }) => {
+        const output = readProcessOutput(pid);
         if (output === null) {
-          return { content: `No process with id ${id}`, isError: true };
+          return {
+            content: `No process with pid ${String(pid)}`,
+            isError: true,
+          };
         }
         return { content: stringify(output, { space: 0 }), isError: false };
       },
     }),
     ({ input }) => {
-      toolPrint("read_process_output", processIdToolSchema.parse(input).id);
+      toolPrint(
+        "read_process_output",
+        String(processPidToolSchema.parse(input).pid),
+      );
     },
   ),
   stop_process: presented(
     tool({
       description:
         "Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period",
-      inputSchema: processIdToolSchema,
-      execute: ({ id }) => stopSupervisedProcess(id),
+      inputSchema: processPidToolSchema,
+      execute: ({ pid }) => stopSupervisedProcess(pid),
     }),
     ({ input }) => {
-      toolPrint("stop_process", processIdToolSchema.parse(input).id);
+      toolPrint("stop_process", String(processPidToolSchema.parse(input).pid));
     },
   ),
   list_processes: presented(
     tool({
       description:
-        "List the background processes this session supervises, with their command, start time, and state",
+        "List the background processes this session supervises, with their command, kind, start time, and state",
       inputSchema: z.object({}),
       execute: () => ({
         content: stringify(listProcesses(), { space: 0 }),
@@ -947,24 +956,41 @@ const backgroundProcessTools = {
       toolPrint("list_processes", "");
     },
   ),
+  list_subagents: presented(
+    tool({
+      description:
+        "List the subagents this session launched, with their task, access scope, undelivered mail, and process state",
+      inputSchema: z.object({}),
+      execute: () => {
+        const subagents = listSubagents();
+        if (subagents === null) {
+          return { content: "Failed to list subagents", isError: true };
+        }
+        return { content: stringify(subagents, { space: 0 }), isError: false };
+      },
+    }),
+    () => {
+      toolPrint("list_subagents", "");
+    },
+  ),
 };
 
 const subagentTools = {
   launch_subagent: presented(
     tool({
       description:
-        "Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the process and session ids immediately, and the child reports by mail rather than returning a result",
+        "Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result",
       inputSchema: launchSubagentToolSchema,
       execute: ({ prompt, model, readOnly }) => {
-        const id = launchSubagent({
+        const launchResult = launchSubagent({
           prompt,
           model,
           readOnly: readOnly === true,
         });
-        if (id === null) {
+        if (launchResult === null) {
           return { content: "Failed to start the subagent", isError: true };
         }
-        return { content: id, isError: false };
+        return { content: launchResult, isError: false };
       },
     }),
     ({ input }) => {

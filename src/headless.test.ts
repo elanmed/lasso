@@ -167,6 +167,9 @@ describe("runHeadlessAndExit", () => {
         parentSessionId: "parent-session",
         lastAliveAt: 0,
         isAlive: true,
+        prompt: null,
+        isReadOnly: false,
+        unreadMailCount: 0,
       },
     ]);
   });

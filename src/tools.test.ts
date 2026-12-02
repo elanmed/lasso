@@ -50,6 +50,7 @@ import {
   mockExecRecordingOptions,
   RED,
   mockExecCalls,
+  addSessionRow,
   mockBackgroundSpawn,
   mockProcessKill,
   mockSubagentPaths,
@@ -971,6 +972,7 @@ describe("tools", () => {
         "read_process_output",
         "stop_process",
         "list_processes",
+        "list_subagents",
         "launch_subagent",
       ]);
     });
@@ -1090,7 +1092,7 @@ describe("tools", () => {
 
       assert.deepStrictEqual(result, {
         content:
-          '[{"sessionId":"test-uuid","cwd":"/test-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true}]',
+          '[{"sessionId":"test-uuid","cwd":"/test-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true,"prompt":null,"isReadOnly":false,"unreadMailCount":0}]',
         isError: false,
       });
     });
@@ -1115,7 +1117,7 @@ describe("tools", () => {
       });
     });
 
-    it("starts a command in the background and returns its id", async () => {
+    it("starts a command in the background and returns its pid", async () => {
       mockBackgroundSpawn();
 
       const result = await harnessTools.run_in_background.execute(
@@ -1123,7 +1125,7 @@ describe("tools", () => {
         {} as never,
       );
 
-      assert.deepStrictEqual(result, { content: "1", isError: false });
+      assert.deepStrictEqual(result, { content: "4242", isError: false });
     });
 
     it("returns the captured output and state of a process", async () => {
@@ -1135,7 +1137,7 @@ describe("tools", () => {
       children[0]?.stdout.emit("data", Buffer.from("hello"));
 
       const result = await harnessTools.read_process_output.execute(
-        { id: "1" },
+        { pid: 4_242 },
         {} as never,
       );
 
@@ -1148,20 +1150,20 @@ describe("tools", () => {
 
     it("returns an error result for a process it does not know", async () => {
       const readResult = await harnessTools.read_process_output.execute(
-        { id: "99" },
+        { pid: 99 },
         {} as never,
       );
       const stopResult = await harnessTools.stop_process.execute(
-        { id: "99" },
+        { pid: 99 },
         {} as never,
       );
 
       assert.deepStrictEqual(readResult, {
-        content: "No process with id 99",
+        content: "No process with pid 99",
         isError: true,
       });
       assert.deepStrictEqual(stopResult, {
-        content: "No process with id 99",
+        content: "No process with pid 99",
         isError: true,
       });
     });
@@ -1175,12 +1177,12 @@ describe("tools", () => {
       children[0]?.emit("exit", 0, null);
 
       const result = await harnessTools.stop_process.execute(
-        { id: "1" },
+        { pid: 4_242 },
         {} as never,
       );
 
       assert.deepStrictEqual(result, {
-        content: "Process 1 is not running",
+        content: "Process 4242 is not running",
         isError: true,
       });
     });
@@ -1195,12 +1197,12 @@ describe("tools", () => {
       );
 
       const result = await harnessTools.stop_process.execute(
-        { id: "1" },
+        { pid: 4_242 },
         {} as never,
       );
 
       assert.deepStrictEqual(result, {
-        content: "Stopped process 1",
+        content: "Stopped process 4242",
         isError: false,
       });
     });
@@ -1216,7 +1218,7 @@ describe("tools", () => {
 
       assert.deepStrictEqual(result, {
         content:
-          '[{"id":"1","command":"npm run dev","startedAt":0,"isRunning":true,"exitCode":null}]',
+          '[{"pid":4242,"command":"npm run dev","kind":"command","startedAt":0,"isRunning":true,"exitCode":null}]',
         isError: false,
       });
     });
@@ -1290,7 +1292,7 @@ describe("tools", () => {
       );
 
       assert.deepStrictEqual(result, {
-        content: '{"processId":"1","sessionId":"test-uuid"}',
+        content: '{"pid":4242,"sessionId":"test-uuid"}',
         isError: false,
       });
       assert.deepStrictEqual(spawnCalls, [
@@ -1305,6 +1307,7 @@ describe("tools", () => {
               LASSO_API_KEY: "api-key",
               LASSO_PARENT_SESSION_ID: "test-uuid",
               LASSO_SESSION_ID: "test-uuid",
+              LASSO_TASK: "port the parser",
             },
           },
         },
@@ -1353,7 +1356,7 @@ describe("tools", () => {
       );
 
       assert.deepStrictEqual(result, {
-        content: '{"processId":"1","sessionId":"test-uuid"}',
+        content: '{"pid":4242,"sessionId":"test-uuid"}',
         isError: false,
       });
       assert.deepStrictEqual(signals, []);
@@ -1368,12 +1371,47 @@ describe("tools", () => {
       );
 
       const result = await harnessTools.stop_process.execute(
-        { id: "1" },
+        { pid: 4_242 },
         {} as never,
       );
 
       assert.deepStrictEqual(result, {
-        content: "Stopped process 1",
+        content: "Stopped process 4242",
+        isError: false,
+      });
+    });
+  });
+
+  describe("list_subagents", () => {
+    it("returns an error result when the registry cannot be read", async () => {
+      mockFailingDatabase();
+
+      const result = await harnessTools.list_subagents.execute({}, {} as never);
+
+      assert.deepStrictEqual(result, {
+        content: "Failed to list subagents",
+        isError: true,
+      });
+    });
+
+    it("returns this session's subagents as compact json", async () => {
+      mock.method(Date, "now", () => 1_000);
+      addSessionRow({
+        sessionId: "child-session",
+        cwd: "/child",
+        startedAt: 0,
+        lastAliveAt: 0,
+        parentSessionId: "test-uuid",
+        prompt: "port the parser",
+        isReadOnly: true,
+        pid: 4_242,
+      });
+
+      const result = await harnessTools.list_subagents.execute({}, {} as never);
+
+      assert.deepStrictEqual(result, {
+        content:
+          '[{"sessionId":"child-session","cwd":"/child","parentSessionId":"test-uuid","lastAliveAt":0,"isAlive":true,"prompt":"port the parser","isReadOnly":true,"unreadMailCount":0,"process":null}]',
         isError: false,
       });
     });
@@ -1552,9 +1590,10 @@ describe("presentToolCall", () => {
     const toolCalls: [string, Record<string, unknown>][] = [
       ["list_sessions", {}],
       ["run_in_background", { command: "sleep 30" }],
-      ["read_process_output", { id: "proc-1" }],
-      ["stop_process", { id: "proc-1" }],
+      ["read_process_output", { pid: 4_242 }],
+      ["stop_process", { pid: 4_242 }],
       ["list_processes", {}],
+      ["list_subagents", {}],
     ];
 
     for (const [index, [toolName, input]] of toolCalls.entries()) {
@@ -1571,9 +1610,10 @@ describe("presentToolCall", () => {
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}⚙ ${BOLD}list_sessions${BOLD_RESET}${RESET}\n`,
       `${BLUE}⚙ ${BOLD}run_in_background${BOLD_RESET}: ${RESET}${GREY}sleep 30${RESET}\n`,
-      `${BLUE}⚙ ${BOLD}read_process_output${BOLD_RESET}: ${RESET}${GREY}proc-1${RESET}\n`,
-      `${BLUE}⚙ ${BOLD}stop_process${BOLD_RESET}: ${RESET}${GREY}proc-1${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}read_process_output${BOLD_RESET}: ${RESET}${GREY}4242${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}stop_process${BOLD_RESET}: ${RESET}${GREY}4242${RESET}\n`,
       `${BLUE}⚙ ${BOLD}list_processes${BOLD_RESET}${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}list_subagents${BOLD_RESET}${RESET}\n`,
     ]);
   });
 

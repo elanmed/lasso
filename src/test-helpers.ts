@@ -364,20 +364,28 @@ export function addSessionRow({
   startedAt,
   lastAliveAt,
   parentSessionId,
+  prompt = null,
+  isReadOnly = false,
+  pid = process.pid,
 }: {
   sessionId: string;
   cwd: string;
   startedAt: number;
   lastAliveAt: number;
   parentSessionId: string | null;
+  prompt?: string | null;
+  isReadOnly?: boolean;
+  pid?: number;
 }) {
   return insertSession({
     sessionId,
     cwd,
     startedAt,
     lastAliveAt,
-    pid: process.pid,
+    pid,
     parentSessionId,
+    prompt,
+    isReadOnly,
   });
 }
 
@@ -990,11 +998,11 @@ export function mockUserInputSpawn({
 
 export function startBackgroundProcess(
   command: string,
-  options: RunInBackgroundOptions = {},
+  options: RunInBackgroundOptions = { kind: "command" },
 ) {
-  const id = runInBackground(command, options);
-  if (id === null) throw new Error("Failed to start the background process");
-  return id;
+  const pid = runInBackground(command, options);
+  if (pid === null) throw new Error("Failed to start the background process");
+  return pid;
 }
 
 export interface FakeBackgroundStdin extends EventEmitter {
@@ -1015,7 +1023,8 @@ export interface FakeBackgroundChild extends EventEmitter {
 export function mockBackgroundSpawn({
   pid = 4_242,
   withPid = true,
-}: { pid?: number; withPid?: boolean } = {}) {
+  pidStep = 1,
+}: { pid?: number; withPid?: boolean; pidStep?: number } = {}) {
   const spawnCalls: { command: string; options: unknown }[] = [];
   const children: FakeBackgroundChild[] = [];
   mock.method(
@@ -1034,7 +1043,7 @@ export function mockBackgroundSpawn({
         },
       });
       const child: FakeBackgroundChild = Object.assign(new EventEmitter(), {
-        ...(withPid ? { pid: pid + children.length } : {}),
+        ...(withPid ? { pid: pid + children.length * pidStep } : {}),
         stdout: new EventEmitter(),
         stderr: new EventEmitter(),
         stdin,

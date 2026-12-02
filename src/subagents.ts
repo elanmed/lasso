@@ -1,13 +1,55 @@
 import { processDeps } from "./deps.ts";
 import { getSubagentPrompt } from "./prompts.ts";
 import { getState } from "./state.ts";
-import { runInBackground } from "./supervisor.ts";
+import { listSessionRecords } from "./storage.ts";
+import { toSessionSummary, type SessionSummary } from "./sessions.ts";
+import { listProcesses, runInBackground } from "./supervisor.ts";
 import { getShortId, shellQuote, stringify } from "./utils.ts";
 
 export interface SubagentTask {
   prompt: string;
   model: string;
   readOnly: boolean;
+}
+
+export interface SubagentProcessSummary {
+  pid: number;
+  startedAt: number;
+  isRunning: boolean;
+  exitCode: number | null;
+}
+
+export interface SubagentSummary extends SessionSummary {
+  process: SubagentProcessSummary | null;
+}
+
+export function listSubagents(): SubagentSummary[] | null {
+  const records = listSessionRecords();
+  if (records === null) return null;
+
+  const now = Date.now();
+  const currentSessionId = getState().session.sessionId;
+  const processes = new Map(
+    listProcesses().map((process) => [process.pid, process]),
+  );
+
+  return records
+    .filter((record) => record.parentSessionId === currentSessionId)
+    .map((record) => {
+      const process = processes.get(record.pid);
+      return {
+        ...toSessionSummary(record, now),
+        process:
+          process === undefined
+            ? null
+            : {
+                pid: process.pid,
+                startedAt: process.startedAt,
+                isRunning: process.isRunning,
+                exitCode: process.exitCode,
+              },
+      };
+    });
 }
 
 export function buildSubagentCommand({
@@ -33,7 +75,8 @@ export function buildSubagentCommand({
 
 export function launchSubagent({ prompt, model, readOnly }: SubagentTask) {
   const sessionId = getShortId();
-  const processId = runInBackground(buildSubagentCommand({ model, readOnly }), {
+  const pid = runInBackground(buildSubagentCommand({ model, readOnly }), {
+    kind: "subagent",
     stdin: getSubagentPrompt({
       access: readOnly ? "read-only" : "read-write",
       mcpClients: getState().mcp.clients,
@@ -43,9 +86,10 @@ export function launchSubagent({ prompt, model, readOnly }: SubagentTask) {
     env: {
       LASSO_PARENT_SESSION_ID: getState().session.sessionId,
       LASSO_SESSION_ID: sessionId,
+      LASSO_TASK: prompt,
     },
   });
-  if (processId === null) return null;
+  if (pid === null) return null;
 
-  return stringify({ processId, sessionId }, { space: 0 });
+  return stringify({ pid, sessionId }, { space: 0 });
 }

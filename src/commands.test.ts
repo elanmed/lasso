@@ -29,6 +29,7 @@ import {
   pageMail,
   pageLiveSessions,
   pageProcesses,
+  pageSubagents,
   pageSavedSessions,
   pageLastMessage,
   pageLastResponse,
@@ -90,7 +91,7 @@ import {
 import { interruptContent } from "./session.ts";
 import { sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
-import { listNewMail, setLastReadMailId } from "./storage.ts";
+import { insertMail, listNewMail, setLastReadMailId } from "./storage.ts";
 import { fsDeps, aiDeps, processDeps } from "./deps.ts";
 import { print } from "./printing.ts";
 import { sleep } from "./utils.ts";
@@ -1357,9 +1358,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2565,
+        value: 2731,
         stale: true,
-        charLength: 7698,
+        charLength: 8195,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1381,10 +1382,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,577 (2.015% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,743 (2.145% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,400
+- Harness and MCP tools: 1,566
 - Base system prompt: 1,162
 - Skill descriptions: 1
 `,
@@ -1401,11 +1402,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
+        `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 6
 - Context files: 1
-- Harness and MCP tools: 814
-- Base system prompt: 675
+- Harness and MCP tools: 855
+- Base system prompt: 635
 - Skill descriptions: 0
 `,
         "\n",
@@ -1418,10 +1419,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,577 (25.79% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,743 (27.45% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,400
+- Harness and MCP tools: 1,566
 - Base system prompt: 1,162
 - Skill descriptions: 1
 `,
@@ -1800,16 +1801,22 @@ second
         `# [lasso] Sessions
 
 - **test-uuid** (this session)
+  - _task_: none
+  - _read-only_: no
   - _cwd_: /test-cwd
   - _last heartbeat_: Jan 1, 1970, 12:01:09 AM
   - _alive_: yes
   - _parent_: parent-uuid
+  - _undelivered mail_: 0
 
 - **parent-uuid**
+  - _task_: none
+  - _read-only_: no
   - _cwd_: /parent
   - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
   - _alive_: no
   - _parent_: none
+  - _undelivered mail_: 0
 
 `,
       );
@@ -1855,28 +1862,40 @@ second
         `# [lasso] Sessions
 
 - **live-second-uuid**
+  - _task_: none
+  - _read-only_: no
   - _cwd_: /live-second
   - _last heartbeat_: Jan 1, 1970, 12:01:09 AM
   - _alive_: yes
   - _parent_: none
+  - _undelivered mail_: 0
 
 - **live-fourth-uuid**
+  - _task_: none
+  - _read-only_: no
   - _cwd_: /live-fourth
   - _last heartbeat_: Jan 1, 1970, 12:01:09 AM
   - _alive_: yes
   - _parent_: none
+  - _undelivered mail_: 0
 
 - **stale-first-uuid**
+  - _task_: none
+  - _read-only_: no
   - _cwd_: /stale-first
   - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
   - _alive_: no
   - _parent_: none
+  - _undelivered mail_: 0
 
 - **stale-third-uuid**
+  - _task_: none
+  - _read-only_: no
   - _cwd_: /stale-third
   - _last heartbeat_: Jan 1, 1970, 12:00:01 AM
   - _alive_: no
   - _parent_: none
+  - _undelivered mail_: 0
 
 `,
       );
@@ -1922,16 +1941,143 @@ second
         `# [lasso] Processes
 
 1. \`npm run dev\`
-    - _id_: 1
+    - _pid_: 4242
+    - _kind_: command
     - _state_: running
 
 2. \`tail -f log\`
-    - _id_: 2
+    - _pid_: 4243
+    - _kind_: command
     - _state_: exit code 2
 
 3. \`sleep 1\`
-    - _id_: 3
+    - _pid_: 4244
+    - _kind_: command
     - _state_: exit code unknown
+
+`,
+      );
+    });
+  });
+
+  describe("pageSubagents", () => {
+    beforeEach(() => {
+      resetTestState();
+      actions.terminal.resetStdout();
+    });
+
+    it("warns without opening a pager when there are no subagents", async () => {
+      const { spawned } = mockPagerSpawn();
+
+      await pageSubagents();
+
+      assert.deepStrictEqual(getWrites(), [
+        `${YELLOW}▲ No subagents${RESET}\n`,
+      ]);
+      assert.deepStrictEqual(spawned, []);
+    });
+
+    it("pages each subagent's session and process as labelled blocks", async () => {
+      actions.content.setBatAvailable(true);
+      const { children } = mockBackgroundSpawn();
+      addSessionRow({
+        sessionId: "child-1",
+        cwd: "/child-1",
+        startedAt: 0,
+        lastAliveAt: 716_000,
+        parentSessionId: "test-uuid",
+        prompt: "port the parser",
+        isReadOnly: true,
+        pid: 4_242,
+      });
+      addSessionRow({
+        sessionId: "child-2",
+        cwd: "/child-2",
+        startedAt: 1_000,
+        lastAliveAt: 713_000,
+        parentSessionId: "test-uuid",
+        prompt: "draft the docs",
+        pid: 4_243,
+      });
+      addSessionRow({
+        sessionId: "child-3",
+        cwd: "/child-3",
+        startedAt: 2_000,
+        lastAliveAt: 0,
+        parentSessionId: "test-uuid",
+        pid: 4_244,
+      });
+      insertMail({
+        senderSessionId: "other-session",
+        recipients: ["child-1"],
+        body: "hello",
+        createdAt: 0,
+      });
+      startBackgroundProcess("node child-1.js", { kind: "subagent" });
+      startBackgroundProcess("node child-2.js", { kind: "subagent" });
+      assert(children[1] !== undefined);
+      children[1].emit("exit", 1, null);
+      mock.method(Date, "now", () => 720_000);
+      const { spawned } = mockPagerSpawn();
+
+      await pageSubagents();
+
+      assert.deepStrictEqual(spawned, [
+        batPagerCmd("/tmp/lasso-test-uuid.txt"),
+      ]);
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Subagents
+
+## child-1
+
+**session**
+
+- _task_: port the parser
+- _read-only_: yes
+- _cwd_: /child-1
+- _last heartbeat_: 4 seconds ago
+- _alive_: yes
+- _undelivered mail_: 1
+
+**process**
+
+- _pid_: 4242
+- _started_: 12 minutes ago
+- _running_: yes
+
+## child-2
+
+**session**
+
+- _task_: draft the docs
+- _read-only_: no
+- _cwd_: /child-2
+- _last heartbeat_: 7 seconds ago
+- _alive_: yes
+- _undelivered mail_: 0
+
+**process**
+
+- _pid_: 4243
+- _started_: 12 minutes ago
+- _running_: no
+- _exit code_: 1
+
+## child-3
+
+**session**
+
+- _task_: none
+- _read-only_: no
+- _cwd_: /child-3
+- _last heartbeat_: 12 minutes ago
+- _alive_: no
+- _undelivered mail_: 0
+
+**process**
+
+- _process_: none
 
 `,
       );
@@ -2959,11 +3105,12 @@ editor input
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
-- **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
-- **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
-- **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
-- **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
-- **[lasso] launch_subagent** _(173 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the process and session ids immediately, and the child reports by mail rather than returning a result
+- **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
+- **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
+- **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
+- **[lasso] launch_subagent** _(171 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 
 `,
       );
@@ -3004,11 +3151,12 @@ editor input
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
-- **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
-- **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
-- **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
-- **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
-- **[lasso] launch_subagent** _(173 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the process and session ids immediately, and the child reports by mail rather than returning a result
+- **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
+- **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
+- **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
+- **[lasso] launch_subagent** _(171 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 - **[first mcp] mcp_tool** _(22 tokens)_: [no description available]
 - **[first mcp] described_tool** _(35 tokens)_: A described MCP tool
 
@@ -3051,11 +3199,12 @@ editor input
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
-- **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
-- **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
-- **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
-- **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
-- **[lasso] launch_subagent** _(173 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the process and session ids immediately, and the child reports by mail rather than returning a result
+- **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
+- **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
+- **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
+- **[lasso] launch_subagent** _(171 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 - **[second mcp] mcp_tool** _(22 tokens)_: [no description available]
 
 `,
@@ -3208,6 +3357,7 @@ editor input
 - /mcps
 - /sessions
 - /processes
+- /subagents
 - /steer
 - /test/.lasso/commands/custom.md`,
       );
@@ -3249,6 +3399,7 @@ editor input
 - /mcps
 - /sessions
 - /processes
+- /subagents
 - /steer
 - /test/.lasso/commands/custom.md _(2 tokens)_`,
       );
@@ -3301,6 +3452,7 @@ editor input
 - /mcps
 - /sessions
 - /processes
+- /subagents
 - /steer
 - /test/.lasso/commands/custom.md _(2 tokens)_
 
@@ -3467,10 +3619,13 @@ editor input
           `# [lasso] Sessions
 
 - **test-uuid** (this session)
+  - _task_: none
+  - _read-only_: no
   - _cwd_: /test-cwd
   - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
   - _alive_: yes
   - _parent_: none
+  - _undelivered mail_: 0
 
 `,
         );
@@ -4106,6 +4261,7 @@ editor input
 - /mcps
 - /sessions
 - /processes
+- /subagents
 - /steer
 - /test/.lasso/commands/custom.md _(7 tokens)_
 
@@ -4142,11 +4298,12 @@ editor input
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
 - **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
-- **[lasso] run_in_background** _(74 tokens)_: Start a bash command that keeps running after this turn returns, and get its process id
-- **[lasso] read_process_output** _(72 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
-- **[lasso] stop_process** _(75 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
-- **[lasso] list_processes** _(60 tokens)_: List the background processes this session supervises, with their command, start time, and state
-- **[lasso] launch_subagent** _(173 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the process and session ids immediately, and the child reports by mail rather than returning a result
+- **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
+- **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
+- **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
+- **[lasso] launch_subagent** _(171 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 
 `,
         );
@@ -4383,10 +4540,13 @@ editor input
           `# [lasso] Sessions
 
 - **test-uuid** (this session)
+  - _task_: none
+  - _read-only_: no
   - _cwd_: /test-cwd
   - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
   - _alive_: yes
   - _parent_: none
+  - _undelivered mail_: 0
 
 `,
         );
@@ -4424,7 +4584,8 @@ editor input
           `# [lasso] Processes
 
 1. \`npm run dev\`
-    - _id_: 1
+    - _pid_: 4242
+    - _kind_: command
     - _state_: exit code 3
 
 `,
@@ -4602,6 +4763,7 @@ log content
 - /mcps
 - /sessions
 - /processes
+- /subagents
 - /steer
 
 `,
@@ -4734,10 +4896,10 @@ log content
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 2,562 (25.64% of context window)${RESET}\n`,
+          `${BLUE}Token count: 2,728 (27.3% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
-- Harness and MCP tools: 1,400
+- Harness and MCP tools: 1,566
 - Base system prompt: 1,162
 - Skill descriptions: 0
 `,
@@ -4909,7 +5071,7 @@ commands diff
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert.strictEqual(warningWrite, getContextOverheadWarning("72.6%"));
+        assert.strictEqual(warningWrite, getContextOverheadWarning("72.76%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -4963,7 +5125,7 @@ commands diff
 `,
         );
         assert.notStrictEqual(
-          getWrites().indexOf(getContextOverheadWarning("72.6%")),
+          getWrites().indexOf(getContextOverheadWarning("72.76%")),
           -1,
         );
       });
@@ -5310,6 +5472,7 @@ Analyze carefully.`,
 - /mcps
 - /sessions
 - /processes
+- /subagents
 - /steer
 - /test-cwd/.lasso/commands/known.md _(4 tokens)_
 

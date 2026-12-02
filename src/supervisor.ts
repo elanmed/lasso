@@ -1,6 +1,7 @@
 import { constants } from "node:os";
 import type { SpawnOptions } from "node:child_process";
 import { childProcessDeps, processDeps } from "./deps.ts";
+import { print } from "./printing.ts";
 import { tryCatch } from "./utils.ts";
 
 export interface ProcessOutput {
@@ -13,9 +14,12 @@ export interface ProcessOutput {
 const MAX_OUTPUT_BYTES = 1_048_576;
 const STOP_GRACE_MS = 5_000;
 
+export type ProcessKind = "command" | "subagent";
+
 export interface ProcessSummary {
-  id: string;
+  pid: number;
   command: string;
+  kind: ProcessKind;
   startedAt: number;
   isRunning: boolean;
   exitCode: number | null;
@@ -48,10 +52,10 @@ class OutputStream {
 }
 
 interface SupervisedProcess {
-  id: string;
   exitPromise: Promise<ProcessOutput>;
   pid: number;
   command: string;
+  kind: ProcessKind;
   startedAt: number;
   stdout: OutputStream;
   stderr: OutputStream;
@@ -60,10 +64,10 @@ interface SupervisedProcess {
   killTimer: ReturnType<typeof setTimeout> | null;
 }
 
-const processes = new Map<string, SupervisedProcess>();
-let nextProcessId = 0;
+const processes = new Map<number, SupervisedProcess>();
 
 export interface RunInBackgroundOptions {
+  kind: ProcessKind;
   stdin?: string;
   env?: Record<string, string>;
 }
@@ -71,7 +75,7 @@ export interface RunInBackgroundOptions {
 export function runInBackground(
   command: string,
   options: RunInBackgroundOptions,
-): string | null {
+): number | null {
   const spawnOptions: SpawnOptions = {
     shell: "/bin/bash",
     detached: true,
@@ -88,14 +92,19 @@ export function runInBackground(
   if (pid === undefined) return null;
   child.unref();
 
+  if (processes.has(pid)) {
+    processes.delete(pid);
+    print.warning(
+      `Pid ${String(pid)} was reused by a new process, evicting the old record`,
+    );
+  }
+
   const { promise: exitPromise, resolve: resolveExited } =
     Promise.withResolvers<ProcessOutput>();
-  const id = String(nextProcessId + 1);
-  nextProcessId += 1;
   const supervisedProcess: SupervisedProcess = {
-    id,
     pid,
     command,
+    kind: options.kind,
     startedAt: Date.now(),
     stdout: new OutputStream(),
     stderr: new OutputStream(),
@@ -104,7 +113,7 @@ export function runInBackground(
     killTimer: null,
     exitPromise,
   };
-  processes.set(id, supervisedProcess);
+  processes.set(pid, supervisedProcess);
 
   child.stdout?.on("data", (chunk: Buffer) => {
     supervisedProcess.stdout.push(chunk);
@@ -128,7 +137,7 @@ export function runInBackground(
     }
   });
 
-  return id;
+  return pid;
 }
 
 function toProcessOutput(supervisedProcess: SupervisedProcess): ProcessOutput {
@@ -140,28 +149,29 @@ function toProcessOutput(supervisedProcess: SupervisedProcess): ProcessOutput {
   };
 }
 
-export function readProcessOutput(id: string): ProcessOutput | null {
-  const supervisedProcess = processes.get(id);
+export function readProcessOutput(pid: number): ProcessOutput | null {
+  const supervisedProcess = processes.get(pid);
   if (supervisedProcess === undefined) return null;
   return toProcessOutput(supervisedProcess);
 }
 
-export function waitForProcess(id: string): Promise<ProcessOutput> | null {
-  return processes.get(id)?.exitPromise ?? null;
+export function waitForProcess(pid: number): Promise<ProcessOutput> | null {
+  return processes.get(pid)?.exitPromise ?? null;
 }
 
 export function listProcesses(): ProcessSummary[] {
   return Array.from(processes.values(), (supervisedProcess) => ({
-    id: supervisedProcess.id,
+    pid: supervisedProcess.pid,
     command: supervisedProcess.command,
+    kind: supervisedProcess.kind,
     startedAt: supervisedProcess.startedAt,
     isRunning: supervisedProcess.isRunning,
     exitCode: supervisedProcess.exitCode,
   }));
 }
 
-export function stopProcess(id: string): boolean {
-  const supervisedProcess = processes.get(id);
+export function stopProcess(pid: number): boolean {
+  const supervisedProcess = processes.get(pid);
   if (supervisedProcess === undefined) return false;
   if (!supervisedProcess.isRunning) return false;
 
@@ -191,5 +201,4 @@ export function stopAllProcesses() {
     signalProcessGroup(supervisedProcess, constants.signals.SIGKILL);
   }
   processes.clear();
-  nextProcessId = 0;
 }

@@ -280,6 +280,7 @@ describe("turn", () => {
           "read_process_output",
           "stop_process",
           "list_processes",
+          "list_subagents",
           "launch_subagent",
           "mcp_tool",
         ]);
@@ -471,7 +472,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 49,
           stale: false,
-          charLength: 7811,
+          charLength: 8308,
         });
       });
 
@@ -538,7 +539,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 7803,
+          charLength: 8300,
         });
       });
 
@@ -573,7 +574,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 55,
           stale: false,
-          charLength: 7805,
+          charLength: 8302,
         });
       });
 
@@ -598,7 +599,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 7768,
+          charLength: 8265,
         });
       });
 
@@ -622,7 +623,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 54,
           stale: false,
-          charLength: 7768,
+          charLength: 8265,
         });
       });
     });

@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~9,300 lines of source code, ~21,200 lines of tests
+- **Minimal**: ~9,500 lines of source code, ~21,600 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -16,7 +16,7 @@ _A minimal agent harness to rein in your llm_
     - Executing `/steer` skips the prompt and triggers the next LLM call using the editor's current content
   - Prefix an input with `!` to execute it directly as bash
   - Record non-blocking audio transcriptions with `/record`
-- **Tools**: 10 built-in tools, plus tools exposed by configured MCP servers
+- **Tools**: 11 built-in tools, plus tools exposed by configured MCP servers
   - The agent is given instructions on how to perform filesystem operations via the bash tool
   - File edits made through the bash tool are shown as diffs, rendered with `delta` when available
 - **Multiple providers**: Anthropic, OpenAI, Google, or OpenAI-compatible APIs
@@ -357,6 +357,7 @@ Slash commands are triggered with `/command` at the prompt.
 | `/resume`       | View past sessions in a pager; resume one by timestamp or zero-based index (newest first) (`/resume <timestamp-or-index>`) |
 | `/sessions`     | List live sessions on this machine, marking the one being run, in a pager                                                  |
 | `/processes`    | View the supervised background processes, including subagents, in a pager                                                 |
+| `/subagents`    | View this session's subagents, with their task, access scope, and process state, in a pager                               |
 | `/summaries`    | View conversation summaries in a pager                                                                                     |
 | `/mcps`         | Print configured MCP servers                                                                                               |
 | `/steer`        | Keymap-only: interrupt the active turn and send the editor's queued input                                                  |
@@ -514,10 +515,11 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 - `load_skill` — load a skill to get specialized instructions
 - `send_mail` — send mail to one or more sessions on this machine
 - `list_sessions` — list sessions on this machine with their working directory and liveness
-- `run_in_background` — start a bash command that outlives the turn and get its process id
+- `run_in_background` — start a bash command that outlives the turn and get its pid
 - `read_process_output` — read a background process's captured output, running state, and exit code
 - `stop_process` — stop a background process with SIGTERM, then SIGKILL after a grace period
 - `list_processes` — list the background processes this session supervises
+- `list_subagents` — list the subagents this session launched, with their task, access scope, undelivered mail, and process state
 - `launch_subagent` — start a subagent that runs one task, then waits for mail
 - `mcp_list_resources` — list resources exposed by an MCP server
 - `mcp_read_resource` — read an MCP resource
@@ -526,7 +528,7 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 
 A subagent is a Lasso session started by another Lasso session. It gets its own headless process, its own conversation, and the parent's working directory and environment.
 
-`launch_subagent({ prompt, model, readOnly })` starts one headless process — `--mode listen` — and hands back its **process id** and its **session id** straight away, so the parent can already address it by **Mail**. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Its answer comes back as mail rather than as the result of the launch call, and `stop_process` is how it is stopped. Because the child inherits the parent's session id, `list_sessions` and `/sessions` report it as that session's child.
+`launch_subagent({ prompt, model, readOnly })` starts one headless process — `--mode listen` — and hands back its **pid** and its **session id** straight away, so the parent can already address it by **Mail**. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Its answer comes back as mail rather than as the result of the launch call, and `stop_process` is how it is stopped. The child's registry row records the parent's session id, so `list_subagents` and `/subagents` report it as that session's child, while `list_sessions` and `/sessions` show every session on the machine.
 
 ### Mail
 

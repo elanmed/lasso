@@ -12,6 +12,7 @@ import {
   createQueue,
   getPrettyDuration,
   getPrettyDate,
+  getTimeAgo,
   getDurationColor,
   shouldDisableColor,
   decimalToPercent,
@@ -367,6 +368,35 @@ second line`,
 
     it("formats a later timestamp", () => {
       assert.strictEqual(getPrettyDate(60000), "Jan 1, 1970, 12:01:00 AM");
+    });
+  });
+
+  describe("getTimeAgo", () => {
+    it("formats seconds, minutes, hours, and days with pluralization", () => {
+      assert.deepStrictEqual(
+        [
+          getTimeAgo(0, 0),
+          getTimeAgo(0, 1_000),
+          getTimeAgo(0, 4_000),
+          getTimeAgo(0, 60_000),
+          getTimeAgo(0, 720_000),
+          getTimeAgo(0, 3_600_000),
+          getTimeAgo(0, 7_200_000),
+          getTimeAgo(0, 86_400_000),
+          getTimeAgo(0, 172_800_000),
+        ],
+        [
+          "0 seconds ago",
+          "1 second ago",
+          "4 seconds ago",
+          "1 minute ago",
+          "12 minutes ago",
+          "1 hour ago",
+          "2 hours ago",
+          "1 day ago",
+          "2 days ago",
+        ],
+      );
     });
   });
 

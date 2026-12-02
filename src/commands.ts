@@ -20,10 +20,12 @@ import {
   getPrettyMoney,
   isNullish,
   getPrettyDate,
+  getTimeAgo,
   type Option,
   bold,
 } from "./utils.ts";
 import { listSessions } from "./sessions.ts";
+import { listSubagents } from "./subagents.ts";
 import { listProcesses } from "./supervisor.ts";
 import {
   actions,
@@ -449,6 +451,16 @@ export const slashCommandDescriptors = {
     },
     onKeypress: async ({ rl }) => {
       await pageProcesses();
+      redrawPendingQuestion(rl);
+    },
+  },
+  subagents: {
+    onTyped: async () => {
+      await pageSubagents();
+      return null;
+    },
+    onKeypress: async ({ rl }) => {
+      await pageSubagents();
       redrawPendingQuestion(rl);
     },
   },
@@ -1528,14 +1540,15 @@ export async function pageProcesses() {
   }
 
   const contentStr = processes
-    .map(({ id, command, isRunning, exitCode }, idx) => {
+    .map(({ pid, command, kind, isRunning, exitCode }, idx) => {
       const state = isRunning
         ? "running"
         : `exit code ${exitCode === null ? "unknown" : String(exitCode)}`;
 
       return [
         `${String(idx + 1)}. \`${command}\``,
-        `    - _id_: ${id}`,
+        `    - _pid_: ${String(pid)}`,
+        `    - _kind_: ${kind}`,
         `    - _state_: ${state}`,
       ].join("\n");
     })
@@ -1562,20 +1575,96 @@ export async function pageLiveSessions() {
   const liveSessions = sessions.filter(({ isAlive }) => isAlive);
   const unaliveSessions = sessions.filter(({ isAlive }) => !isAlive);
   const contentStr = [...liveSessions, ...unaliveSessions]
-    .map(({ sessionId, cwd, parentSessionId, lastAliveAt, isAlive }) => {
-      const marker = sessionId === currentSessionId ? " (this session)" : "";
-      return [
-        `- **${sessionId}**${marker}`,
-        `  - _cwd_: ${cwd}`,
-        `  - _last heartbeat_: ${getPrettyDate(lastAliveAt)}`,
-        `  - _alive_: ${isAlive ? "yes" : "no"}`,
-        `  - _parent_: ${parentSessionId ?? "none"}`,
-      ].join("\n");
-    })
+    .map(
+      ({
+        sessionId,
+        cwd,
+        parentSessionId,
+        lastAliveAt,
+        isAlive,
+        prompt,
+        isReadOnly,
+        unreadMailCount,
+      }) => {
+        const marker = sessionId === currentSessionId ? " (this session)" : "";
+        return [
+          `- **${sessionId}**${marker}`,
+          `  - _task_: ${prompt ?? "none"}`,
+          `  - _read-only_: ${isReadOnly ? "yes" : "no"}`,
+          `  - _cwd_: ${cwd}`,
+          `  - _last heartbeat_: ${getPrettyDate(lastAliveAt)}`,
+          `  - _alive_: ${isAlive ? "yes" : "no"}`,
+          `  - _parent_: ${parentSessionId ?? "none"}`,
+          `  - _undelivered mail_: ${String(unreadMailCount)}`,
+        ].join("\n");
+      },
+    )
     .join("\n\n");
 
   await openWithPager({
     initialContentStr: `# [lasso] Sessions\n\n${contentStr}`,
+    contentType: "markdown",
+  });
+}
+
+export async function pageSubagents() {
+  const subagents = listSubagents();
+  if (subagents === null) return;
+
+  if (subagents.length === 0) {
+    print.warning("No subagents");
+    return;
+  }
+
+  const now = Date.now();
+  const contentStr = subagents
+    .map(
+      ({
+        sessionId,
+        prompt,
+        isReadOnly,
+        cwd,
+        lastAliveAt,
+        isAlive,
+        unreadMailCount,
+        process,
+      }) => {
+        const sessionLines = [
+          `## ${sessionId}`,
+          "",
+          "**session**",
+          "",
+          `- _task_: ${prompt ?? "none"}`,
+          `- _read-only_: ${isReadOnly ? "yes" : "no"}`,
+          `- _cwd_: ${cwd}`,
+          `- _last heartbeat_: ${getTimeAgo(lastAliveAt, now)}`,
+          `- _alive_: ${isAlive ? "yes" : "no"}`,
+          `- _undelivered mail_: ${String(unreadMailCount)}`,
+          "",
+          "**process**",
+          "",
+        ];
+        const processLines =
+          process === null
+            ? ["- _process_: none"]
+            : [
+                `- _pid_: ${String(process.pid)}`,
+                `- _started_: ${getTimeAgo(process.startedAt, now)}`,
+                `- _running_: ${process.isRunning ? "yes" : "no"}`,
+                ...(process.isRunning
+                  ? []
+                  : [
+                      `- _exit code_: ${process.exitCode === null ? "unknown" : String(process.exitCode)}`,
+                    ]),
+              ];
+
+        return [...sessionLines, ...processLines].join("\n");
+      },
+    )
+    .join("\n\n");
+
+  await openWithPager({
+    initialContentStr: `# [lasso] Subagents\n\n${contentStr}`,
     contentType: "markdown",
   });
 }

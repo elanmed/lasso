@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Give every background process a `pid` handle, drop the process counter, and add `list_subagents` and `/subagents` to join this session's child registry rows with their process state.
+- Record each session's task and access scope in the registry, and count its undelivered mail on every session row.
 - Collapse the subagent tools into `launch_subagent`, which starts one task in `listen` mode and returns its process and session ids at once; the child reports its answer by mail, is stopped with `stop_process`, and no turn abort stops it.
 - Remove `--blocking`, so every child reports to its parent.
 

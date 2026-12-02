@@ -1,12 +1,19 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
-import { buildSubagentCommand, launchSubagent } from "./subagents.ts";
+import {
+  buildSubagentCommand,
+  launchSubagent,
+  listSubagents,
+} from "./subagents.ts";
 import { getSubagentPrompt } from "./prompts.ts";
 import { stopAllProcesses } from "./supervisor.ts";
 import {
+  addSessionRow,
   mockBackgroundSpawn,
+  mockFailingDatabase,
   mockSubagentPaths,
   setupTestContext,
+  startBackgroundProcess,
 } from "./test-helpers.ts";
 
 describe("subagents", () => {
@@ -56,7 +63,91 @@ describe("subagents", () => {
     });
   });
 
+  describe("listSubagents", () => {
+    it("joins this session's child rows with their supervised processes", () => {
+      addSessionRow({
+        sessionId: "child-with-process",
+        cwd: "/child",
+        startedAt: 1_000,
+        lastAliveAt: 1_500,
+        parentSessionId: "test-uuid",
+        prompt: "port the parser",
+        isReadOnly: true,
+        pid: 4_242,
+      });
+      addSessionRow({
+        sessionId: "child-without-process",
+        cwd: "/other-child",
+        startedAt: 1_100,
+        lastAliveAt: 1_400,
+        parentSessionId: "test-uuid",
+        prompt: "draft the docs",
+        pid: 4_243,
+      });
+      addSessionRow({
+        sessionId: "someone-elses-child",
+        cwd: "/elsewhere",
+        startedAt: 1_200,
+        lastAliveAt: 1_600,
+        parentSessionId: "other-parent",
+        pid: 4_244,
+      });
+      mockBackgroundSpawn();
+      startBackgroundProcess("node child.js", { kind: "subagent" });
+      mock.method(Date, "now", () => 2_000);
+
+      assert.deepStrictEqual(listSubagents(), [
+        {
+          sessionId: "child-with-process",
+          cwd: "/child",
+          parentSessionId: "test-uuid",
+          lastAliveAt: 1_500,
+          isAlive: true,
+          prompt: "port the parser",
+          isReadOnly: true,
+          unreadMailCount: 0,
+          process: {
+            pid: 4_242,
+            startedAt: 0,
+            isRunning: true,
+            exitCode: null,
+          },
+        },
+        {
+          sessionId: "child-without-process",
+          cwd: "/other-child",
+          parentSessionId: "test-uuid",
+          lastAliveAt: 1_400,
+          isAlive: true,
+          prompt: "draft the docs",
+          isReadOnly: false,
+          unreadMailCount: 0,
+          process: null,
+        },
+      ]);
+    });
+
+    it("returns null when the registry cannot be read", () => {
+      mockFailingDatabase();
+
+      assert.strictEqual(listSubagents(), null);
+    });
+  });
+
   describe("launchSubagent", () => {
+    it("returns null when the child cannot be started", () => {
+      mockBackgroundSpawn({ withPid: false });
+      mockSubagentPaths();
+
+      const result = launchSubagent({
+        prompt: "port the parser",
+        model: "test-model",
+        readOnly: false,
+      });
+
+      assert.strictEqual(result, null);
+    });
+
     it("starts a headless child with the coordinated task on stdin", () => {
       const { spawnCalls, children } = mockBackgroundSpawn();
       mockSubagentPaths({
@@ -70,7 +161,7 @@ describe("subagents", () => {
         readOnly: true,
       });
 
-      assert.strictEqual(id, '{"processId":"1","sessionId":"test-uuid"}');
+      assert.strictEqual(id, '{"pid":4242,"sessionId":"test-uuid"}');
       assert(children[0] !== undefined);
       assert.deepStrictEqual(spawnCalls, [
         {
@@ -84,6 +175,7 @@ describe("subagents", () => {
               LASSO_API_KEY: "api-key",
               LASSO_PARENT_SESSION_ID: "test-uuid",
               LASSO_SESSION_ID: "test-uuid",
+              LASSO_TASK: "port the parser",
             },
           },
         },

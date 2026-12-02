@@ -18,6 +18,7 @@ import {
 import {
   mockFailingDatabase,
   mockStdoutWrites,
+  setupFakeDatabase,
   setupTestContext,
   RED,
   RESET,
@@ -91,6 +92,8 @@ describe("storage", () => {
         lastAliveAt: 0,
         pid: 4_242,
         parentSessionId: null,
+        prompt: null,
+        isReadOnly: false,
       });
       insertMail({
         senderSessionId: "sender-session",
@@ -126,6 +129,8 @@ describe("storage", () => {
         lastAliveAt: 0,
         pid: 4_242,
         parentSessionId: null,
+        prompt: null,
+        isReadOnly: false,
       });
       insertMail({
         senderSessionId: "sender-session",
@@ -234,6 +239,8 @@ describe("storage", () => {
         lastAliveAt: 2_000,
         pid: 4_242,
         parentSessionId: "parent-session",
+        prompt: "port the parser",
+        isReadOnly: true,
       });
 
       assert.deepStrictEqual(listSessionRecords(), [
@@ -244,6 +251,9 @@ describe("storage", () => {
           lastAliveAt: 2_000,
           pid: 4_242,
           parentSessionId: "parent-session",
+          prompt: "port the parser",
+          isReadOnly: true,
+          unreadMailCount: 0,
         },
       ]);
     });
@@ -256,6 +266,8 @@ describe("storage", () => {
         lastAliveAt: 2_000,
         pid: 4_242,
         parentSessionId: null,
+        prompt: null,
+        isReadOnly: false,
       });
       insertSession({
         sessionId: "earlier-session",
@@ -264,6 +276,8 @@ describe("storage", () => {
         lastAliveAt: 1_000,
         pid: 4_242,
         parentSessionId: null,
+        prompt: null,
+        isReadOnly: false,
       });
 
       assert.deepStrictEqual(
@@ -280,6 +294,8 @@ describe("storage", () => {
         lastAliveAt: 1_000,
         pid: 4_242,
         parentSessionId: null,
+        prompt: null,
+        isReadOnly: false,
       });
 
       updateSessionHeartbeat("test-uuid", 20_000);
@@ -292,6 +308,9 @@ describe("storage", () => {
           lastAliveAt: 20_000,
           pid: 4_242,
           parentSessionId: null,
+          prompt: null,
+          isReadOnly: false,
+          unreadMailCount: 0,
         },
       ]);
     });
@@ -304,11 +323,81 @@ describe("storage", () => {
         lastAliveAt: 1_000,
         pid: 4_242,
         parentSessionId: null,
+        prompt: null,
+        isReadOnly: false,
       });
 
       deleteSessionRecord("test-uuid");
 
       assert.deepStrictEqual(listSessionRecords(), []);
+    });
+
+    it("counts undelivered mail addressed to the session", () => {
+      insertSession({
+        sessionId: "test-uuid",
+        cwd: "/test-cwd",
+        startedAt: 1_000,
+        lastAliveAt: 1_000,
+        pid: 4_242,
+        parentSessionId: null,
+        prompt: null,
+        isReadOnly: false,
+      });
+      insertMail({
+        senderSessionId: "sender-session",
+        recipients: ["test-uuid"],
+        body: "hello",
+        createdAt: 1_000,
+      });
+      insertMail({
+        senderSessionId: "sender-session",
+        recipients: ["other-session"],
+        body: "elsewhere",
+        createdAt: 1_000,
+      });
+
+      assert.deepStrictEqual(
+        listSessionRecords()?.map((record) => record.unreadMailCount),
+        [1],
+      );
+    });
+
+    it("migrates a sessions table that predates the task and access scope", () => {
+      const database = setupFakeDatabase();
+      database.exec(`CREATE TABLE sessions (
+        session_id TEXT PRIMARY KEY,
+        cwd TEXT NOT NULL,
+        started_at INTEGER NOT NULL,
+        last_alive_at INTEGER NOT NULL,
+        last_read_id INTEGER NOT NULL DEFAULT 0,
+        pid INTEGER,
+        parent_session_id TEXT
+      )`);
+
+      insertSession({
+        sessionId: "test-uuid",
+        cwd: "/test-cwd",
+        startedAt: 1_000,
+        lastAliveAt: 1_000,
+        pid: 4_242,
+        parentSessionId: null,
+        prompt: "port the parser",
+        isReadOnly: true,
+      });
+
+      assert.deepStrictEqual(listSessionRecords(), [
+        {
+          sessionId: "test-uuid",
+          cwd: "/test-cwd",
+          startedAt: 1_000,
+          lastAliveAt: 1_000,
+          pid: 4_242,
+          parentSessionId: null,
+          prompt: "port the parser",
+          isReadOnly: true,
+          unreadMailCount: 0,
+        },
+      ]);
     });
   });
 

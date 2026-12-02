@@ -42,6 +42,9 @@ describe("initInbox", () => {
         parentSessionId: "parent-session",
         lastAliveAt: 0,
         isAlive: true,
+        prompt: null,
+        isReadOnly: false,
+        unreadMailCount: 0,
       },
     ]);
     assert.deepStrictEqual(getParentMailBodies("parent-session"), ["Started."]);

@@ -13,8 +13,11 @@ import {
   mockProcessKill,
   testProcessEnv,
   mockSetTimeout,
+  mockStdoutWrites,
   setupTestContext,
   startBackgroundProcess,
+  YELLOW,
+  RESET,
 } from "./test-helpers.ts";
 
 describe("supervisor", () => {
@@ -30,7 +33,7 @@ describe("supervisor", () => {
   it("runs a command detached from the turn and reports it as running", () => {
     const { spawnCalls } = mockBackgroundSpawn();
 
-    assert.strictEqual(runInBackground("sleep 10", {}), "1");
+    assert.strictEqual(runInBackground("sleep 10", { kind: "command" }), 4_242);
     assert.deepStrictEqual(spawnCalls, [
       {
         command: "sleep 10",
@@ -41,7 +44,7 @@ describe("supervisor", () => {
         },
       },
     ]);
-    assert.deepStrictEqual(readProcessOutput("1"), {
+    assert.deepStrictEqual(readProcessOutput(4_242), {
       stdout: "",
       stderr: "",
       isRunning: true,
@@ -54,6 +57,7 @@ describe("supervisor", () => {
     testProcessEnv._set("PATH", "/usr/bin");
 
     runInBackground("lasso", {
+      kind: "command",
       stdin: "hello",
       env: { LASSO_PARENT_SESSION_ID: "test-uuid" },
     });
@@ -80,7 +84,10 @@ describe("supervisor", () => {
 
   it("survives an error writing to the command's stdin", () => {
     const { children } = mockBackgroundSpawn();
-    const id = startBackgroundProcess("lasso", { stdin: "hello" });
+    const id = startBackgroundProcess("lasso", {
+      kind: "command",
+      stdin: "hello",
+    });
     assert(children[0] !== undefined);
 
     children[0].stdin.emit("error", new Error("EPIPE"));
@@ -192,7 +199,7 @@ describe("supervisor", () => {
   it("refuses a command it could not start", () => {
     mockBackgroundSpawn({ withPid: false });
 
-    assert.strictEqual(runInBackground("nope", {}), null);
+    assert.strictEqual(runInBackground("nope", { kind: "command" }), null);
     assert.deepStrictEqual(listProcesses(), []);
   });
 
@@ -244,7 +251,7 @@ describe("supervisor", () => {
   });
 
   it("returns null when waiting on a process it does not know", () => {
-    assert.strictEqual(waitForProcess("99"), null);
+    assert.strictEqual(waitForProcess(99), null);
   });
 
   it("lists every supervised process with its command and state", () => {
@@ -257,15 +264,17 @@ describe("supervisor", () => {
 
     assert.deepStrictEqual(listProcesses(), [
       {
-        id: "1",
+        pid: 4_242,
         command: "npm run dev",
+        kind: "command",
         startedAt: 0,
         isRunning: true,
         exitCode: null,
       },
       {
-        id: "2",
+        pid: 4_243,
         command: "tail -f log",
+        kind: "command",
         startedAt: 0,
         isRunning: false,
         exitCode: 0,
@@ -274,7 +283,50 @@ describe("supervisor", () => {
   });
 
   it("returns null for a process it does not know", () => {
-    assert.strictEqual(readProcessOutput("99"), null);
+    assert.strictEqual(readProcessOutput(99), null);
+  });
+
+  it("records a process as a subagent when its kind says so", () => {
+    mockBackgroundSpawn();
+
+    const pid = runInBackground("node child.js", { kind: "subagent" });
+
+    assert.deepStrictEqual(listProcesses(), [
+      {
+        pid: 4_242,
+        command: "node child.js",
+        kind: "subagent",
+        startedAt: 0,
+        isRunning: true,
+        exitCode: null,
+      },
+    ]);
+    assert.strictEqual(pid, 4_242);
+  });
+
+  it("evicts a retained process when the kernel reuses its pid", () => {
+    const { children } = mockBackgroundSpawn({ pidStep: 0 });
+    const pid = startBackgroundProcess("first");
+    assert(children[0] !== undefined);
+    children[0].emit("exit", 1, null);
+    const getWrites = mockStdoutWrites();
+
+    startBackgroundProcess("second");
+
+    assert.deepStrictEqual(getWrites(), [
+      `${YELLOW}▲ Pid 4242 was reused by a new process, evicting the old record${RESET}\n`,
+    ]);
+    assert.deepStrictEqual(listProcesses(), [
+      {
+        pid: 4_242,
+        command: "second",
+        kind: "command",
+        startedAt: 0,
+        isRunning: true,
+        exitCode: null,
+      },
+    ]);
+    assert.strictEqual(pid, 4_242);
   });
 
   it("stops every running process when the parent exits", () => {
