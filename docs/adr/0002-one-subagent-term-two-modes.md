@@ -1,5 +1,7 @@
 # One subagent term, two modes
 
+_Status: superseded by [ADR-0010](./0010-one-launch-mode.md)._
+
 Delegated work had two names: **Subagent** for the kind whose **Tool** call waits for a result, and **Worker** for the kind that keeps running after its first turn and reports by **Mail**. They are the same thing — a headless child Lasso process with a model, an access scope, and a parent **Session** — so **Worker** is gone and a **Subagent** is either blocking or non-blocking.
 
 ## Considered Options

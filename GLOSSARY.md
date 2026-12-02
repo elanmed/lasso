@@ -76,7 +76,7 @@ A command a **Tool** starts that outlives the turn; the harness keeps its most r
 _Avoid_: Job, task, session
 
 **Subagent**:
-A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. A blocking subagent's **Tool** call waits for its result, and several may run in parallel; a non-blocking subagent returns, immediately from its launch, a **Background process** id that the process tools accept, outlives its first turn by waiting for messages, reports back by messaging, and is stopped through the same signal path the other process tools use.
+A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. Launching returns, immediately, a **Background process** id that the process tools accept and the child's **Session** id so the parent can address it by **Mail**; the child works on its task, then waits for messages, reports back by **Report**, and is stopped through the same signal path the other process tools use. No **Turn** of the parent stops it: only a stop, or the parent **Session**'s exit.
 _Avoid_: Worker
 
 **MCP server**:
@@ -100,7 +100,7 @@ A **Mail** note that a **Session**'s **Turn** has staged into that session's **C
 _Avoid_: Seen, consumed
 
 **Report**:
-A **Mail** note the **Harness** sends to a **Subagent**'s parent **Session** on the child's start, on each **Turn** step that changed files, and on the end of a **Turn**; the child's **Agent** never writes one. A blocking subagent never sends a **Report**, and neither does a session with no parent.
+A **Mail** note the **Harness** sends to a **Subagent**'s parent **Session** on the child's start, on each **Turn** step that changed files, and on the end of a **Turn**; the child's **Agent** never writes one, and neither does a session with no parent.
 _Avoid_: Status update, ack
 
 **Usage limits**
