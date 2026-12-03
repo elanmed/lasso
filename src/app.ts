@@ -384,8 +384,8 @@ export function initReadline() {
   initSigInt(rl);
 }
 
-function filterIfLength(str: string) {
-  return str.length > 0;
+function filterIfNotBlank(str: string) {
+  return str.trim().length > 0;
 }
 
 export async function parseInputFromEditor() {
@@ -393,7 +393,7 @@ export async function parseInputFromEditor() {
   assertAtBuildtime(editorInputValue !== null);
   const splitByDelimiterEditorInputValue = editorInputValue
     .split(getState().config.messageQueueDelimiter)
-    .filter(filterIfLength);
+    .filter(filterIfNotBlank);
 
   const splitByCommandEditorInputValue =
     splitByDelimiterEditorInputValue.flatMap((editorChunk) => {
@@ -418,7 +418,7 @@ export async function parseInputFromEditor() {
       }
       if (tempBuffer.length > 0) smallerChunks.push(tempBuffer.join(""));
 
-      return smallerChunks.filter(filterIfLength);
+      return smallerChunks.filter(filterIfNotBlank);
     });
 
   const [firstMessage, ...rest] = splitByCommandEditorInputValue;

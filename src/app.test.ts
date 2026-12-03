@@ -39,6 +39,7 @@ import {
   BOLD,
   BOLD_RESET,
   makeFakeRl,
+  makeSlashCommand,
   getTestRl,
   makeAbortError,
   mockReadlineQuestionResults,
@@ -2204,6 +2205,48 @@ l---
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
+      it("drops a blank line that follows a delimiter", async () => {
+        actions.terminal.setEditorInputValue(`first\nl---\n\n`);
+        assert.strictEqual(await parseInputFromEditor(), "first\n");
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+        assert.deepStrictEqual(getState().conversation.transcript, [
+          { timestamp: 0, role: "user", message: "first\n" },
+        ]);
+      });
+
+      it("drops a blank line between queued messages", async () => {
+        actions.terminal.setEditorInputValue(`first\nl---\n\nl---\nsecond\n`);
+        assert.strictEqual(await parseInputFromEditor(), "first\n");
+        assert.strictEqual(await parseInputFromEditor(), "second\n");
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+        assert.deepStrictEqual(getState().conversation.transcript, [
+          { timestamp: 0, role: "user", message: "first\n" },
+          { timestamp: 0, role: "user", message: "second\n" },
+        ]);
+      });
+
+      it("returns null when a delimiter is followed only by a blank line", async () => {
+        actions.terminal.setEditorInputValue(`l---\n\n`);
+        assert.strictEqual(await parseInputFromEditor(), null);
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+        assert.deepStrictEqual(getState().conversation.transcript, []);
+      });
+
+      it("keeps a leading blank line inside a message that survives", async () => {
+        actions.terminal.setEditorInputValue(`first\nl---\n\nsecond\n`);
+        assert.strictEqual(await parseInputFromEditor(), "first\n");
+        assert.strictEqual(await parseInputFromEditor(), `\nsecond\n`);
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+      });
+
+      it("drops a chunk that is only blank lines", async () => {
+        for (const blankChunk of [`\n\n`, `   \n`]) {
+          actions.terminal.setEditorInputValue(`first\nl---\n${blankChunk}`);
+          assert.strictEqual(await parseInputFromEditor(), "first\n");
+          assert.strictEqual(getState().terminal.editorInputValue, null);
+        }
+      });
+
       it("returns null when the editor value is nothing but delimiters", async () => {
         actions.terminal.setEditorInputValue(`l---
 l---
@@ -2214,14 +2257,15 @@ l---
     });
 
     describe("splits slash commands", () => {
+      it("drops a blank line before a slash command", async () => {
+        actions.content.setSlashCommands([makeSlashCommand()]);
+        actions.terminal.setEditorInputValue(`\n/cwd\n`);
+        assert.strictEqual(await parseInputFromEditor(), "/cwd\n");
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+      });
+
       it("splits slash command lines into their own messages", async () => {
-        actions.content.setSlashCommands([
-          {
-            name: "cwd",
-            filePath: "/test/.lasso/commands/cwd.md",
-            content: "cwd",
-          },
-        ]);
+        actions.content.setSlashCommands([makeSlashCommand()]);
         actions.terminal.setEditorInputValue(`message 2
 /cwd
 `);
@@ -2233,13 +2277,7 @@ l---
       });
 
       it("keeps the user's internal newlines when a command splits multi-line text", async () => {
-        actions.content.setSlashCommands([
-          {
-            name: "cwd",
-            filePath: "/test/.lasso/commands/cwd.md",
-            content: "cwd",
-          },
-        ]);
+        actions.content.setSlashCommands([makeSlashCommand()]);
         actions.terminal.setEditorInputValue(`line one
 line two
 /cwd
@@ -2259,13 +2297,7 @@ line three
       });
 
       it("keeps arguments on the slash command line intact", async () => {
-        actions.content.setSlashCommands([
-          {
-            name: "cwd",
-            filePath: "/test/.lasso/commands/cwd.md",
-            content: "cwd",
-          },
-        ]);
+        actions.content.setSlashCommands([makeSlashCommand()]);
         actions.terminal.setEditorInputValue(`context
 /cwd /some/path
 `);
@@ -2277,13 +2309,7 @@ line three
       });
 
       it("returns the slash command when it is the first message", async () => {
-        actions.content.setSlashCommands([
-          {
-            name: "cwd",
-            filePath: "/test/.lasso/commands/cwd.md",
-            content: "cwd",
-          },
-        ]);
+        actions.content.setSlashCommands([makeSlashCommand()]);
         actions.terminal.setEditorInputValue(`/cwd
 rest`);
         assert.strictEqual(await parseInputFromEditor(), "/cwd\n");
@@ -2292,16 +2318,8 @@ rest`);
 
       it("splits multiple slash commands within a single chunk", async () => {
         actions.content.setSlashCommands([
-          {
-            name: "cwd",
-            filePath: "/test/.lasso/commands/cwd.md",
-            content: "cwd",
-          },
-          {
-            name: "pwd",
-            filePath: "/test/.lasso/commands/pwd.md",
-            content: "pwd",
-          },
+          makeSlashCommand("cwd"),
+          makeSlashCommand("pwd"),
         ]);
         actions.terminal.setEditorInputValue(`first
 /cwd
@@ -2322,16 +2340,8 @@ l---
 
       it("returns queued slash commands one per call until the queue is drained", async () => {
         actions.content.setSlashCommands([
-          {
-            name: "cwd",
-            filePath: "/test/.lasso/commands/cwd.md",
-            content: "cwd",
-          },
-          {
-            name: "pwd",
-            filePath: "/test/.lasso/commands/pwd.md",
-            content: "pwd",
-          },
+          makeSlashCommand("cwd"),
+          makeSlashCommand("pwd"),
         ]);
         actions.terminal.setEditorInputValue(`first
 l---

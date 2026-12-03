@@ -307,6 +307,14 @@ export const BOLD = "\x1b[1m";
 export const BOLD_RESET = "\x1b[22m";
 export const PURPLE = "\x1b[35m";
 
+export function makeSlashCommand(name = "cwd") {
+  return {
+    name,
+    filePath: `/test/.lasso/commands/${name}.md`,
+    content: name,
+  };
+}
+
 export function makeFakeRl(overrides: object = {}) {
   return {
     write: () => null,
