@@ -5,7 +5,6 @@ import {
   listNewMail,
   setLastReadMailId,
 } from "./storage.ts";
-import { formatCount } from "./utils.ts";
 import { reportToParent } from "./mail.ts";
 import { getState } from "./state.ts";
 
@@ -39,11 +38,13 @@ export function stageMail(sessionId: string) {
     )
     .join("\n\n");
 
-  const senderCount = new Set(mail.map((item) => item.senderSessionId)).size;
   mailPrint(
-    "incoming",
-    `Mail: ${formatCount("message", "messages", mail.length)} from ${formatCount("session", "sessions", senderCount)}`,
-    mailText,
+    "received",
+    new Set(mail.map((item) => item.senderSessionId)).size,
+    mail.map((item) => ({
+      senderSessionId: item.senderSessionId,
+      body: item.body,
+    })),
   );
 
   return mailText;

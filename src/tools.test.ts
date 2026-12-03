@@ -1630,7 +1630,8 @@ describe("presentToolCall", () => {
     );
 
     assert.deepStrictEqual(getWrites(), [
-      `${BLUE}⚑ → ${BOLD}Mail to 1 session${BOLD_RESET}${RESET}\n${GREY}port the parser${RESET}\n`,
+      `${BLUE}⚑ You sent Mail to 1 session${RESET}\n`,
+      `${GREY}port the parser${RESET}\n`,
     ]);
   });
 

@@ -13,6 +13,7 @@ import {
   type Color,
   bold,
   wrapInColor,
+  formatCount,
 } from "./utils.ts";
 import { actions, getState, isApiStreamOngoing } from "./state.ts";
 import { getTempFilePath } from "./paths.ts";
@@ -453,22 +454,40 @@ export function toolPrint(
 
 export type ToolPrint = typeof toolPrint;
 
-export type MailDirection = "incoming" | "outgoing";
+export type MailDirection = "received" | "sent";
+
+export interface MailNote {
+  senderSessionId: string;
+  body: string;
+}
+
+const MAIL_NOTE_MAX_LINES = 2;
 
 export function mailPrint(
   direction: MailDirection,
-  label: string,
-  detail: string,
-  { maxLines = 4 }: { maxLines?: number } = {},
+  sessionCount: number,
+  notes: MailNote[],
 ) {
-  const marker = getUnicodeChar("⚑");
-  const arrow = getUnicodeChar(direction === "outgoing" ? "→" : "←");
-  const prefixWidth = `${marker} ${arrow} ${label}: `.length;
-  const maxChars = Math.max(1, maxLines * 100 - prefixWidth);
+  const countText = formatCount("session", "sessions", sessionCount);
+  const header =
+    direction === "received"
+      ? `You got Mail from ${countText}`
+      : `You sent Mail to ${countText}`;
+  print.mail(header);
 
-  print.plain(
-    `${wrapInColor(`${marker} ${arrow} ${bold(label)}`, "blue")}\n${wrapInColor(truncateLines(detail, { maxLines, maxChars }), "grey")}`,
-  );
+  const text = notes
+    .map((note) => {
+      const noteText = truncateLines(note.body, {
+        maxLines: MAIL_NOTE_MAX_LINES,
+        maxChars: MAIL_NOTE_MAX_LINES * 100,
+      });
+      return direction === "received"
+        ? `${note.senderSessionId}\n${noteText}`
+        : noteText;
+    })
+    .join("\n");
+
+  print.plain(wrapInColor(text, "grey"));
 }
 
 export async function wrapToOpenNonBlockingProcess<T>(

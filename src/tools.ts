@@ -7,7 +7,6 @@ import { childProcessDeps, fsDeps } from "./deps.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import {
-  formatCount,
   getMessageFromError,
   getTimeoutError,
   isAbortError,
@@ -834,11 +833,12 @@ const mailAndSessionTools = {
     }),
     ({ input }) => {
       const parsedInput = sendMailToolSchema.parse(input);
-      mailPrint(
-        "outgoing",
-        `Mail to ${formatCount("session", "sessions", parsedInput.recipients.length)}`,
-        parsedInput.body,
-      );
+      mailPrint("sent", parsedInput.recipients.length, [
+        {
+          senderSessionId: getState().session.sessionId,
+          body: parsedInput.body,
+        },
+      ]);
     },
   ),
   list_sessions: presented(

@@ -118,34 +118,66 @@ describe("print", () => {
 
     it("adds the flag marker to blue mail output", () => {
       const getWrites = mockStdoutWrites();
-      print.mail("Mail: 2 messages from 1 session");
+      print.mail("You got Mail from 2 sessions");
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚑ Mail: 2 messages from 1 session${RESET}\n`,
+        `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
       ]);
     });
 
-    it("prints outgoing mail with a forward arrow and a grey body", () => {
+    it("prints received mail as a header and one entry per note", () => {
       const getWrites = mockStdoutWrites();
-      mailPrint("outgoing", "Mail to 2 sessions", "port the parser");
+      mailPrint("received", 2, [
+        { senderSessionId: "session-a", body: "first note" },
+        { senderSessionId: "session-b", body: "second note" },
+      ]);
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚑ → ${BOLD}Mail to 2 sessions${BOLD_RESET}${RESET}\n${GREY}port the parser${RESET}\n`,
+        `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
+        `${GREY}session-a\nfirst note\nsession-b\nsecond note${RESET}\n`,
       ]);
     });
 
-    it("prints incoming mail with a back arrow and a grey body", () => {
+    it("prints an identical body from two senders as two entries", () => {
       const getWrites = mockStdoutWrites();
-      mailPrint("incoming", "Mail: 1 message from 1 session", "on it");
+      mailPrint("received", 2, [
+        { senderSessionId: "session-a", body: "on it" },
+        { senderSessionId: "session-b", body: "on it" },
+      ]);
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚑ ← ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n${GREY}on it${RESET}\n`,
+        `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
+        `${GREY}session-a\non it\nsession-b\non it${RESET}\n`,
       ]);
     });
 
-    it("replaces the flag marker and arrows in ASCII mode", () => {
+    it("prints sent mail without a sender line", () => {
+      const getWrites = mockStdoutWrites();
+      mailPrint("sent", 3, [{ senderSessionId: "self", body: "long text" }]);
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}⚑ You sent Mail to 3 sessions${RESET}\n`,
+        `${GREY}long text${RESET}\n`,
+      ]);
+    });
+
+    it("cuts each note after two lines", () => {
+      const getWrites = mockStdoutWrites();
+      mailPrint("received", 2, [
+        { senderSessionId: "session-a", body: "one\ntwo\nthree\nfour" },
+        { senderSessionId: "session-b", body: "next" },
+      ]);
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
+        `${GREY}session-a\none\ntwo…\nsession-b\nnext${RESET}\n`,
+      ]);
+    });
+
+    it("replaces the flag marker in ASCII mode", () => {
       actions.config.setAsciiOnly(true);
       const getWrites = mockStdoutWrites();
-      mailPrint("incoming", "Mail: 1 message from 1 session", "on it");
+      mailPrint("received", 2, [
+        { senderSessionId: "session-a", body: "on it" },
+      ]);
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}@ < ${BOLD}Mail: 1 message from 1 session${BOLD_RESET}${RESET}\n${GREY}on it${RESET}\n`,
+        `${BLUE}@ You got Mail from 2 sessions${RESET}\n`,
+        `${GREY}session-a\non it${RESET}\n`,
       ]);
     });
   });

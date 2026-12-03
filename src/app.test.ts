@@ -2077,7 +2077,7 @@ second
         Buffer.isBuffer(write) ? write.toString() : write,
       );
       assert.deepStrictEqual(
-        writes.filter((write) => write.includes("Mail:")),
+        writes.filter((write) => write.includes("⚑")),
         [],
       );
 

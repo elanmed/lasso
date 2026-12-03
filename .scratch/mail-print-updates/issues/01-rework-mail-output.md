@@ -1,7 +1,7 @@
 # Rework the Mail output in the terminal
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 

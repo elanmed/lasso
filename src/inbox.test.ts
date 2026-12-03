@@ -7,8 +7,6 @@ import { listNewMail } from "./storage.ts";
 import { listSessions, registerSession } from "./sessions.ts";
 import {
   BLUE,
-  BOLD,
-  BOLD_RESET,
   getParentMailBodies,
   GREY,
   mockClearInterval,
@@ -90,7 +88,8 @@ describe("stageMail", () => {
       `other-session at 1970-01-01T00:00:01.000Z:\nfirst\n\nother-session at 1970-01-01T00:00:01.000Z:\nsecond`,
     );
     assert.deepStrictEqual(getWrites(), [
-      `${BLUE}⚑ ← ${BOLD}Mail: 2 messages from 1 session${BOLD_RESET}${RESET}\n${GREY}other-session at 1970-01-01T00:00:01.000Z:\nfirst\nother-session at 1970-01-01T00:00:01.000Z:\nsecond${RESET}\n`,
+      `${BLUE}⚑ You got Mail from 1 session${RESET}\n`,
+      `${GREY}other-session\nfirst\nother-session\nsecond${RESET}\n`,
     ]);
     assert.deepStrictEqual(listNewMail("test-uuid"), []);
   });
@@ -106,7 +105,8 @@ describe("stageMail", () => {
     stageMail("test-uuid");
 
     assert.deepStrictEqual(getWrites(), [
-      `${BLUE}⚑ ← ${BOLD}Mail: 3 messages from 2 sessions${BOLD_RESET}${RESET}\n${GREY}other-session at 1970-01-01T00:00:01.000Z:\nfirst\nother-session at 1970-01-01T00:00:01.000Z:\nsecond…${RESET}\n`,
+      `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
+      `${GREY}other-session\nfirst\nother-session\nsecond\nthird-session\nthird${RESET}\n`,
     ]);
   });
 
