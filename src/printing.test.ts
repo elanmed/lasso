@@ -124,15 +124,15 @@ describe("print", () => {
       ]);
     });
 
-    it("prints received mail as a header and one entry per note", () => {
+    it("prints received mail as a header and one entry per letter", () => {
       const getWrites = mockStdoutWrites();
       mailPrint("received", 2, [
-        { senderSessionId: "session-a", body: "first note" },
-        { senderSessionId: "session-b", body: "second note" },
+        { senderSessionId: "session-a", body: "first letter" },
+        { senderSessionId: "session-b", body: "second letter" },
       ]);
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
-        `${GREY}session-a\nfirst note\nsession-b\nsecond note${RESET}\n`,
+        `${GREY}session-a\nfirst letter\nsession-b\nsecond letter${RESET}\n`,
       ]);
     });
 
@@ -157,7 +157,7 @@ describe("print", () => {
       ]);
     });
 
-    it("cuts each note after two lines", () => {
+    it("cuts each letter after two lines", () => {
       const getWrites = mockStdoutWrites();
       mailPrint("received", 2, [
         { senderSessionId: "session-a", body: "one\ntwo\nthree\nfour" },

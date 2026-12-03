@@ -536,7 +536,7 @@ Sessions reach each other by mail addressed to session ids:
 
 - `send_mail({ recipients, body })` records one message for every recipient and returns its id. Ids can be read from `list_sessions`.
 - Each turn delivers whatever arrived since its last step, so mail reaches the agent during a long turn rather than after it. While a session is idle it checks its inbox once a second for anything past its cursor and starts a turn for each new batch.
-- A subagent runs `--mode listen`, which writes nothing to stdout; its answer reaches the parent as the harness's `Finished: …` note.
+- A subagent runs `--mode listen`, which writes nothing to stdout; its answer reaches the parent as the harness's `Finished: …` letter.
 - Mail older than seven days is pruned at startup, so the database stays small.
 - `/mail` shows the mail this session sent and received in a pager. It never advances the cursor, so reading it cannot consume mail the agent has not been told about; anything undelivered is marked as such.
 

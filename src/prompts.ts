@@ -79,7 +79,7 @@ const getSubagentModelsLis = (subagentModels: string[]) =>
 
 const mailHeadingTwo = `## [lasso] Mail`;
 
-const mailLis = `- Mail: a note one session sends another, addressed by session id, sent with \`send_mail({ recipients, body })\`
+const mailLis = `- Mail: a letter one session sends another, addressed by session id, sent with \`send_mail({ recipients, body })\`
 - Mail arrives on its own, as a user message before the next step of your turn. Never poll for mail i.e sleeping with the \`bash\` tool.`;
 
 const mainAgentMailLis = `- When you (the parent) use the \`launch_subagent\` tool, the subagent's session id comes back in the launch result

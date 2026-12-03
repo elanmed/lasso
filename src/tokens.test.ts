@@ -186,7 +186,7 @@ describe("getRequestInputCharLength", () => {
   });
 
   it("counts serialized messages and input overhead characters", () => {
-    assert.strictEqual(getRequestInputCharLength(), 8228);
+    assert.strictEqual(getRequestInputCharLength(), 8230);
   });
 });
 
@@ -239,7 +239,7 @@ describe("getTokensByArea", () => {
       messages: 11,
       context: 3,
       tools: 1566,
-      basePrompt: 1162,
+      basePrompt: 1163,
       skills: 1,
     });
   });
@@ -250,7 +250,7 @@ describe("getTokensByArea", () => {
       messages: 11,
       context: 3,
       tools: 1566,
-      basePrompt: 1162,
+      basePrompt: 1163,
       skills: 1,
     });
   });
@@ -284,7 +284,7 @@ describe("getPrettyTokensByArea", () => {
       `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,162
+- Base system prompt: 1,163
 - Skill descriptions: 1`,
     );
   });

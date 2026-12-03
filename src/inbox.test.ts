@@ -48,7 +48,7 @@ describe("initInbox", () => {
     assert.deepStrictEqual(getParentMailBodies("parent-session"), ["Started."]);
   });
 
-  it("sends no start note without a parent session", () => {
+  it("sends no start letter without a parent session", () => {
     initInbox();
 
     assert.deepStrictEqual(readSessionMail("test-uuid"), []);

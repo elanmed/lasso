@@ -1360,7 +1360,7 @@ second
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
         value: 2731,
         stale: true,
-        charLength: 8195,
+        charLength: 8197,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1382,11 +1382,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,743 (2.145% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,744 (2.145% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,162
+- Base system prompt: 1,163
 - Skill descriptions: 1
 `,
         "\n",
@@ -1419,11 +1419,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,743 (27.45% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,744 (27.46% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,162
+- Base system prompt: 1,163
 - Skill descriptions: 1
 `,
         "\n",
@@ -4896,11 +4896,11 @@ log content
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 2,728 (27.3% of context window)${RESET}\n`,
+          `${BLUE}Token count: 2,729 (27.3% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,162
+- Base system prompt: 1,163
 - Skill descriptions: 0
 `,
           "\n",

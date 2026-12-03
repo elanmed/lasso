@@ -456,17 +456,17 @@ export type ToolPrint = typeof toolPrint;
 
 export type MailDirection = "received" | "sent";
 
-export interface MailNote {
+export interface MailLetter {
   senderSessionId: string;
   body: string;
 }
 
-const MAIL_NOTE_MAX_LINES = 2;
+const MAIL_LETTER_MAX_LINES = 2;
 
 export function mailPrint(
   direction: MailDirection,
   sessionCount: number,
-  notes: MailNote[],
+  letters: MailLetter[],
 ) {
   const countText = formatCount("session", "sessions", sessionCount);
   const header =
@@ -475,15 +475,15 @@ export function mailPrint(
       : `You sent Mail to ${countText}`;
   print.mail(header);
 
-  const text = notes
-    .map((note) => {
-      const noteText = truncateLines(note.body, {
-        maxLines: MAIL_NOTE_MAX_LINES,
-        maxChars: MAIL_NOTE_MAX_LINES * 100,
+  const text = letters
+    .map((letter) => {
+      const letterText = truncateLines(letter.body, {
+        maxLines: MAIL_LETTER_MAX_LINES,
+        maxChars: MAIL_LETTER_MAX_LINES * 100,
       });
       return direction === "received"
-        ? `${note.senderSessionId}\n${noteText}`
-        : noteText;
+        ? `${letter.senderSessionId}\n${letterText}`
+        : letterText;
     })
     .join("\n");
 

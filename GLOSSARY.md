@@ -92,19 +92,19 @@ A piece of information exposed by an **MCP server** for the agent to discover an
 ## Coordination between sessions
 
 **Mail**:
-A note one **Session** sends to one or more **Sessions**, and distinct from the messages inside a **Conversation**; a note is kept for a week after it is sent, whether or not its recipients have read it.
+A letter one **Session** sends to one or more **Sessions**, and distinct from the messages inside a **Conversation**; a letter is kept for a week after it is sent, whether or not its recipients have read it.
 _Avoid_: Notification, channel, DM
 
 **Sent** and **Received**:
-The two directions of a **Mail** note from one **Session**'s point of view: sent when the session is its sender, received when the session is among its recipients. A note a session addressed to itself is both, and counts as sent.
+The two directions of a **Mail** letter from one **Session**'s point of view: sent when the session is its sender, received when the session is among its recipients. A letter a session addressed to itself is both, and counts as sent.
 _Avoid_: Outbox, inbox item
 
 **Delivered**:
-A **Mail** note that a **Session**'s **Turn** has staged into that session's **Conversation** at a step boundary; the session's mail cursor records the id of the last delivered note, so notes past it are addressed to the session but not yet delivered to its **Agent**. An idle session's inbox poller starts a **Turn** for new mail rather than delivering it. Being delivered is not the same as being read: viewing mail leaves the cursor alone.
+A **Mail** letter that a **Session**'s **Turn** has staged into that session's **Conversation** at a step boundary; the session's mail cursor records the id of the last delivered letter, so letters past it are addressed to the session but not yet delivered to its **Agent**. An idle session's inbox poller starts a **Turn** for new mail rather than delivering it. Being delivered is not the same as being read: viewing mail leaves the cursor alone.
 _Avoid_: Seen, consumed
 
 **Report**:
-A **Mail** note the **Harness** sends to a **Subagent**'s parent **Session** on the child's start, on each **Turn** step that changed files, and on the end of a **Turn**; the child's **Agent** never writes one, and neither does a session with no parent.
+A **Mail** letter the **Harness** sends to a **Subagent**'s parent **Session** on the child's start, on each **Turn** step that changed files, and on the end of a **Turn**; the child's **Agent** never writes one, and neither does a session with no parent.
 _Avoid_: Status update, ack
 
 **Usage limits**

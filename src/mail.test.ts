@@ -54,7 +54,7 @@ describe("reportToParent", () => {
     mock.restoreAll();
   });
 
-  it("sends the note to the parent session", () => {
+  it("sends the letter to the parent session", () => {
     testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
 
     assert.strictEqual(reportToParent("Started."), true);

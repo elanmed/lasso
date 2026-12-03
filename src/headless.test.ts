@@ -219,7 +219,7 @@ describe("runHeadlessAndExit in listen mode", () => {
     expectSigtermExit();
   });
 
-  it("sends its answers to the parent as notes instead of stdout", async () => {
+  it("sends its answers to the parent as letters instead of stdout", async () => {
     const getWrites = mockStdoutWrites();
     mockProcessExit();
     testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
