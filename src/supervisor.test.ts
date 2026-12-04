@@ -9,6 +9,7 @@ import {
   waitForProcess,
 } from "./supervisor.ts";
 import {
+  collectProcessExits,
   mockBackgroundSpawn,
   mockProcessKill,
   testProcessEnv,
@@ -33,7 +34,10 @@ describe("supervisor", () => {
   it("runs a command detached from the turn and reports it as running", () => {
     const { spawnCalls } = mockBackgroundSpawn();
 
-    assert.strictEqual(runInBackground("sleep 10", { kind: "command" }), 4_242);
+    assert.strictEqual(
+      startBackgroundProcess("sleep 10", { onExit: () => undefined }),
+      4_242,
+    );
     assert.deepStrictEqual(spawnCalls, [
       {
         command: "sleep 10",
@@ -49,6 +53,7 @@ describe("supervisor", () => {
       stderr: "",
       isRunning: true,
       exitCode: null,
+      signal: null,
     });
   });
 
@@ -58,6 +63,8 @@ describe("supervisor", () => {
 
     runInBackground("lasso", {
       kind: "command",
+      ownerSessionId: "test-uuid",
+      onExit: () => undefined,
       stdin: "hello",
       env: { LASSO_PARENT_SESSION_ID: "test-uuid" },
     });
@@ -97,6 +104,7 @@ describe("supervisor", () => {
       stderr: "",
       isRunning: true,
       exitCode: null,
+      signal: null,
     });
   });
 
@@ -114,6 +122,7 @@ describe("supervisor", () => {
       stderr: "warning",
       isRunning: true,
       exitCode: null,
+      signal: null,
     });
   });
 
@@ -130,6 +139,7 @@ describe("supervisor", () => {
       stderr: "",
       isRunning: false,
       exitCode: 3,
+      signal: null,
     });
   });
 
@@ -148,6 +158,7 @@ describe("supervisor", () => {
       stderr: "y".repeat(1_048_576),
       isRunning: true,
       exitCode: null,
+      signal: null,
     });
   });
 
@@ -172,6 +183,7 @@ describe("supervisor", () => {
       stderr: "",
       isRunning: true,
       exitCode: null,
+      signal: null,
     });
   });
 
@@ -193,13 +205,21 @@ describe("supervisor", () => {
       stderr: "",
       isRunning: false,
       exitCode: 0,
+      signal: null,
     });
   });
 
   it("refuses a command it could not start", () => {
     mockBackgroundSpawn({ withPid: false });
 
-    assert.strictEqual(runInBackground("nope", { kind: "command" }), null);
+    assert.strictEqual(
+      runInBackground("nope", {
+        kind: "command",
+        ownerSessionId: "test-uuid",
+        onExit: () => undefined,
+      }),
+      null,
+    );
     assert.deepStrictEqual(listProcesses(), []);
   });
 
@@ -230,6 +250,7 @@ describe("supervisor", () => {
       stderr: "",
       isRunning: false,
       exitCode: 0,
+      signal: null,
     });
   });
 
@@ -247,6 +268,7 @@ describe("supervisor", () => {
       stderr: "",
       isRunning: false,
       exitCode: 2,
+      signal: null,
     });
   });
 
@@ -289,7 +311,11 @@ describe("supervisor", () => {
   it("records a process as a subagent when its kind says so", () => {
     mockBackgroundSpawn();
 
-    const pid = runInBackground("node child.js", { kind: "subagent" });
+    const pid = runInBackground("node child.js", {
+      kind: "subagent",
+      ownerSessionId: "test-uuid",
+      onExit: () => undefined,
+    });
 
     assert.deepStrictEqual(listProcesses(), [
       {
@@ -327,6 +353,135 @@ describe("supervisor", () => {
       },
     ]);
     assert.strictEqual(pid, 4_242);
+  });
+
+  describe("process exit letters", () => {
+    it("reports a process that exits on its own with its captured output", () => {
+      const { children } = mockBackgroundSpawn();
+      const { ended, onExit } = collectProcessExits();
+      startBackgroundProcess("sleep 0.1", { onExit });
+      assert(children[0] !== undefined);
+
+      children[0].stdout.emit("data", Buffer.from("done"));
+      children[0].stderr.emit("data", Buffer.from("warning"));
+      children[0].emit("exit", 0, null);
+
+      assert.deepStrictEqual(ended, [
+        {
+          pid: 4_242,
+          kind: "command",
+          command: "sleep 0.1",
+          exitCode: 0,
+          signal: null,
+          stdout: "done",
+          stderr: "warning",
+        },
+      ]);
+    });
+
+    it("reports the exit code of a process that fails", () => {
+      const { children } = mockBackgroundSpawn();
+      const { ended, onExit } = collectProcessExits();
+      startBackgroundProcess("pnpm test", { onExit });
+      assert(children[0] !== undefined);
+
+      children[0].emit("exit", 1, null);
+
+      assert.deepStrictEqual(ended, [
+        {
+          pid: 4_242,
+          kind: "command",
+          command: "pnpm test",
+          exitCode: 1,
+          signal: null,
+          stdout: "",
+          stderr: "",
+        },
+      ]);
+    });
+
+    it("reports the signal that killed a process", () => {
+      const { children } = mockBackgroundSpawn();
+      const { ended, onExit } = collectProcessExits();
+      const id = startBackgroundProcess("pnpm test", { onExit });
+      assert(children[0] !== undefined);
+
+      children[0].emit("exit", null, "SIGKILL");
+
+      assert.deepStrictEqual(ended, [
+        {
+          pid: 4_242,
+          kind: "command",
+          command: "pnpm test",
+          exitCode: null,
+          signal: "SIGKILL",
+          stdout: "",
+          stderr: "",
+        },
+      ]);
+      assert.deepStrictEqual(readProcessOutput(id), {
+        stdout: "",
+        stderr: "",
+        isRunning: false,
+        exitCode: null,
+        signal: "SIGKILL",
+      });
+    });
+
+    it("reports a subagent's own exit with its kind", () => {
+      const { children } = mockBackgroundSpawn();
+      const { ended, onExit } = collectProcessExits();
+      runInBackground("node child.js", {
+        kind: "subagent",
+        ownerSessionId: "test-uuid",
+        onExit,
+      });
+      assert(children[0] !== undefined);
+
+      children[0].emit("exit", 1, null);
+
+      assert.deepStrictEqual(ended, [
+        {
+          pid: 4_242,
+          kind: "subagent",
+          command: "node child.js",
+          exitCode: 1,
+          signal: null,
+          stdout: "",
+          stderr: "",
+        },
+      ]);
+    });
+
+    it("stays silent for a process the session stopped", () => {
+      const { children } = mockBackgroundSpawn();
+      mockProcessKill();
+      mockSetTimeout();
+      const { ended, onExit } = collectProcessExits();
+      const id = startBackgroundProcess("npm run dev", { onExit });
+      assert(children[0] !== undefined);
+
+      stopProcess(id);
+      children[0].emit("exit", null, "SIGTERM");
+
+      assert.deepStrictEqual(ended, []);
+    });
+
+    it("stays silent for every process the session kills when it exits", () => {
+      const { children } = mockBackgroundSpawn();
+      mockProcessKill();
+      const { ended, onExit } = collectProcessExits();
+      startBackgroundProcess("npm run dev", { onExit });
+      startBackgroundProcess("npm run build", { onExit });
+
+      stopAllProcesses();
+      assert(children[0] !== undefined);
+      assert(children[1] !== undefined);
+      children[0].emit("exit", null, "SIGTERM");
+      children[1].emit("exit", null, "SIGTERM");
+
+      assert.deepStrictEqual(ended, []);
+    });
   });
 
   it("stops every running process when the parent exits", () => {

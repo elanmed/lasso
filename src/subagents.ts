@@ -1,4 +1,5 @@
 import { processDeps } from "./deps.ts";
+import { formatSubagentExitBody, reportProcessExit } from "./mail.ts";
 import { getSubagentPrompt } from "./prompts.ts";
 import { getState } from "./state.ts";
 import { listSessionRecords } from "./storage.ts";
@@ -75,16 +76,24 @@ export function buildSubagentCommand({
 
 export function launchSubagent({ prompt, model, readOnly }: SubagentTask) {
   const sessionId = getShortId();
+  const parentSessionId = getState().session.sessionId;
   const pid = runInBackground(buildSubagentCommand({ model, readOnly }), {
     kind: "subagent",
+    ownerSessionId: parentSessionId,
+    onExit: (ended) => {
+      reportProcessExit({
+        ownerSessionId: parentSessionId,
+        body: formatSubagentExitBody(sessionId, ended),
+      });
+    },
     stdin: getSubagentPrompt({
       access: readOnly ? "read-only" : "read-write",
       mcpClients: getState().mcp.clients,
-      parentSessionId: getState().session.sessionId,
+      parentSessionId,
       task: prompt,
     }),
     env: {
-      LASSO_PARENT_SESSION_ID: getState().session.sessionId,
+      LASSO_PARENT_SESSION_ID: parentSessionId,
       LASSO_SESSION_ID: sessionId,
       LASSO_TASK: prompt,
     },

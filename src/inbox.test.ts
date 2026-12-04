@@ -104,6 +104,38 @@ describe("stageMail", () => {
     ]);
   });
 
+  it("injects a background process letter without a sender", () => {
+    sendMail({
+      senderSessionId: "test-uuid",
+      recipients: ["test-uuid"],
+      body: 'Process 4242 "pnpm test" exited with code 0.',
+    });
+    const getWrites = mockStdoutWrites();
+
+    const mailText = stageMail("test-uuid");
+
+    assert.strictEqual(
+      mailText,
+      `other-session at 1970-01-01T00:00:01.000Z:
+first
+
+other-session at 1970-01-01T00:00:01.000Z:
+second
+
+1970-01-01T00:00:01.000Z:
+Process 4242 "pnpm test" exited with code 0.`,
+    );
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚑ You got Mail from 1 session and a background process${RESET}\n`,
+      `${GREY}other-session
+first
+other-session
+second
+Process 4242 "pnpm test" exited with code 0.${RESET}
+`,
+    ]);
+  });
+
   it("returns null and prints nothing when nothing is undelivered", () => {
     stageMail("test-uuid");
     const getWrites = mockStdoutWrites();

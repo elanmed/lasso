@@ -22,6 +22,7 @@ import {
   presentToolCall,
 } from "./tools.ts";
 import { registerSession } from "./sessions.ts";
+import { listNewMail } from "./storage.ts";
 import { stopAllProcesses } from "./supervisor.ts";
 import {
   print,
@@ -1057,6 +1058,65 @@ describe("tools", () => {
       assert.deepStrictEqual(second, { content: "2", isError: false });
     });
 
+    it("refuses to mail the calling session", async () => {
+      registerSession("test-uuid");
+
+      const result = await harnessTools.send_mail.execute(
+        { recipients: ["test-uuid"], body: "hello" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "Cannot send mail to your own session id test-uuid",
+        isError: true,
+      });
+      assert.deepStrictEqual(listNewMail("test-uuid"), []);
+    });
+
+    it("writes nothing when one of the recipients is the calling session", async () => {
+      registerSession("test-uuid");
+
+      const result = await harnessTools.send_mail.execute(
+        { recipients: ["other-session", "test-uuid"], body: "hello" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, {
+        content: "Cannot send mail to your own session id test-uuid",
+        isError: true,
+      });
+      assert.deepStrictEqual(listNewMail("other-session"), []);
+    });
+
+    it("writes one row per other session", async () => {
+      registerSession("test-uuid");
+
+      const result = await harnessTools.send_mail.execute(
+        { recipients: ["first-session", "second-session"], body: "hello" },
+        {} as never,
+      );
+
+      assert.deepStrictEqual(result, { content: "1", isError: false });
+      assert.deepStrictEqual(listNewMail("first-session"), [
+        {
+          id: 1,
+          senderSessionId: "test-uuid",
+          recipients: ["first-session", "second-session"],
+          body: "hello",
+          createdAt: 0,
+        },
+      ]);
+      assert.deepStrictEqual(listNewMail("second-session"), [
+        {
+          id: 1,
+          senderSessionId: "test-uuid",
+          recipients: ["first-session", "second-session"],
+          body: "hello",
+          createdAt: 0,
+        },
+      ]);
+    });
+
     it("returns an error result when the message cannot be sent", async () => {
       mockFailingDatabase();
 
@@ -1143,7 +1203,7 @@ describe("tools", () => {
 
       assert.deepStrictEqual(result, {
         content:
-          '{"stdout":"hello","stderr":"","isRunning":true,"exitCode":null}',
+          '{"stdout":"hello","stderr":"","isRunning":true,"exitCode":null,"signal":null}',
         isError: false,
       });
     });
@@ -1205,6 +1265,97 @@ describe("tools", () => {
         content: "Stopped process 4242",
         isError: false,
       });
+    });
+
+    it("mails the owner when a command exits on its own", async () => {
+      const { children } = mockBackgroundSpawn();
+      await harnessTools.run_in_background.execute(
+        { command: "sleep 0.1" },
+        {} as never,
+      );
+
+      children[0]?.emit("exit", 0, null);
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
+        {
+          id: 1,
+          senderSessionId: "test-uuid",
+          recipients: ["test-uuid"],
+          body: 'Process 4242 "sleep 0.1" exited with code 0.',
+          createdAt: 0,
+        },
+      ]);
+    });
+
+    it("mails the exit code of a command that fails", async () => {
+      const { children } = mockBackgroundSpawn();
+      await harnessTools.run_in_background.execute(
+        { command: "pnpm test" },
+        {} as never,
+      );
+
+      children[0]?.emit("exit", 1, null);
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
+        {
+          id: 1,
+          senderSessionId: "test-uuid",
+          recipients: ["test-uuid"],
+          body: 'Process 4242 "pnpm test" exited with code 1.',
+          createdAt: 0,
+        },
+      ]);
+    });
+
+    it("mails the signal that killed the command", async () => {
+      const { children } = mockBackgroundSpawn();
+      await harnessTools.run_in_background.execute(
+        { command: "pnpm test" },
+        {} as never,
+      );
+
+      children[0]?.emit("exit", null, "SIGKILL");
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
+        {
+          id: 1,
+          senderSessionId: "test-uuid",
+          recipients: ["test-uuid"],
+          body: 'Process 4242 "pnpm test" was killed by signal SIGKILL.',
+          createdAt: 0,
+        },
+      ]);
+    });
+
+    it("writes no letter for a command it stopped", async () => {
+      const { children } = mockBackgroundSpawn();
+      mockProcessKill();
+      mockSetTimeout();
+      await harnessTools.run_in_background.execute(
+        { command: "npm run dev" },
+        {} as never,
+      );
+
+      await harnessTools.stop_process.execute({ pid: 4_242 }, {} as never);
+      children[0]?.emit("exit", null, "SIGTERM");
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), []);
+    });
+
+    it("prints the error and writes no letter when the mail store fails", async () => {
+      const { children } = mockBackgroundSpawn();
+      await harnessTools.run_in_background.execute(
+        { command: "pnpm test" },
+        {} as never,
+      );
+      const getWrites = mockStdoutWrites();
+      mockFailingDatabase();
+
+      children[0]?.emit("exit", 1, null);
+
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}‼ Failed to send the mail. Error: database is locked${RESET}\n`,
+      ]);
     });
 
     it("lists the supervised processes as compact json", async () => {

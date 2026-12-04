@@ -986,11 +986,18 @@ export async function pageMail({ isTyped = false }: SpacingOpts = {}) {
     .map((entry) => {
       const body = normalizeNewline(entry.body, { count: 0 });
 
+      const deliveredSuffix = entry.delivered ? "" : " · not yet delivered";
+
       if (entry.direction === "sent") {
+        if (
+          entry.recipients.length === 1 &&
+          entry.recipients[0] === sessionId
+        ) {
+          return `**${getUnicodeChar("→")} background process** · _${getPrettyDate(entry.createdAt)}_${deliveredSuffix}\n${body}`;
+        }
         return `**${getUnicodeChar("→")} sent to ${entry.recipients.join(", ")}** · _${getPrettyDate(entry.createdAt)}_\n${body}`;
       }
 
-      const deliveredSuffix = entry.delivered ? "" : " · not yet delivered";
       return `**${getUnicodeChar("←")} received from ${entry.senderSessionId}** · _${getPrettyDate(entry.createdAt)}_${deliveredSuffix}\n${body}`;
     })
     .toReversed()

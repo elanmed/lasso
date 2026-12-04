@@ -129,10 +129,13 @@ describe("print", () => {
 
     it("prints received mail as a header and one entry per letter", () => {
       const getWrites = mockStdoutWrites();
-      mailPrint("received", 2, [
-        { senderSessionId: "session-a", body: "first letter" },
-        { senderSessionId: "session-b", body: "second letter" },
-      ]);
+      mailPrint({
+        direction: "received",
+        letters: [
+          { senderSessionId: "session-a", body: "first letter" },
+          { senderSessionId: "session-b", body: "second letter" },
+        ],
+      });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
         `${GREY}session-a\nfirst letter\nsession-b\nsecond letter${RESET}\n`,
@@ -141,10 +144,13 @@ describe("print", () => {
 
     it("prints an identical body from two senders as two entries", () => {
       const getWrites = mockStdoutWrites();
-      mailPrint("received", 2, [
-        { senderSessionId: "session-a", body: "on it" },
-        { senderSessionId: "session-b", body: "on it" },
-      ]);
+      mailPrint({
+        direction: "received",
+        letters: [
+          { senderSessionId: "session-a", body: "on it" },
+          { senderSessionId: "session-b", body: "on it" },
+        ],
+      });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
         `${GREY}session-a\non it\nsession-b\non it${RESET}\n`,
@@ -153,7 +159,11 @@ describe("print", () => {
 
     it("prints sent mail without a sender line", () => {
       const getWrites = mockStdoutWrites();
-      mailPrint("sent", 3, [{ senderSessionId: "self", body: "long text" }]);
+      mailPrint({
+        direction: "sent",
+        recipientCount: 3,
+        letters: [{ senderSessionId: "self", body: "long text" }],
+      });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You sent Mail to 3 sessions${RESET}\n`,
         `${GREY}long text${RESET}\n`,
@@ -162,24 +172,76 @@ describe("print", () => {
 
     it("cuts each letter after two lines", () => {
       const getWrites = mockStdoutWrites();
-      mailPrint("received", 2, [
-        { senderSessionId: "session-a", body: "one\ntwo\nthree\nfour" },
-        { senderSessionId: "session-b", body: "next" },
-      ]);
+      mailPrint({
+        direction: "received",
+        letters: [
+          { senderSessionId: "session-a", body: "one\ntwo\nthree\nfour" },
+          { senderSessionId: "session-b", body: "next" },
+        ],
+      });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
         `${GREY}session-a\none\ntwo…\nsession-b\nnext${RESET}\n`,
       ]);
     });
 
+    it("prints a background process letter without a sender line", () => {
+      const getWrites = mockStdoutWrites();
+      mailPrint({
+        direction: "received",
+        letters: [
+          {
+            senderSessionId: "test-uuid",
+            body: 'Process 4242 "pnpm test" exited with code 0.',
+          },
+        ],
+      });
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}⚑ You got Mail from a background process${RESET}\n`,
+        `${GREY}Process 4242 "pnpm test" exited with code 0.${RESET}\n`,
+      ]);
+    });
+
+    it("counts two background process letters", () => {
+      const getWrites = mockStdoutWrites();
+      mailPrint({
+        direction: "received",
+        letters: [
+          { senderSessionId: "test-uuid", body: "first process" },
+          { senderSessionId: "test-uuid", body: "second process" },
+        ],
+      });
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}⚑ You got Mail from 2 background processes${RESET}\n`,
+        `${GREY}first process\nsecond process${RESET}\n`,
+      ]);
+    });
+
+    it("counts sessions and background processes in separate clauses", () => {
+      const getWrites = mockStdoutWrites();
+      mailPrint({
+        direction: "received",
+        letters: [
+          { senderSessionId: "session-a", body: "Changed a.ts." },
+          { senderSessionId: "test-uuid", body: "first process" },
+          { senderSessionId: "test-uuid", body: "second process" },
+        ],
+      });
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}⚑ You got Mail from 1 session and 2 background processes${RESET}\n`,
+        `${GREY}session-a\nChanged a.ts.\nfirst process\nsecond process${RESET}\n`,
+      ]);
+    });
+
     it("replaces the flag marker in ASCII mode", () => {
       actions.config.setAsciiOnly(true);
       const getWrites = mockStdoutWrites();
-      mailPrint("received", 2, [
-        { senderSessionId: "session-a", body: "on it" },
-      ]);
+      mailPrint({
+        direction: "received",
+        letters: [{ senderSessionId: "session-a", body: "on it" }],
+      });
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}@ You got Mail from 2 sessions${RESET}\n`,
+        `${BLUE}@ You got Mail from 1 session${RESET}\n`,
         `${GREY}session-a\non it${RESET}\n`,
       ]);
     });
@@ -802,7 +864,7 @@ describe("fence", () => {
         fencePrint("Output", { showSessionInfo: true });
 
         assert.deepStrictEqual(getWrites(), [
-          `${GREY}━━ ${BOLD}Output${BOLD_RESET} (500ms) (0 tokens in session) (2.142% of context window) ━━${RESET}\n`,
+          `${GREY}━━ ${BOLD}Output${BOLD_RESET} (500ms) (0 tokens in session) (2.339% of context window) ━━${RESET}\n`,
         ]);
       });
 

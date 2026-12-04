@@ -1,14 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import {
+  formatProcessExitBody,
+  formatSubagentExitBody,
   purgeExpiredMail,
   readSessionMail,
+  reportProcessExit,
   reportToParent,
   sendMail,
 } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
 import { listNewMail, setLastReadMailId } from "./storage.ts";
-import { setupTestContext, testProcessEnv } from "./test-helpers.ts";
+import {
+  mockFailingDatabase,
+  mockStdoutWrites,
+  RED,
+  RESET,
+  setupTestContext,
+  testProcessEnv,
+} from "./test-helpers.ts";
 
 describe("messages", () => {
   beforeEach(() => {
@@ -113,24 +123,7 @@ describe("readSessionMail", () => {
         recipients: ["other-session"],
         body: "pong",
         createdAt: 1_000,
-      },
-    ]);
-  });
-
-  it("counts a message the session sent to itself as sent", () => {
-    sendMail({
-      senderSessionId: "test-uuid",
-      recipients: ["test-uuid"],
-      body: "note to self",
-    });
-
-    assert.deepStrictEqual(readSessionMail("test-uuid"), [
-      {
-        id: 1,
-        direction: "sent",
-        recipients: ["test-uuid"],
-        body: "note to self",
-        createdAt: 1_000,
+        delivered: false,
       },
     ]);
   });
@@ -170,6 +163,32 @@ describe("readSessionMail", () => {
 
   it("returns an empty array when the session has no mail", () => {
     assert.deepStrictEqual(readSessionMail("test-uuid"), []);
+  });
+
+  it("counts the letter the harness sent the session as sent", () => {
+    reportProcessExit({
+      ownerSessionId: "test-uuid",
+      body: formatProcessExitBody({
+        pid: 12_345,
+        kind: "command",
+        command: "pnpm test",
+        exitCode: 0,
+        signal: null,
+        stdout: "",
+        stderr: "",
+      }),
+    });
+
+    assert.deepStrictEqual(readSessionMail("test-uuid"), [
+      {
+        id: 1,
+        direction: "sent",
+        recipients: ["test-uuid"],
+        body: 'Process 12345 "pnpm test" exited with code 0.',
+        createdAt: 1_000,
+        delivered: false,
+      },
+    ]);
   });
 
   it("marks mail as undelivered when the session is not in the registry", () => {
@@ -227,6 +246,95 @@ describe("purgeExpiredMail", () => {
         body: "recent",
         createdAt: 1_000 + 1_000 * 60 * 60 * 24 * 7 + 1,
       },
+    ]);
+  });
+});
+
+describe("formatProcessExitBody", () => {
+  it("names the pid, the quoted command and the exit code", () => {
+    assert.strictEqual(
+      formatProcessExitBody({
+        pid: 12_345,
+        kind: "command",
+        command: "pnpm test",
+        exitCode: 1,
+        signal: null,
+        stdout: "1 failing",
+        stderr: "",
+      }),
+      'Process 12345 "pnpm test" exited with code 1.',
+    );
+  });
+
+  it("names the signal when a signal ended the process", () => {
+    assert.strictEqual(
+      formatProcessExitBody({
+        pid: 12_345,
+        kind: "command",
+        command: "pnpm test",
+        exitCode: null,
+        signal: "SIGKILL",
+        stdout: "",
+        stderr: "",
+      }),
+      'Process 12345 "pnpm test" was killed by signal SIGKILL.',
+    );
+  });
+});
+
+describe("formatSubagentExitBody", () => {
+  it("names the child session id, its pid and the exit code", () => {
+    assert.strictEqual(
+      formatSubagentExitBody("ab12cd", {
+        pid: 12_345,
+        kind: "subagent",
+        command: "node child.js",
+        exitCode: 1,
+        signal: null,
+        stdout: "",
+        stderr: "",
+      }),
+      "Subagent ab12cd (pid 12345) exited with code 1.",
+    );
+  });
+});
+
+describe("reportProcessExit", () => {
+  beforeEach(() => {
+    setupTestContext({ now: 1_000 });
+    registerSession("test-uuid");
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("writes a letter from the owning session to itself", () => {
+    assert.strictEqual(
+      reportProcessExit({ ownerSessionId: "test-uuid", body: "Finished." }),
+      true,
+    );
+    assert.deepStrictEqual(listNewMail("test-uuid"), [
+      {
+        id: 1,
+        senderSessionId: "test-uuid",
+        recipients: ["test-uuid"],
+        body: "Finished.",
+        createdAt: 1_000,
+      },
+    ]);
+  });
+
+  it("prints the error and returns false when the letter cannot be written", () => {
+    const getWrites = mockStdoutWrites();
+    mockFailingDatabase();
+
+    assert.strictEqual(
+      reportProcessExit({ ownerSessionId: "test-uuid", body: "Finished." }),
+      false,
+    );
+    assert.deepStrictEqual(getWrites(), [
+      `${RED}‼ Failed to send the mail. Error: database is locked${RESET}\n`,
     ]);
   });
 });

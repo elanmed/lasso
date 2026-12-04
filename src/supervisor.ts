@@ -9,6 +9,17 @@ export interface ProcessOutput {
   stderr: string;
   isRunning: boolean;
   exitCode: number | null;
+  signal: string | null;
+}
+
+export interface EndedProcess {
+  pid: number;
+  kind: ProcessKind;
+  command: string;
+  exitCode: number | null;
+  signal: string | null;
+  stdout: string;
+  stderr: string;
 }
 
 const MAX_OUTPUT_BYTES = 1_048_576;
@@ -56,11 +67,14 @@ interface SupervisedProcess {
   pid: number;
   command: string;
   kind: ProcessKind;
+  ownerSessionId: string;
   startedAt: number;
   stdout: OutputStream;
   stderr: OutputStream;
   isRunning: boolean;
   exitCode: number | null;
+  signal: string | null;
+  stopRequested: boolean;
   killTimer: ReturnType<typeof setTimeout> | null;
 }
 
@@ -68,6 +82,8 @@ const processes = new Map<number, SupervisedProcess>();
 
 export interface RunInBackgroundOptions {
   kind: ProcessKind;
+  ownerSessionId: string;
+  onExit: (ended: EndedProcess) => void;
   stdin?: string;
   env?: Record<string, string>;
 }
@@ -105,11 +121,14 @@ export function runInBackground(
     pid,
     command,
     kind: options.kind,
+    ownerSessionId: options.ownerSessionId,
     startedAt: Date.now(),
     stdout: new OutputStream(),
     stderr: new OutputStream(),
     isRunning: true,
     exitCode: null,
+    signal: null,
+    stopRequested: false,
     killTimer: null,
     exitPromise,
   };
@@ -123,15 +142,19 @@ export function runInBackground(
   });
   child.on("close", () => {
     resolveExited(toProcessOutput(supervisedProcess));
+    if (!supervisedProcess.stopRequested) {
+      options.onExit(toEndedProcess(supervisedProcess));
+    }
   });
   child.stdin?.on("error", () => undefined);
   if (options.stdin !== undefined) {
     child.stdin?.write(options.stdin);
     child.stdin?.end();
   }
-  child.on("exit", (code: number | null) => {
+  child.on("exit", (code: number | null, signal: string | null) => {
     supervisedProcess.isRunning = false;
     supervisedProcess.exitCode = code;
+    supervisedProcess.signal = signal;
     if (supervisedProcess.killTimer !== null) {
       clearTimeout(supervisedProcess.killTimer);
     }
@@ -146,6 +169,19 @@ function toProcessOutput(supervisedProcess: SupervisedProcess): ProcessOutput {
     stderr: supervisedProcess.stderr.toString(),
     isRunning: supervisedProcess.isRunning,
     exitCode: supervisedProcess.exitCode,
+    signal: supervisedProcess.signal,
+  };
+}
+
+function toEndedProcess(supervisedProcess: SupervisedProcess): EndedProcess {
+  return {
+    pid: supervisedProcess.pid,
+    kind: supervisedProcess.kind,
+    command: supervisedProcess.command,
+    exitCode: supervisedProcess.exitCode,
+    signal: supervisedProcess.signal,
+    stdout: supervisedProcess.stdout.toString(),
+    stderr: supervisedProcess.stderr.toString(),
   };
 }
 
@@ -175,6 +211,7 @@ export function stopProcess(pid: number): boolean {
   if (supervisedProcess === undefined) return false;
   if (!supervisedProcess.isRunning) return false;
 
+  supervisedProcess.stopRequested = true;
   signalProcessGroup(supervisedProcess, constants.signals.SIGTERM);
   const killTimer = setTimeout(() => {
     if (supervisedProcess.isRunning) {
@@ -197,6 +234,7 @@ function signalProcessGroup(
 export function stopAllProcesses() {
   for (const supervisedProcess of processes.values()) {
     if (!supervisedProcess.isRunning) continue;
+    supervisedProcess.stopRequested = true;
     signalProcessGroup(supervisedProcess, constants.signals.SIGTERM);
     signalProcessGroup(supervisedProcess, constants.signals.SIGKILL);
   }

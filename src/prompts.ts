@@ -84,7 +84,10 @@ const mailLis = `- Mail: a letter one session sends another. Mail is addressed b
 
 const mainAgentMailLis = `- The subagent's harness mails you (the parent) automatically after each step that changes files, and when it finishes or fails. The \`list_subagents\` tool can be run at any time to show its process state.
 - Never ask a subagent to send Mail that its harness will send automatically.
-- Mail the subagent to steer it: a new instruction, a correction, or an answer it is waiting on.`;
+- Mail the subagent to steer it: a new instruction, a correction, or an answer it is waiting on.
+- Use the \`run_in_background\` tool for a command, or the \`launch_subagent\` tool for a task, then end your turn. Both send Mail automatically: the process sends Mail when it ends on its own, and the subagent sends Mail after each step that changes files and when it finishes or fails.
+- Never poll for that Mail. When you receive Mail that a non-blocking process finishes, use the \`read_process_output\` tool to view its output. Do NOT use the \`read_process_output\` tool in a loop - wait for the Mail that it's finished. When a subagent finishes, it will automatically include its final message in the Mail.
+- A process you stop with the \`stop_process\` tool sends no Mail. You can read its output with the \`read_process_output\` tool after the process exits.`;
 
 const webSearchHeadingTwo = `## [lasso] Web search`;
 

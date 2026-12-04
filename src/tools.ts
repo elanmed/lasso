@@ -15,7 +15,7 @@ import {
   normalizeNewline,
 } from "./utils.ts";
 import { listSessions } from "./sessions.ts";
-import { sendMail } from "./mail.ts";
+import { formatProcessExitBody, reportProcessExit, sendMail } from "./mail.ts";
 import { launchSubagent, listSubagents } from "./subagents.ts";
 import {
   listProcesses,
@@ -820,8 +820,15 @@ const mailAndSessionTools = {
         "Send mail to one or more Lasso sessions, which read it at their next turn step",
       inputSchema: sendMailToolSchema,
       execute: ({ recipients, body }) => {
+        const sessionId = getState().session.sessionId;
+        if (recipients.includes(sessionId)) {
+          return {
+            content: `Cannot send mail to your own session id ${sessionId}`,
+            isError: true,
+          };
+        }
         const id = sendMail({
-          senderSessionId: getState().session.sessionId,
+          senderSessionId: sessionId,
           recipients,
           body,
         });
@@ -833,12 +840,16 @@ const mailAndSessionTools = {
     }),
     ({ input }) => {
       const parsedInput = sendMailToolSchema.parse(input);
-      mailPrint("sent", parsedInput.recipients.length, [
-        {
-          senderSessionId: getState().session.sessionId,
-          body: parsedInput.body,
-        },
-      ]);
+      mailPrint({
+        direction: "sent",
+        recipientCount: parsedInput.recipients.length,
+        letters: [
+          {
+            senderSessionId: getState().session.sessionId,
+            body: parsedInput.body,
+          },
+        ],
+      });
     },
   ),
   list_sessions: presented(
@@ -894,7 +905,17 @@ const backgroundProcessTools = {
         "Start a bash command that keeps running after this turn returns, and get its pid",
       inputSchema: runInBackgroundToolSchema,
       execute: ({ command }) => {
-        const pid = runInBackground(command, { kind: "command" });
+        const ownerSessionId = getState().session.sessionId;
+        const pid = runInBackground(command, {
+          kind: "command",
+          ownerSessionId,
+          onExit: (ended) => {
+            reportProcessExit({
+              ownerSessionId,
+              body: formatProcessExitBody(ended),
+            });
+          },
+        });
         if (pid === null) {
           return { content: "Failed to start the command", isError: true };
         }

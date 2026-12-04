@@ -34,6 +34,7 @@ import {
   listProcesses,
   runInBackground,
   stopAllProcesses,
+  type EndedProcess,
   type RunInBackgroundOptions,
 } from "./supervisor.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
@@ -1015,11 +1016,24 @@ export function mockUserInputSpawn({
   return { spawned, spawnArgs, spawnOptions, children };
 }
 
+export function collectProcessExits() {
+  const ended: EndedProcess[] = [];
+  return {
+    ended,
+    onExit: (process: EndedProcess) => ended.push(process),
+  };
+}
+
 export function startBackgroundProcess(
   command: string,
-  options: RunInBackgroundOptions = { kind: "command" },
+  options: Partial<RunInBackgroundOptions> = {},
 ) {
-  const pid = runInBackground(command, options);
+  const pid = runInBackground(command, {
+    kind: "command",
+    ownerSessionId: "test-uuid",
+    onExit: () => undefined,
+    ...options,
+  });
   if (pid === null) throw new Error("Failed to start the background process");
   return pid;
 }

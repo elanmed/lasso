@@ -1,7 +1,7 @@
 # Forbid self-addressed Mail
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -25,3 +25,9 @@ Sender-equality with the reader means exactly one thing after this ticket: the *
 - `src/tools.ts` — the `send_mail` execute guard
 - `src/tools.test.ts`
 - `src/mail.test.ts`
+
+## Comments
+
+The guard sits in the `send_mail` execute, before `sendMail`, and rejects the whole call with ``Cannot send mail to your own session id <id>`` rather than filtering the id out: a session addressing itself is a mistake, and a silent filter would let a two-recipient call look like it succeeded. `sendMail`, `insertMail` and `reportToParent` are untouched — the ban is on what an Agent may ask for, and a child never addresses itself.
+
+The self-addressed case in `mail.test.ts` moved out of `readSessionMail`: what remains there is the letter the harness writes, which is the only way a self-addressed row can now exist.

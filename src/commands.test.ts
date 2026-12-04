@@ -89,7 +89,7 @@ import {
   mockPager,
 } from "./test-helpers.ts";
 import { interruptContent } from "./session.ts";
-import { sendMail } from "./mail.ts";
+import { reportProcessExit, sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
 import { insertMail, listNewMail, setLastReadMailId } from "./storage.ts";
 import { fsDeps, aiDeps, processDeps } from "./deps.ts";
@@ -1358,9 +1358,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2743,
+        value: 2995,
         stale: true,
-        charLength: 8232,
+        charLength: 8988,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1382,11 +1382,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,756 (2.154% of context window)${RESET}\n`,
+        `${BLUE}Token count: 3,008 (2.351% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,175
+- Base system prompt: 1,427
 - Skill descriptions: 1
 `,
         "\n",
@@ -1402,11 +1402,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
-        `- Chat messages: 6
+        `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
+        `- Chat messages: 5
 - Context files: 1
-- Harness and MCP tools: 851
-- Base system prompt: 638
+- Harness and MCP tools: 780
+- Base system prompt: 711
 - Skill descriptions: 0
 `,
         "\n",
@@ -1419,11 +1419,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,756 (27.57% of context window)${RESET}\n`,
+        `${BLUE}Token count: 3,008 (30.09% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,175
+- Base system prompt: 1,427
 - Skill descriptions: 1
 `,
         "\n",
@@ -2208,6 +2208,39 @@ pong
 
 **← received from other-session** · _Jan 1, 1970, 12:00:01 AM_
 ping
+
+`,
+      );
+    });
+
+    it("heads a background process letter without a recipient", async () => {
+      const { spawned } = mockPager();
+      registerSession("test-uuid");
+      mock.method(Date, "now", () => 1_000);
+      reportProcessExit({
+        ownerSessionId: "test-uuid",
+        body: 'Process 4242 "pnpm test" exited with code 0.',
+      });
+      setLastReadMailId("test-uuid", 1);
+      mock.method(Date, "now", () => 2_000);
+      reportProcessExit({
+        ownerSessionId: "test-uuid",
+        body: 'Process 4243 "pnpm test" was killed by signal SIGKILL.',
+      });
+
+      await pageMail();
+
+      assert.strictEqual(spawned[0], "nano /tmp/lasso-test-uuid.txt");
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Mail
+**→ background process** · _Jan 1, 1970, 12:00:02 AM_ · not yet delivered
+Process 4243 "pnpm test" was killed by signal SIGKILL.
+
+---
+
+**→ background process** · _Jan 1, 1970, 12:00:01 AM_
+Process 4242 "pnpm test" exited with code 0.
 
 `,
       );
@@ -4896,11 +4929,11 @@ log content
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 2,741 (27.42% of context window)${RESET}\n`,
+          `${BLUE}Token count: 2,993 (29.94% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,175
+- Base system prompt: 1,427
 - Skill descriptions: 0
 `,
           "\n",
@@ -5071,7 +5104,7 @@ commands diff
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert.strictEqual(warningWrite, getContextOverheadWarning("72.77%"));
+        assert.strictEqual(warningWrite, getContextOverheadWarning("73.03%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -5125,7 +5158,7 @@ commands diff
 `,
         );
         assert.notStrictEqual(
-          getWrites().indexOf(getContextOverheadWarning("72.77%")),
+          getWrites().indexOf(getContextOverheadWarning("73.03%")),
           -1,
         );
       });

@@ -1,7 +1,7 @@
 # Tell the agent not to poll
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 ## Goal
@@ -26,3 +26,9 @@ The prompt states the new contract: both launch paths mail on their own, so neit
 
 - `src/prompts.ts`
 - `src/prompts.test.ts`
+
+## Comments
+
+The three bullets went in verbatim, with one exception: the ticket's second bullet says ``use `read_process_output` tool`` where its own acceptance criterion asks that every Tool be named as ``the `x` tool``, and the rest of the prompt already reads that way, so the bullet gained the article. Everything else — `Do NOT`, the hyphen, `it's finished` — is as written.
+
+The fixture sweep is mechanical: the prompt grew by 252 approximate tokens and 756 characters, so `tokens.test.ts`, `commands.test.ts`, `compaction.test.ts` and `turn.test.ts` moved with it, including the percentages the context-overhead warning and the fence header print.

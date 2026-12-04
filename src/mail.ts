@@ -1,5 +1,6 @@
 import { getState } from "./state.ts";
 import { getParentSessionId } from "./sessions.ts";
+import type { EndedProcess } from "./supervisor.ts";
 import { deleteExpiredMail, insertMail, listSessionMail } from "./storage.ts";
 import { getMessageFromError } from "./utils.ts";
 
@@ -12,6 +13,7 @@ type SessionMail =
       recipients: string[];
       body: string;
       createdAt: number;
+      delivered: boolean;
     }
   | {
       id: number;
@@ -52,6 +54,42 @@ export function reportToParent(body: string) {
   );
 }
 
+export function reportProcessExit({
+  ownerSessionId,
+  body,
+}: {
+  ownerSessionId: string;
+  body: string;
+}) {
+  return (
+    sendMail({
+      senderSessionId: ownerSessionId,
+      recipients: [ownerSessionId],
+      body,
+    }) !== null
+  );
+}
+
+function describeExit({
+  exitCode,
+  signal,
+}: {
+  exitCode: number | null;
+  signal: string | null;
+}) {
+  return signal === null
+    ? `exited with code ${String(exitCode)}`
+    : `was killed by signal ${signal}`;
+}
+
+export function formatProcessExitBody(ended: EndedProcess) {
+  return `Process ${String(ended.pid)} "${ended.command}" ${describeExit(ended)}.`;
+}
+
+export function formatSubagentExitBody(sessionId: string, ended: EndedProcess) {
+  return `Subagent ${sessionId} (pid ${String(ended.pid)}) ${describeExit(ended)}.`;
+}
+
 export function reportChangedFiles(filePaths: string[]) {
   if (filePaths.length === 0) return false;
 
@@ -80,6 +118,7 @@ export function readSessionMail(sessionId: string) {
         recipients: record.recipients,
         body: record.body,
         createdAt: record.createdAt,
+        delivered: record.delivered,
       };
     }
 

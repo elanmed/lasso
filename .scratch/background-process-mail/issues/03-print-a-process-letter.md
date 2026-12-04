@@ -1,7 +1,7 @@
 # Print a process letter
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01, 02
 
 ## Goal
@@ -31,3 +31,9 @@ A process letter reads as what it is on every surface that prints **Mail**, with
 - `src/inbox.ts` — `stageMail`'s injected text
 - `src/commands.ts` — `pageMail`
 - `src/printing.test.ts`, `src/inbox.test.ts`, `src/commands.test.ts`
+
+## Comments
+
+`mailPrint` took the sender count from its caller and no session id, which is exactly what a process letter cannot give it. It now takes a discriminated request — `{ direction: "sent", recipientCount, letters }` or `{ direction: "received", letters }` — and derives the received clauses itself: distinct senders other than the current session, and letters whose sender is the current session, joined with `and`, one clause when the other count is zero. A single process letter is `a background process`; the session clause keeps `formatCount`, so a mixed batch reads `You got Mail from 1 session and 2 background processes`. That derivation also fixed the ASCII test, which passed `2` for a single letter and so asserted a header the mail did not contain.
+
+The sender line is dropped per letter, in `mailPrint` for the `⚑` block and in `stageMail` for the injected message, which keeps only `<time>:` above the body. `/mail` needed a fact the sent shape did not carry: `readSessionMail` now reports `delivered` on sent rows too, which is the cursor test the receipt already uses, so a process letter that the session has not staged can say ` · not yet delivered`. Every other sent letter ignores it, and the three-message pager test still prints `→ sent to …`.

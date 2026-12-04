@@ -6,6 +6,7 @@ import {
   listSubagents,
 } from "./subagents.ts";
 import { getSubagentPrompt } from "./prompts.ts";
+import { listNewMail } from "./storage.ts";
 import { stopAllProcesses } from "./supervisor.ts";
 import {
   addSessionRow,
@@ -146,6 +147,28 @@ describe("subagents", () => {
       });
 
       assert.strictEqual(result, null);
+    });
+
+    it("mails the parent when the child exits on its own", () => {
+      const { children } = mockBackgroundSpawn();
+      mockSubagentPaths();
+      launchSubagent({
+        prompt: "port the parser",
+        model: "test-model",
+        readOnly: false,
+      });
+
+      children[0]?.emit("exit", 1, null);
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
+        {
+          id: 1,
+          senderSessionId: "test-uuid",
+          recipients: ["test-uuid"],
+          body: "Subagent test-uuid (pid 4242) exited with code 1.",
+          createdAt: 0,
+        },
+      ]);
     });
 
     it("starts a headless child with the coordinated task on stdin", () => {

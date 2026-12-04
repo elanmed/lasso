@@ -477,8 +477,6 @@ export function toolPrint(
 
 export type ToolPrint = typeof toolPrint;
 
-export type MailDirection = "received" | "sent";
-
 export interface MailLetter {
   senderSessionId: string;
   body: string;
@@ -486,27 +484,53 @@ export interface MailLetter {
 
 const MAIL_LETTER_MAX_LINES = 2;
 
-export function mailPrint(
-  direction: MailDirection,
-  sessionCount: number,
-  letters: MailLetter[],
-) {
-  const countText = formatCount("session", "sessions", sessionCount);
+export type MailPrintRequest =
+  | { direction: "sent"; recipientCount: number; letters: MailLetter[] }
+  | { direction: "received"; letters: MailLetter[] };
+
+function getReceivedMailClauses(sessionId: string, letters: MailLetter[]) {
+  const senderSessionIds = new Set<string>();
+  let backgroundProcessCount = 0;
+  for (const letter of letters) {
+    if (letter.senderSessionId === sessionId) {
+      backgroundProcessCount += 1;
+    } else {
+      senderSessionIds.add(letter.senderSessionId);
+    }
+  }
+
+  const clauses: string[] = [];
+  if (senderSessionIds.size > 0) {
+    clauses.push(formatCount("session", "sessions", senderSessionIds.size));
+  }
+  if (backgroundProcessCount > 0) {
+    clauses.push(
+      backgroundProcessCount === 1
+        ? "a background process"
+        : `${String(backgroundProcessCount)} background processes`,
+    );
+  }
+  return clauses;
+}
+
+export function mailPrint(request: MailPrintRequest) {
+  const sessionId = getState().session.sessionId;
   const header =
-    direction === "received"
-      ? `You got Mail from ${countText}`
-      : `You sent Mail to ${countText}`;
+    request.direction === "received"
+      ? `You got Mail from ${getReceivedMailClauses(sessionId, request.letters).join(" and ")}`
+      : `You sent Mail to ${formatCount("session", "sessions", request.recipientCount)}`;
   print.mail(header);
 
-  const text = letters
+  const text = request.letters
     .map((letter) => {
       const letterText = truncateLines(letter.body, {
         maxLines: MAIL_LETTER_MAX_LINES,
         maxChars: MAIL_LETTER_MAX_LINES * 100,
       });
-      return direction === "received"
-        ? `${letter.senderSessionId}\n${letterText}`
-        : letterText;
+      if (request.direction === "sent") return letterText;
+      return letter.senderSessionId === sessionId
+        ? letterText
+        : `${letter.senderSessionId}\n${letterText}`;
     })
     .join("\n");
 

@@ -30,20 +30,21 @@ export function stageMail(sessionId: string) {
   if (!setLastReadMailId(sessionId, lastMail.id)) return null;
 
   const mailText = mail
-    .map(
-      (item) =>
-        `${item.senderSessionId} at ${new Date(item.createdAt).toISOString()}:\n${item.body}`,
-    )
+    .map((item) => {
+      const time = new Date(item.createdAt).toISOString();
+      return item.senderSessionId === sessionId
+        ? `${time}:\n${item.body}`
+        : `${item.senderSessionId} at ${time}:\n${item.body}`;
+    })
     .join("\n\n");
 
-  mailPrint(
-    "received",
-    new Set(mail.map((item) => item.senderSessionId)).size,
-    mail.map((item) => ({
+  mailPrint({
+    direction: "received",
+    letters: mail.map((item) => ({
       senderSessionId: item.senderSessionId,
       body: item.body,
     })),
-  );
+  });
 
   return mailText;
 }

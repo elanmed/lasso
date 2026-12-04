@@ -1,7 +1,7 @@
 # Mail the owner when a background process ends
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -38,3 +38,11 @@ A **Background process** that ends on its own mails the **Session** that started
 - `src/subagents.test.ts`
 - `src/mail.ts` — `reportProcessExit`
 - `src/mail.test.ts`
+
+## Comments
+
+Built in one vertical slice per exit shape. `EndedProcess` carries `stdout` and `stderr` flat rather than nesting a `ProcessOutput`, so the record has one source for each value and no field repeats itself; the signal is read from the second argument of the child's `exit` event and stored on the record, which is what `read_process_output` now reports too. `onExit` fires from `close` after `resolveExited`, guarded by `stopRequested`, which both `stopProcess` and `stopAllProcesses` set before they signal — a requested stop and a parent teardown are therefore silent, and a clean `0` is not.
+
+The letter's wording lives in `mail.ts` beside `reportChangedFiles` and `reportFinished`, because that module already owns what a Report says; `formatProcessExitBody` and `formatSubagentExitBody` differ only in their subject, so `tools.ts` and `subagents.ts` pass an `onExit` that supplies the subject it alone knows — the quoted command, or the child's session id and pid. `reportProcessExit` is the one place that writes the self-addressed row, and a failing insert prints its diagnostic and returns false, which the callback ignores: the exit path never throws.
+
+`startBackgroundProcess` in `test-helpers.ts` now defaults `ownerSessionId` and `onExit`, so the existing supervisor tests state only what they exercise.
