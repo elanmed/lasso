@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~9,700 lines of source code, ~22,400 lines of tests
+- **Minimal**: ~9,800 lines of source code, ~22,500 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -318,14 +318,14 @@ usageLimit:
 
 ## Environment Variables
 
-| Variable                | Description                                                                                                   |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `LASSO_API_KEY`         | API key for the configured provider (required)                                                                |
-| `LASSO_EDIT`            | Editor command with `__FILE__` placeholder for multi-line input (fallback: `$EDITOR __FILE__`)                |
-| `LASSO_PAGER`           | Pager command for all pager views with a `__FILE__` placeholder (fallback: `$PAGER`, then `bat`, then `less`) |
-| `LASSO_CLIPBOARD_PASTE` | Paste command (macOS: `pbpaste`; Linux: `xclip -selection clipboard -o`)                                      |
-| `NO_COLOR`              | Disables all ansi color output (color is also disabled automatically when stdout is not a tty)                |
-| `DEBUG`                 | Set to `1` to enable debug logging                                                                            |
+| Variable                | Description                                                                                                                                                                                                                |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LASSO_API_KEY`         | API key for the configured provider (required)                                                                                                                                                                             |
+| `LASSO_EDIT`            | Editor command with `__FILE__` placeholder for multi-line input (fallback: `$EDITOR __FILE__`)                                                                                                                             |
+| `LASSO_PAGER`           | Pager command for all pager views with `__FILE__` and `__ANCHOR__` placeholders, the latter becoming `+G` for a view opened at its end and empty for one opened at its start (fallback: `$PAGER`, then `bat`, then `less`) |
+| `LASSO_CLIPBOARD_PASTE` | Paste command (macOS: `pbpaste`; Linux: `xclip -selection clipboard -o`)                                                                                                                                                   |
+| `NO_COLOR`              | Disables all ansi color output (color is also disabled automatically when stdout is not a tty)                                                                                                                             |
+| `DEBUG`                 | Set to `1` to enable debug logging                                                                                                                                                                                         |
 
 ## Builtin Slash Commands
 
@@ -336,8 +336,8 @@ Slash commands are triggered with `/command` at the prompt.
 | `/edit`         | Call the `edit` keymap                                                                                                     |
 | `/editpage`     | View the current editor input in a pager                                                                                   |
 | `/clear`        | Clear conversation context                                                                                                 |
-| `/history`      | View chat history in a pager                                                                                               |
-| `/mail`         | View the mail this session sent and received in a pager                                                                    |
+| `/history`      | View chat history in a pager, oldest first and opened at the newest entry                                                   |
+| `/mail`         | View the mail this session sent and received in a pager, oldest first and opened at the newest note                         |
 | `/lastresponse` | View the latest assistant response in a pager                                                                              |
 | `/lastmessage`  | View the last user message in a pager                                                                                      |
 | `/lastdiff`     | View the last turn's tool edit diffs in a pager                                                                            |
@@ -358,7 +358,7 @@ Slash commands are triggered with `/command` at the prompt.
 | `/sessions`     | List live sessions on this machine, marking the one being run, in a pager                                                  |
 | `/processes`    | View the supervised background processes, including subagents, in a pager                                                 |
 | `/subagents`    | View this session's subagents, with their task, access scope, and process state, in a pager                               |
-| `/summaries`    | View conversation summaries in a pager                                                                                     |
+| `/summaries`    | View conversation summaries in a pager, oldest first and opened at the newest summary                                       |
 | `/mcps`         | Print configured MCP servers                                                                                               |
 | `/steer`        | Keymap-only: interrupt the active turn and send the editor's queued input                                                  |
 

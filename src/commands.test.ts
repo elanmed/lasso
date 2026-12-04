@@ -439,6 +439,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "",
           contentType: "markdown",
+          anchor: "start",
         });
         assert.strictEqual(spawned[0], "bat /tmp/lasso-test-uuid.txt");
       });
@@ -448,6 +449,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "",
           contentType: "markdown",
+          anchor: "start",
         });
         assert.strictEqual(spawned[0], "bat /tmp/lasso-test-uuid.txt");
       });
@@ -457,6 +459,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "",
           contentType: "markdown",
+          anchor: "start",
         });
         assert.strictEqual(spawned[0], `more '/tmp/lasso-test-uuid.txt'`);
       });
@@ -465,8 +468,76 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "",
           contentType: "markdown",
+          anchor: "start",
         });
-        assert.strictEqual(spawned[0], batPagerCmd("/tmp/lasso-test-uuid.txt"));
+        assert.strictEqual(
+          spawned[0],
+          batPagerCmd("/tmp/lasso-test-uuid.txt", "start", "markdown"),
+        );
+      });
+
+      it("opens at the end by overriding bat's pager", async () => {
+        await openWithPager({
+          initialContentStr: "",
+          contentType: "markdown",
+          anchor: "end",
+        });
+
+        assert.deepStrictEqual(spawned, [
+          `bat --style=plain --color=always --language md --italic-text=always --paging=always --pager "less +G" '/tmp/lasso-test-uuid.txt'`,
+        ]);
+      });
+
+      it("opens at the end of a less fallback", async () => {
+        actions.content.setBatAvailable(false);
+
+        await openWithPager({
+          initialContentStr: "",
+          contentType: "markdown",
+          anchor: "end",
+        });
+
+        assert.deepStrictEqual(spawned, [`less +G '/tmp/lasso-test-uuid.txt'`]);
+      });
+
+      it("substitutes the anchor into LASSO_PAGER", async () => {
+        testProcessEnv._set("LASSO_PAGER", "less __ANCHOR__ __FILE__");
+
+        await openWithPager({
+          initialContentStr: "",
+          contentType: "markdown",
+          anchor: "end",
+        });
+        await openWithPager({
+          initialContentStr: "",
+          contentType: "markdown",
+          anchor: "start",
+        });
+
+        assert.deepStrictEqual(spawned, [
+          "less +G /tmp/lasso-test-uuid.txt",
+          "less  /tmp/lasso-test-uuid.txt",
+        ]);
+      });
+
+      it("leaves PAGER without the anchor", async () => {
+        testProcessEnv._set("PAGER", "more");
+
+        await openWithPager({
+          initialContentStr: "",
+          contentType: "markdown",
+          anchor: "start",
+        });
+        await openWithPager({
+          initialContentStr: "",
+          contentType: "markdown",
+          anchor: "end",
+        });
+
+        assert.deepStrictEqual(spawned, [
+          `more '/tmp/lasso-test-uuid.txt'`,
+          `more '/tmp/lasso-test-uuid.txt'`,
+        ]);
       });
 
       it("falls back to less when bat is unavailable", async () => {
@@ -474,6 +545,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "",
           contentType: "markdown",
+          anchor: "start",
         });
         assert.strictEqual(spawned[0], `less '/tmp/lasso-test-uuid.txt'`);
       });
@@ -491,6 +563,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "content",
           contentType: "markdown",
+          anchor: "start",
         });
 
         assert.strictEqual(spawned[0], "bat /tmp/pager-state.txt");
@@ -500,10 +573,11 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "",
           contentType: "diff",
+          anchor: "start",
         });
         assert.strictEqual(
           spawned[0],
-          batPagerCmd("/tmp/lasso-test-uuid.txt", "diff"),
+          batPagerCmd("/tmp/lasso-test-uuid.txt", "start", "diff"),
         );
       });
 
@@ -511,11 +585,16 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "",
           contentType: "markdown",
+          anchor: "start",
         });
         assert.deepStrictEqual(
           { command: spawned[0], options: spawnOptions[0] },
           {
-            command: batPagerCmd("/tmp/lasso-test-uuid.txt"),
+            command: batPagerCmd(
+              "/tmp/lasso-test-uuid.txt",
+              "start",
+              "markdown",
+            ),
             options: { shell: true, stdio: "inherit" },
           },
         );
@@ -525,6 +604,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "string content",
           contentType: "markdown",
+          anchor: "start",
         });
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -536,6 +616,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "content\n\n\n\n",
           contentType: "markdown",
+          anchor: "start",
         });
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -547,6 +628,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "content",
           contentType: "markdown",
+          anchor: "start",
         });
         assert.deepStrictEqual(unlinked, ["/tmp/lasso-test-uuid.txt"]);
       });
@@ -559,6 +641,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "content",
           contentType: "markdown",
+          anchor: "start",
         });
 
         assert.deepStrictEqual(getWrites(), [
@@ -576,6 +659,7 @@ describe("openWithPager", () => {
         await openWithPager({
           initialContentStr: "content",
           contentType: "markdown",
+          anchor: "start",
         });
 
         assert.deepStrictEqual(spawned, []);
@@ -1633,7 +1717,7 @@ second
       await pageSavedSessions();
 
       assert.deepStrictEqual(spawned, [
-        batPagerCmd("/tmp/lasso-test-uuid.txt"),
+        batPagerCmd("/tmp/lasso-test-uuid.txt", "start", "markdown"),
       ]);
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -1726,7 +1810,7 @@ second
       await pageSavedSessions();
 
       assert.deepStrictEqual(spawned, [
-        batPagerCmd("/tmp/lasso-test-uuid.txt"),
+        batPagerCmd("/tmp/lasso-test-uuid.txt", "start", "markdown"),
       ]);
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -1801,7 +1885,7 @@ second
       await pageLiveSessions();
 
       assert.deepStrictEqual(spawned, [
-        batPagerCmd("/tmp/lasso-test-uuid.txt"),
+        batPagerCmd("/tmp/lasso-test-uuid.txt", "start", "markdown"),
       ]);
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -1941,7 +2025,7 @@ second
       await pageProcesses();
 
       assert.deepStrictEqual(spawned, [
-        batPagerCmd("/tmp/lasso-test-uuid.txt"),
+        batPagerCmd("/tmp/lasso-test-uuid.txt", "start", "markdown"),
       ]);
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -2030,7 +2114,7 @@ second
       await pageSubagents();
 
       assert.deepStrictEqual(spawned, [
-        batPagerCmd("/tmp/lasso-test-uuid.txt"),
+        batPagerCmd("/tmp/lasso-test-uuid.txt", "start", "markdown"),
       ]);
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -2122,7 +2206,7 @@ second
       ]);
     });
 
-    it("opens the chat history newest first in a pager with a heading prepended", async () => {
+    it("opens the chat history oldest first in a pager with a heading prepended", async () => {
       const { spawned } = mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
       actions.conversation.setTranscript([
@@ -2143,13 +2227,11 @@ second
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Chat history
 
-Jan 1, 1970, 12:01:00 AM  *assistant*
-newer content
-
----
-
 Jan 1, 1970, 12:00:01 AM  *user*
 older content
+
+Jan 1, 1970, 12:01:00 AM  *assistant*
+newer content
 
 `,
       );
@@ -2171,7 +2253,7 @@ older content
       ]);
     });
 
-    it("opens sent and received mail newest first in a pager", async () => {
+    it("opens sent and received mail oldest first in a pager", async () => {
       const { spawned } = mockPager();
       registerSession("test-uuid");
       registerSession("other-session");
@@ -2203,18 +2285,14 @@ older content
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Mail
 
-**← received from other-session** · _Jan 1, 1970, 12:00:03 AM_ · not yet delivered
-still there?
-
----
+**← received from other-session** · _Jan 1, 1970, 12:00:01 AM_
+ping
 
 **→ sent to other-session** · _Jan 1, 1970, 12:00:02 AM_
 pong
 
----
-
-**← received from other-session** · _Jan 1, 1970, 12:00:01 AM_
-ping
+**← received from other-session** · _Jan 1, 1970, 12:00:03 AM_ · not yet delivered
+still there?
 
 `,
       );
@@ -2242,13 +2320,11 @@ ping
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Mail
 
-**→ background process** · _Jan 1, 1970, 12:00:02 AM_ · not yet delivered
-Process 4243 "pnpm test" was killed by signal SIGKILL.
-
----
-
 **→ background process** · _Jan 1, 1970, 12:00:01 AM_
 Process 4242 "pnpm test" exited with code 0.
+
+**→ background process** · _Jan 1, 1970, 12:00:02 AM_ · not yet delivered
+Process 4243 "pnpm test" was killed by signal SIGKILL.
 
 `,
       );
@@ -2591,7 +2667,7 @@ latest question
       actions.terminal.resetStdout();
     });
 
-    it("opens the summaries list newest first in a pager", async () => {
+    it("opens the summaries list oldest first in a pager", async () => {
       const { spawned } = mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
       actions.conversation.setSummaries([
@@ -2606,15 +2682,13 @@ latest question
         stripAnsi(testFs._files.get("/tmp/lasso-test-uuid.txt") ?? ""),
         `# [lasso] Conversation summaries
 
-## Summary 2 (20 tokens, compacted at Jan 1, 1970, 12:00:00 AM)
-
-latest summary
-
----
-
 ## Summary 1 (10 tokens, compacted at Jan 1, 1970, 12:00:00 AM)
 
 older summary
+
+## Summary 2 (20 tokens, compacted at Jan 1, 1970, 12:00:00 AM)
+
+latest summary
 
 `,
       );
@@ -2679,7 +2753,7 @@ older summary
       ]);
     });
 
-    it("opens the chat history newest first in a pager with a heading prepended", async () => {
+    it("opens the chat history oldest first in a pager with a heading prepended", async () => {
       const { spawned } = mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
       actions.conversation.setTranscript([
@@ -2700,13 +2774,11 @@ older summary
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Chat history
 
-Jan 1, 1970, 12:01:00 AM  *assistant*
-newer content
-
----
-
 Jan 1, 1970, 12:00:01 AM  *user*
 older content
+
+Jan 1, 1970, 12:01:00 AM  *assistant*
+newer content
 
 `,
       );
@@ -2925,7 +2997,7 @@ latest question
       actions.terminal.resetStdout();
     });
 
-    it("opens the summaries list newest first in a pager", async () => {
+    it("opens the summaries list oldest first in a pager", async () => {
       const { spawned } = mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
       actions.conversation.setSummaries([
@@ -2940,15 +3012,13 @@ latest question
         stripAnsi(testFs._files.get("/tmp/lasso-test-uuid.txt") ?? ""),
         `# [lasso] Conversation summaries
 
-## Summary 2 (20 tokens, compacted at Jan 1, 1970, 12:00:00 AM)
-
-latest summary
-
----
-
 ## Summary 1 (10 tokens, compacted at Jan 1, 1970, 12:00:00 AM)
 
 older summary
+
+## Summary 2 (20 tokens, compacted at Jan 1, 1970, 12:00:00 AM)
+
+latest summary
 
 `,
       );
@@ -4119,7 +4189,10 @@ editor input
         ]);
         harness.emitKey({ name: "h", ctrl: true });
         await harness.flush();
-        assert.strictEqual(spawned[0], batPagerCmd("/tmp/lasso-test-uuid.txt"));
+        assert.strictEqual(
+          spawned[0],
+          batPagerCmd("/tmp/lasso-test-uuid.txt", "end", "markdown"),
+        );
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
           `# [lasso] Chat history
@@ -4154,7 +4227,10 @@ log content
         ]);
         harness.emitKey({ name: "h", ctrl: true });
         await harness.flush();
-        assert.strictEqual(spawned[0], batPagerCmd("/tmp/lasso-test-uuid.txt"));
+        assert.strictEqual(
+          spawned[0],
+          batPagerCmd("/tmp/lasso-test-uuid.txt", "end", "markdown"),
+        );
         assert.deepStrictEqual(prompts, []);
       });
 
@@ -4648,7 +4724,7 @@ editor input
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), []);
         assert.deepStrictEqual(spawned, [
-          batPagerCmd("/tmp/lasso-test-uuid.txt"),
+          batPagerCmd("/tmp/lasso-test-uuid.txt", "start", "markdown"),
         ]);
         assert.strictEqual(
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
@@ -4992,7 +5068,7 @@ log content
 
         assert.strictEqual(result, null);
         assert.deepStrictEqual(spawned, [
-          batPagerCmd("/tmp/lasso-test-uuid.txt"),
+          batPagerCmd("/tmp/lasso-test-uuid.txt", "start", "markdown"),
         ]);
         assert.deepStrictEqual(getState().conversation.transcript, []);
       });

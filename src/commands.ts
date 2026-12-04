@@ -290,6 +290,7 @@ export const slashCommandDescriptors = {
       await openWithPager({
         initialContentStr,
         contentType: "markdown",
+        anchor: "start",
       });
       return null;
     },
@@ -299,6 +300,7 @@ export const slashCommandDescriptors = {
       await openWithPager({
         initialContentStr,
         contentType: "markdown",
+        anchor: "start",
       });
       redrawPendingQuestion(rl);
     },
@@ -528,12 +530,16 @@ function hasArgs(input: string) {
   return splitArgs(input).length > 1;
 }
 
+export type PagerAnchor = "start" | "end";
+
 export async function openWithPager({
   initialContentStr,
   contentType,
+  anchor,
 }: {
   initialContentStr: string;
   contentType: "diff" | "markdown";
+  anchor: PagerAnchor;
 }): Promise<void> {
   initialContentStr = normalizeNewline(initialContentStr, { count: 2 });
   const tempFile = getState().terminal.tempFilePaths.pager;
@@ -550,7 +556,9 @@ export async function openWithPager({
   const pagerCommand = (() => {
     const lassoDefaultPagerEnvValue = processDeps.env.get("LASSO_PAGER");
     if (isExisty(lassoDefaultPagerEnvValue)) {
-      return lassoDefaultPagerEnvValue.replace("__FILE__", tempFile);
+      return lassoDefaultPagerEnvValue
+        .replace("__FILE__", tempFile)
+        .replace("__ANCHOR__", anchor === "end" ? "+G" : "");
     }
 
     const defaultPagerEnvValue = processDeps.env.get("PAGER");
@@ -563,11 +571,14 @@ export async function openWithPager({
         contentType === "diff"
           ? baseBatFlags()
           : baseBatFlags().concat(markdownBatFlags);
+      const pagerOverride = anchor === "end" ? ` --pager "less +G"` : "";
 
-      return `bat ${batFlags.join(" ")} --paging=always ${shellQuote(tempFile)}`;
+      return `bat ${batFlags.join(" ")} --paging=always${pagerOverride} ${shellQuote(tempFile)}`;
     }
 
-    return `less ${shellQuote(tempFile)}`;
+    return anchor === "end"
+      ? `less +G ${shellQuote(tempFile)}`
+      : `less ${shellQuote(tempFile)}`;
   })();
 
   await wrapToOpenNonBlockingProcess(async () => {
@@ -734,6 +745,7 @@ ${editorInputValue}`;
   await openWithPager({
     initialContentStr,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -756,6 +768,7 @@ ${getAvailableSkills()
   await openWithPager({
     initialContentStr,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -767,6 +780,7 @@ ${getAvailableCommandsStr({ includeTokenCount: true })}`;
   await openWithPager({
     initialContentStr,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -789,7 +803,11 @@ ${getAvailableSkills()
   )
   .join("\n")}`;
 
-  await openWithPager({ contentType: "markdown", initialContentStr });
+  await openWithPager({
+    contentType: "markdown",
+    initialContentStr,
+    anchor: "start",
+  });
 }
 
 export async function pageContext({ isTyped = false }: SpacingOpts = {}) {
@@ -819,7 +837,11 @@ export async function pageContext({ isTyped = false }: SpacingOpts = {}) {
   const initialContentStr = `# [lasso] Available context files:
 
 ${formatted}`;
-  await openWithPager({ contentType: "markdown", initialContentStr });
+  await openWithPager({
+    contentType: "markdown",
+    initialContentStr,
+    anchor: "start",
+  });
 }
 
 export async function resume(args: string) {
@@ -958,8 +980,7 @@ export async function pageHistory({ isTyped = false }: SpacingOpts = {}) {
       ({ message, role, timestamp }) => `${getPrettyDate(timestamp)}  *${role}*
 ${normalizeNewline(message, { count: 0 })}`,
     )
-    .toReversed()
-    .join("\n\n---\n\n");
+    .join("\n\n");
 
   const initialContentStr = `# [lasso] Chat history
 
@@ -968,6 +989,7 @@ ${formattedTranscript}`;
   await openWithPager({
     initialContentStr,
     contentType: "markdown",
+    anchor: "end",
   });
 }
 
@@ -1000,12 +1022,12 @@ export async function pageMail({ isTyped = false }: SpacingOpts = {}) {
 
       return `**${getUnicodeChar("←")} received from ${entry.senderSessionId}** · _${getPrettyDate(entry.createdAt)}_${deliveredSuffix}\n${body}`;
     })
-    .toReversed()
-    .join("\n\n---\n\n");
+    .join("\n\n");
 
   await openWithPager({
     initialContentStr: `# [lasso] Mail\n\n${formattedMail}`,
     contentType: "markdown",
+    anchor: "end",
   });
 }
 
@@ -1039,6 +1061,7 @@ ${contentStr}`;
   await openWithPager({
     initialContentStr,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -1073,6 +1096,7 @@ ${contentStr}`;
   await openWithPager({
     initialContentStr,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -1091,8 +1115,7 @@ export async function pageSummaries({ isTyped = false }: SpacingOpts = {}) {
 
 ${summary.compacted}`,
     )
-    .toReversed()
-    .join("\n\n---\n\n");
+    .join("\n\n");
 
   const initialContentStr = `# [lasso] Conversation summaries
 
@@ -1101,6 +1124,7 @@ ${summariesStr}`;
   await openWithPager({
     initialContentStr,
     contentType: "markdown",
+    anchor: "end",
   });
 }
 
@@ -1123,6 +1147,7 @@ ${diffStdout}`,
   await openWithPager({
     initialContentStr,
     contentType: "diff",
+    anchor: "start",
   });
 }
 
@@ -1178,6 +1203,7 @@ ${formattedHarnessTools.concat(formattedMCPTools).join("\n")}`;
   await openWithPager({
     initialContentStr,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -1536,6 +1562,7 @@ ${contentStr}`;
   await openWithPager({
     initialContentStr,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -1566,6 +1593,7 @@ export async function pageProcesses() {
 
 ${contentStr}`,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -1611,6 +1639,7 @@ export async function pageLiveSessions() {
   await openWithPager({
     initialContentStr: `# [lasso] Sessions\n\n${contentStr}`,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -1673,6 +1702,7 @@ export async function pageSubagents() {
   await openWithPager({
     initialContentStr: `# [lasso] Subagents\n\n${contentStr}`,
     contentType: "markdown",
+    anchor: "start",
   });
 }
 
@@ -2127,6 +2157,7 @@ ${normalizeNewline(diffResult.value.stdout)}`,
     await openWithPager({
       initialContentStr: diff,
       contentType: "diff",
+      anchor: "start",
     });
   }
   printLargeContextOverheadWarning();

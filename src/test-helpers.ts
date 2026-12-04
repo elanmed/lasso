@@ -29,6 +29,7 @@ import {
   cancelApiStreamForSteering,
   initSigInt,
   mutedStdout,
+  type PagerAnchor,
 } from "./commands.ts";
 import {
   listProcesses,
@@ -1205,13 +1206,15 @@ export function first<T>(array: T[]): T {
 
 export function batPagerCmd(
   tempFile: string,
-  contentType: "diff" | "markdown" = "markdown",
+  anchor: PagerAnchor,
+  contentType: "diff" | "markdown",
 ) {
   const batFlags =
     contentType === "diff"
       ? baseBatFlags()
       : baseBatFlags().concat(markdownBatFlags);
-  return `bat ${batFlags.join(" ")} --paging=always ${shellQuote(tempFile)}`;
+  const pagerOverride = anchor === "end" ? ` --pager "less +G"` : "";
+  return `bat ${batFlags.join(" ")} --paging=always${pagerOverride} ${shellQuote(tempFile)}`;
 }
 
 export function setupKeypressTests() {

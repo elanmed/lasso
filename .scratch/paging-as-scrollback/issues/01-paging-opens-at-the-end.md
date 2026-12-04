@@ -1,7 +1,7 @@
 # Paging opens at the end of the timeline
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -49,3 +49,9 @@ Grilling, 2026-12-02. Seven decisions, settled in order:
 - **Paper trail**: this issue only. No ADR — cheap to reverse, visible at the call site. No `GLOSSARY.md` change — no new domain noun; "pager" stays ordinary vocabulary.
 
 Rejected along the way: bottom-anchoring every view (uniform, but wrong for documents); a second pager variable for timelines (the project already tried per-view pager vars and `refactor: use a shared pager setting for all views` collapsed them); injecting `+G` into `$PAGER` (breaks `more`); a `LASSO_PAGE_ANCHOR` env var for wrapper scripts (nobody writes wrappers for this yet); keeping the `---` rules (a rule between every entry is the loudest thing in a document you scroll through by the dozen); and replacing the external pager with an in-app scrollback viewer (a pager lasso writes is a worse pager than the one the user chose).
+
+## Comments
+
+Built as four slices: the pager command shapes, then the three timelines. `openWithPager` takes a required `anchor`, so the compiler named all 19 call sites; the 16 documents — `/config` twice, for its typed and keypress paths — pass `"start"`, and `pageHistory`, `pageMail` and `pageSummaries` pass `"end"`. The anchor reaches the pager three ways and is deliberately absent from a fourth: `+G` on the `less` fallback, ` --pager "less +G"` on the `bat` command, and `__ANCHOR__` substituted raw into `LASSO_PAGER` beside `__FILE__` — raw meaning the empty substitution leaves `less  <path>` with its double space, which a test pins. `$PAGER` still gets only a quoted path.
+
+The three timelines drop `.toReversed()` and join with a blank line, so the numbering in `/summaries` ascends down the document and no `---` rule stands between entries. `batPagerCmd` in `test-helpers.ts` takes the anchor and builds the end-anchored bat command, so the twelve calls that assert a pager command state which kind of view they are. `README.md` documents `__ANCHOR__` and the three rows say where the view opens; the changelog carries the entry the ticket did not list.
