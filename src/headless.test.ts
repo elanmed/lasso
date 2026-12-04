@@ -25,6 +25,8 @@ import {
   RESET,
   getParentMailBodies,
   makeBashWriteCall,
+  mockGenerateText,
+  setupReportingChildRun,
   setupTestContext,
   testConfig,
   testFs,
@@ -114,15 +116,8 @@ describe("runHeadlessAndExit", () => {
     assert.strictEqual(getState().config.model, "main-model");
   });
 
-  it("reports its start, its changes and its finish to the parent", async () => {
-    testFs._files.set(
-      getGlobalConfigPath(),
-      JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
-    );
-    mockStdoutWrites();
-    mockProcessExit();
-    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
-    mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
+  it("reports its changes and its finish to the parent", async () => {
+    setupReportingChildRun();
     mock.method(
       aiDeps,
       "generateText",
@@ -144,8 +139,28 @@ describe("runHeadlessAndExit", () => {
     );
 
     assert.deepStrictEqual(getParentMailBodies("parent-session"), [
-      "Started.",
       "Changed /test/a.txt.",
+      "Finished: the answer",
+    ]);
+  });
+
+  it("sends no mail until a silent child's turn ends, then its finish", async () => {
+    setupReportingChildRun();
+    mockGenerateText(async (options: Record<string, unknown>) => {
+      const result = await completeGenerateTextStep(
+        options,
+        makeGenerateTextResult({ text: "the answer" }),
+      );
+      assert.deepStrictEqual(getParentMailBodies("parent-session"), []);
+      return result;
+    });
+
+    await assert.rejects(
+      runHeadlessAndExit(makeCliOptions()),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(getParentMailBodies("parent-session"), [
       "Finished: the answer",
     ]);
   });
@@ -239,11 +254,10 @@ describe("runHeadlessAndExit in listen mode", () => {
     const poll = callbacks[1];
     assert(poll !== undefined);
     poll();
-    await waitUntil(() => getParentMailBodies("parent-session")?.length === 3);
+    await waitUntil(() => getParentMailBodies("parent-session")?.length === 2);
 
     assert.deepStrictEqual(getWrites(), []);
     assert.deepStrictEqual(getParentMailBodies("parent-session"), [
-      "Started.",
       "Finished: the answer",
       "Finished: the reply",
     ]);

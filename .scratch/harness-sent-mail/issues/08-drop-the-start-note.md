@@ -1,7 +1,7 @@
 # Drop the start note
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -34,3 +34,5 @@ Mail does not need the note as a barrier: `insertMail` in `src/storage.ts` never
 A death note for a child that exits before its **Turn** ends is a separate change, with its own ADR.
 
 2026-01-01 — Decided in a grilling session: ticket only, no implementation yet. ADR-0009 and `GLOSSARY.md` keep describing the shipped code until the deletion lands in the same change that edits them.
+
+2026-12-04 — Implemented. `initInbox` registers the session and mails nothing, and the `reportToParent` import leaves `inbox.ts` with its call; `reportToParent` keeps its change and end callers untouched. Both prompt lis describe the events that remain: the parent's says the launch result is what proves the child started and that no mail plus `list_subagents` is how it checks on one, and the child's says the same about what reaches its parent. The **Report** entry in `GLOSSARY.md` drops the start, ADR-0009 gains the naming `_Status:` line and loses the `Started.` sentence, and the changelog records the removal. Tests: `inbox.test.ts` for registration with no note on start, `headless.test.ts` for the two remaining notes and for a silent child whose first mail is its `Finished` note, `prompts.test.ts` for both lis, `mail.test.ts` for `reportToParent` on a note the harness still sends. The parent li grew by naming `list_subagents` and the child li by naming the launch result, so the token fixtures moved in `tokens`, `commands`, `compaction`, `turn` and `printing`. The parentless inbox test went with the note: `initInbox` has no send left for it to distinguish, so it could only pass.

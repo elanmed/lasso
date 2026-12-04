@@ -7,6 +7,7 @@
 - Record each session's task and access scope in the registry, and count its undelivered mail on every session row.
 - Collapse the subagent tools into `launch_subagent`, which starts one task in `listen` mode and returns its process and session ids at once; the child reports its answer by mail, is stopped with `stop_process`, and no turn abort stops it.
 - Remove `--blocking`, so every child reports to its parent.
+- Stop mailing a subagent's start, since the launch result already proves it started and `list_subagents` shows its process state.
 
 ## v0.21.0 - 2026-11-29
 

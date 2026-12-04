@@ -82,8 +82,8 @@ const mailHeadingTwo = `## [lasso] Mail`;
 const mailLis = `- Mail: a letter one session sends another, addressed by session id, sent with \`send_mail({ recipients, body })\`
 - Mail arrives on its own, as a user message before the next step of your turn. Never poll for mail i.e sleeping with the \`bash\` tool.`;
 
-const mainAgentMailLis = `- When you (the parent) use the \`launch_subagent\` tool, the subagent's session id comes back in the launch result
-- The subagent's harness mails you (the parent) automatically when it starts, after each step that changes files, and when it finishes or fails.
+const mainAgentMailLis = `- When you (the parent) use the \`launch_subagent\` tool, the subagent's session id comes back in the launch result, which is what proves it started
+- The subagent's harness mails you (the parent) automatically after each step that changes files, and when it finishes or fails; no mail means it is still running, and \`list_subagents\` shows its process state.
 - Never ask a subagent to send Mail that its harness will send automatically
 - Mail the subagent to steer it: a new instruction, a correction, or an answer it is waiting on`;
 
@@ -148,7 +148,7 @@ const getSubagentMailLis = (
   parentSessionId: string,
 ) => `- Your parent session id is ${parentSessionId}: it is also in \`LASSO_PARENT_SESSION_ID\` and in your \`list_sessions\` row as the parent
 - Mail your parent to ask a question you cannot answer yourself, or to say you are blocked
-- Your harness mails your parent when you start, after each step that changes files, and when you finish or fail.
+- Your harness mails your parent after each step that changes files, and when you finish or fail; the launch result already told your parent you started.
 - Never send Mail to the parent that your harness will send automatically`;
 
 export const getSubagentPrompt = ({

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { initInbox, stageMail, waitForMailBatch } from "./inbox.ts";
-import { readSessionMail, sendMail } from "./mail.ts";
+import { sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
 import { listSessions, registerSession } from "./sessions.ts";
 import {
@@ -28,7 +28,7 @@ describe("initInbox", () => {
     mock.restoreAll();
   });
 
-  it("registers the session and tells its parent it started", () => {
+  it("registers the session without mailing its parent that it started", () => {
     testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
 
     initInbox();
@@ -45,13 +45,7 @@ describe("initInbox", () => {
         unreadMailCount: 0,
       },
     ]);
-    assert.deepStrictEqual(getParentMailBodies("parent-session"), ["Started."]);
-  });
-
-  it("sends no start letter without a parent session", () => {
-    initInbox();
-
-    assert.deepStrictEqual(readSessionMail("test-uuid"), []);
+    assert.deepStrictEqual(getParentMailBodies("parent-session"), []);
   });
 });
 

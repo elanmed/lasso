@@ -57,20 +57,20 @@ describe("reportToParent", () => {
   it("sends the letter to the parent session", () => {
     testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
 
-    assert.strictEqual(reportToParent("Started."), true);
+    assert.strictEqual(reportToParent("Changed a.ts."), true);
     assert.deepStrictEqual(listNewMail("parent-session"), [
       {
         id: 1,
         senderSessionId: "test-uuid",
         recipients: ["parent-session"],
-        body: "Started.",
+        body: "Changed a.ts.",
         createdAt: 1_000,
       },
     ]);
   });
 
   it("sends nothing without a parent session", () => {
-    assert.strictEqual(reportToParent("Started."), false);
+    assert.strictEqual(reportToParent("Changed a.ts."), false);
     assert.deepStrictEqual(readSessionMail("test-uuid"), []);
   });
 });
