@@ -139,11 +139,11 @@ describe("getRequestInputOverheadTokensApprox", () => {
   });
 
   it("sums the approx of system content and tools", () => {
-    assert.strictEqual(getRequestInputOverheadTokensApprox(), 2995);
+    assert.strictEqual(getRequestInputOverheadTokensApprox(), 2955);
   });
 
   it("takes tools into account when computing the input overhead approx", () => {
-    assert.strictEqual(getApproxRequestInputTokens(), 2995);
+    assert.strictEqual(getApproxRequestInputTokens(), 2955);
   });
 
   it("combines system content and tools for input overhead", () => {
@@ -186,7 +186,7 @@ describe("getRequestInputCharLength", () => {
   });
 
   it("counts serialized messages and input overhead characters", () => {
-    assert.strictEqual(getRequestInputCharLength(), 9021);
+    assert.strictEqual(getRequestInputCharLength(), 8901);
   });
 });
 
@@ -198,7 +198,7 @@ describe("getApproxRequestInputTokens", () => {
 
   it("sums messages approx with the system instructions approx", () => {
     actions.conversation.setMessages([{ role: "user", content: "hello" }]);
-    assert.strictEqual(getApproxRequestInputTokens(), 3006);
+    assert.strictEqual(getApproxRequestInputTokens(), 2966);
   });
 });
 
@@ -221,7 +221,7 @@ describe("resolveRequestInputTokens", () => {
   it("returns the approx request input tokens when stale", () => {
     actions.usage.setRequestInputTokens(50);
     actions.usage.setRequestInputTokensStale(true);
-    assert.strictEqual(resolveRequestInputTokens(), 2995);
+    assert.strictEqual(resolveRequestInputTokens(), 2955);
   });
 });
 
@@ -239,7 +239,7 @@ describe("getTokensByArea", () => {
       messages: 11,
       context: 3,
       tools: 1566,
-      basePrompt: 1427,
+      basePrompt: 1387,
       skills: 1,
     });
   });
@@ -250,7 +250,7 @@ describe("getTokensByArea", () => {
       messages: 11,
       context: 3,
       tools: 1566,
-      basePrompt: 1427,
+      basePrompt: 1387,
       skills: 1,
     });
   });
@@ -262,8 +262,8 @@ describe("getTokensByArea", () => {
     assert.deepStrictEqual(getTokensByArea(), {
       messages: 5,
       context: 1,
-      tools: 780,
-      basePrompt: 711,
+      tools: 790,
+      basePrompt: 700,
       skills: 0,
     });
   });
@@ -284,7 +284,7 @@ describe("getPrettyTokensByArea", () => {
       `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,427
+- Base system prompt: 1,387
 - Skill descriptions: 1`,
     );
   });
@@ -297,8 +297,8 @@ describe("getPrettyTokensByArea", () => {
       getPrettyTokensByArea(),
       `- Chat messages: 5
 - Context files: 1
-- Harness and MCP tools: 780
-- Base system prompt: 711
+- Harness and MCP tools: 790
+- Base system prompt: 700
 - Skill descriptions: 0`,
     );
   });
@@ -329,7 +329,7 @@ describe("printLargeContextOverheadWarning", () => {
     const getWrites = mockStdoutWrites();
     printLargeContextOverheadWarning();
     assert.deepStrictEqual(getWrites(), [
-      `${YELLOW}▲ The current set of context, skills, and tools is 72.99% of the 100,000 token context window!
+      `${YELLOW}▲ The current set of context, skills, and tools is 72.95% of the 100,000 token context window!
 
 Lasso reserves 25% of the context window for compacted summaries with the assumption that at most 70% of the context window will be used for input overhead. As is, the input overhead is large enough to break this assumption and, along with any user messages, may breach the llm's context window and cause API calls to be rejected. Consider converting some of your context to skills and minimizing MCP servers.${RESET}
 `,
@@ -435,7 +435,7 @@ describe("getPrettyContextWindowUsage", () => {
       actions.config.setModel("test-model");
       actions.config.setContextWindowPerModel({ "test-model": 10_000 });
       const result = getPrettyContextWindowUsage();
-      assert.strictEqual(result, "29.94% of context window");
+      assert.strictEqual(result, "29.54% of context window");
     });
 
     it("returns the percent of the context window used", () => {
@@ -477,7 +477,7 @@ describe("getPrettyContextWindowUsage", () => {
       actions.usage.setRequestInputTokens(5_000);
       actions.usage.setRequestInputTokensStale(true);
       const result = getPrettyContextWindowUsage();
-      assert.strictEqual(result, "30.06% of context window");
+      assert.strictEqual(result, "29.66% of context window");
     });
 
     it("uses the stored token count when tokens are not stale", () => {
@@ -496,6 +496,6 @@ describe("getPrettyContextWindowUsage", () => {
     actions.config.setModel("test-model");
     actions.config.setContextWindowPerModel({ "test-model": 10_000 });
     const result = getPrettyContextWindowUsage();
-    assert.strictEqual(result, "29.94% of context window");
+    assert.strictEqual(result, "29.54% of context window");
   });
 });

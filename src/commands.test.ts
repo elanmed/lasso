@@ -1365,9 +1365,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2995,
+        value: 2955,
         stale: true,
-        charLength: 8988,
+        charLength: 8868,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1389,11 +1389,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 3,008 (2.351% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,968 (2.32% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,427
+- Base system prompt: 1,387
 - Skill descriptions: 1
 `,
         "\n",
@@ -1409,11 +1409,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
+        `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 5
 - Context files: 1
-- Harness and MCP tools: 780
-- Base system prompt: 711
+- Harness and MCP tools: 790
+- Base system prompt: 700
 - Skill descriptions: 0
 `,
         "\n",
@@ -1426,11 +1426,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 3,008 (30.09% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,968 (29.69% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,427
+- Base system prompt: 1,387
 - Skill descriptions: 1
 `,
         "\n",
@@ -2241,6 +2241,7 @@ ping
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Mail
+
 **→ background process** · _Jan 1, 1970, 12:00:02 AM_ · not yet delivered
 Process 4243 "pnpm test" was killed by signal SIGKILL.
 
@@ -4966,11 +4967,11 @@ log content
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 2,993 (29.94% of context window)${RESET}\n`,
+          `${BLUE}Token count: 2,953 (29.54% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,427
+- Base system prompt: 1,387
 - Skill descriptions: 0
 `,
           "\n",
@@ -5141,7 +5142,7 @@ commands diff
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert.strictEqual(warningWrite, getContextOverheadWarning("73.03%"));
+        assert.strictEqual(warningWrite, getContextOverheadWarning("72.99%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -5195,7 +5196,7 @@ commands diff
 `,
         );
         assert.notStrictEqual(
-          getWrites().indexOf(getContextOverheadWarning("73.03%")),
+          getWrites().indexOf(getContextOverheadWarning("72.99%")),
           -1,
         );
       });
