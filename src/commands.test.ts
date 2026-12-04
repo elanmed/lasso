@@ -1358,9 +1358,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2868,
+        value: 2743,
         stale: true,
-        charLength: 8606,
+        charLength: 8232,
       });
       assert.deepStrictEqual(getWrites(), [
         `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
@@ -1382,11 +1382,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,880 (2.252% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,756 (2.154% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,299
+- Base system prompt: 1,175
 - Skill descriptions: 1
 `,
         "\n",
@@ -1402,11 +1402,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
+        `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 6
 - Context files: 1
-- Harness and MCP tools: 814
-- Base system prompt: 676
+- Harness and MCP tools: 851
+- Base system prompt: 638
 - Skill descriptions: 0
 `,
         "\n",
@@ -1419,11 +1419,11 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,880 (28.82% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,756 (27.57% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,299
+- Base system prompt: 1,175
 - Skill descriptions: 1
 `,
         "\n",
@@ -4896,11 +4896,11 @@ log content
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 2,865 (28.67% of context window)${RESET}\n`,
+          `${BLUE}Token count: 2,741 (27.42% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
 - Harness and MCP tools: 1,566
-- Base system prompt: 1,299
+- Base system prompt: 1,175
 - Skill descriptions: 0
 `,
           "\n",
@@ -5071,7 +5071,7 @@ commands diff
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert.strictEqual(warningWrite, getContextOverheadWarning("72.9%"));
+        assert.strictEqual(warningWrite, getContextOverheadWarning("72.77%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -5125,7 +5125,7 @@ commands diff
 `,
         );
         assert.notStrictEqual(
-          getWrites().indexOf(getContextOverheadWarning("72.9%")),
+          getWrites().indexOf(getContextOverheadWarning("72.77%")),
           -1,
         );
       });
