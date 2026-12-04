@@ -82,12 +82,12 @@ const mailHeadingTwo = `## [lasso] Mail`;
 const mailLis = `- Mail: a letter one session sends another. Mail is addressed by session id and sent with the \`send_mail\` tool, which takes \`{ recipients, body }\`.
 - Mail arrives automatically as a user message before the next step of your turn. Never poll for mail with the \`bash\` tool.`;
 
-const mainAgentMailLis = `- The subagent's harness mails you (the parent) automatically after each step that changes files, and when it finishes or fails. The \`list_subagents\` tool can be run at any time to show its process state.
-- Never ask a subagent to send Mail that its harness will send automatically.
-- Mail the subagent to steer it: a new instruction, a correction, or an answer it is waiting on.
-- Use the \`run_in_background\` tool for a command, or the \`launch_subagent\` tool for a task, then end your turn. Both send Mail automatically: the process sends Mail when it ends on its own, and the subagent sends Mail after each step that changes files and when it finishes or fails.
-- Never poll for that Mail. When you receive Mail that a non-blocking process finishes, use the \`read_process_output\` tool to view its output. Do NOT use the \`read_process_output\` tool in a loop - wait for the Mail that it's finished. When a subagent finishes, it will automatically include its final message in the Mail.
-- A process you stop with the \`stop_process\` tool sends no Mail. You can read its output with the \`read_process_output\` tool after the process exits.`;
+const mainAgentMailLis = `
+- Both the \`run_in_background\` and \`launch_subagent\` tools send Mail automatically: the background process sends Mail when it exits, and the subagent sends Mail after each step that changes files and when it finishes or fails.
+- Never ask a subagent to send Mail that its harness will send automatically. Instead, Mail a subagent to steer it: a new instruction, a correction, or an answer it is waiting on.
+- Never poll for the subagent or background process to finish e.g. sleeping with the \`bash\` tool. Instead, end your turn and wait to receive Mail notifying you that background process or subagent finished. This keeps the main conversation interactive.
+- When you receive Mail that a non-blocking process exit, use the \`read_process_output\` tool to view its output. When a subagent finishes, it will automatically include its final message in the Mail.
+- A process you stop with the \`stop_process\` tool sends no Mail. You can still read its output with the \`read_process_output\` tool after the process exits.`;
 
 const webSearchHeadingTwo = `## [lasso] Web search`;
 
@@ -149,9 +149,8 @@ const getSubagentRoleLi = (access: "read-only" | "read-write") => {
 const getSubagentMailLis = (
   parentSessionId: string,
 ) => `- Your parent session id is ${parentSessionId}: it is also in \`LASSO_PARENT_SESSION_ID\` and in the row the \`list_sessions\` tool shows as your parent.
-- Mail your parent to ask a question you cannot answer yourself, or to say you are blocked.
-- Your harness mails your parent after each step that changes files, and when you finish or fail; the launch result already told your parent you started.
-- Never send Mail to the parent that your harness will send automatically.`;
+- Your harness mails your parent after each step that changes files, and when you finish or fail.
+- Never send Mail to the parent that your harness will send automatically. Instead, Mail your parent to ask a question you cannot answer yourself, or to say you are blocked.`;
 
 export const getSubagentPrompt = ({
   access,
