@@ -116,9 +116,9 @@ describe("compaction", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_778,
+          value: 27_882,
           stale: false,
-          charLength: 8353,
+          charLength: 8664,
         });
       });
 
@@ -358,9 +358,9 @@ describe("compaction", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_805,
+          value: 27_908,
           stale: false,
-          charLength: 8433,
+          charLength: 8744,
         });
         assert.strictEqual(withMcpTools > withoutMcpTools, true);
       });
@@ -510,9 +510,9 @@ describe("compaction", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_778,
+          value: 27_882,
           stale: false,
-          charLength: 8353,
+          charLength: 8664,
         });
         assert.deepStrictEqual(getState().usage.modelUsageForSession, {
           "claude-sonnet-4-20250514": [
@@ -561,9 +561,9 @@ describe("compaction", () => {
           { role: "user", content: "current question" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 27_778,
+          value: 27_882,
           stale: false,
-          charLength: 8353,
+          charLength: 8664,
         });
       });
 
@@ -637,7 +637,7 @@ describe("compaction", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 25,
           stale: false,
-          charLength: 8473,
+          charLength: 8784,
         });
         const compactionCall = calls[0];
         assert(compactionCall !== undefined);
@@ -906,9 +906,9 @@ describe("compaction", () => {
           { role: "user", content: "hi" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 3608,
+          value: 3712,
           stale: false,
-          charLength: 8426,
+          charLength: 8737,
         });
       });
 
@@ -969,9 +969,9 @@ describe("compaction", () => {
           { role: "user", content: "hi" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 3793,
+          value: 3897,
           stale: false,
-          charLength: 8430,
+          charLength: 8741,
         });
       });
     });

@@ -34,6 +34,8 @@ describe("prompts", () => {
       "- The subagent's harness mails you (the parent) automatically after each step that changes files, and when it finishes or fails; no mail means it is still running, and `list_subagents` shows its process state.",
       "- Never ask a subagent to send Mail that its harness will send automatically",
       "- Mail the subagent to steer it: a new instruction, a correction, or an answer it is waiting on",
+      "- Never wait for work inside your turn: `run_in_background` the command or `launch_subagent` the work, and end your turn",
+      "- A subagent's Mail wakes you when it changes files or finishes; a `run_in_background` command sends no Mail, so read it with `read_process_output` when you come back to it, never in a loop",
       "",
       "## [lasso] Web search",
       "",
