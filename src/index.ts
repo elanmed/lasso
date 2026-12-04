@@ -5,6 +5,7 @@ import {
   printSessionStartDate,
   stopLoadingState,
   executeBat,
+  printMailTurn,
 } from "./printing.ts";
 import {
   printMissingConfigErrors,
@@ -60,6 +61,12 @@ async function runInteractive() {
       nextInput.type === "input" ? nextInput.value : null,
     );
     if (text === null) continue;
+
+    if (nextInput.type === "wake") {
+      printMailTurn(text);
+      printNewline();
+      continue;
+    }
 
     printNewline();
     fencePrint("Output", {

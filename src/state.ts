@@ -121,6 +121,7 @@ interface TerminalState {
   isReadOnly: boolean;
   isRecording: boolean;
   isSilent: boolean;
+  canErasePromptFence: boolean;
   bufferedStdoutWhileEditorOpen: string;
   stdoutTail: string;
   editorInputValue: string | null;
@@ -207,6 +208,7 @@ const createInitialState = (): State => ({
     isReadOnly: false,
     isRecording: false,
     isSilent: false,
+    canErasePromptFence: false,
     stdoutTail: "",
     rl: null,
     loadingStateTimeout: null,
@@ -407,6 +409,9 @@ export const actions = {
     },
     setIsRecording(isRecording: boolean) {
       state.terminal.isRecording = isRecording;
+    },
+    setCanErasePromptFence(canErasePromptFence: boolean) {
+      state.terminal.canErasePromptFence = canErasePromptFence;
     },
     appendBufferedStdoutWhileEditorOpen(line: string) {
       state.terminal.bufferedStdoutWhileEditorOpen += line;

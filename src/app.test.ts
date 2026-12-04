@@ -2092,6 +2092,48 @@ second
       rl.close();
     });
 
+    it("erases the Input fence when mail wins the race", async () => {
+      const { rl, callbacks } = setupMailWait();
+      const getWrites = mockStdoutWrites();
+
+      const wakePromise = resolveNextInput({ isFirstInput: false });
+      await flushPromises();
+      sendTestMail();
+      pollNow(callbacks);
+
+      assert.deepStrictEqual(await wakePromise, { type: "wake" });
+      assert.deepStrictEqual(
+        getWrites().filter((write) => !Buffer.isBuffer(write)),
+        [
+          "\n",
+          `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
+          "\x1b[1A\x1b[0J\x1b[1A\x1b[0J",
+        ],
+      );
+      assert.strictEqual(getState().terminal.canErasePromptFence, false);
+      rl.close();
+    });
+
+    it("stops the fence from being erased once the user answers it", async () => {
+      const { rl, input } = setupMailWait();
+      const getWrites = mockStdoutWrites();
+
+      const inputPromise = resolveNextInput({ isFirstInput: false });
+      await flushPromises();
+      input.write("typed by user\n");
+
+      assert.deepStrictEqual(
+        await withDeadline(inputPromise, stillWaiting, 1_000),
+        { type: "input", value: "typed by user" },
+      );
+      assert.deepStrictEqual(
+        getWrites().filter((write) => !Buffer.isBuffer(write)),
+        ["\n", `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`],
+      );
+      assert.strictEqual(getState().terminal.canErasePromptFence, false);
+      rl.close();
+    });
+
     it("leaves the wake waiting while the user is typing", async () => {
       const { rl, input, callbacks } = setupMailWait();
 

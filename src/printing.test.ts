@@ -21,6 +21,9 @@ import {
   executeBat,
   execGitDiff,
   createFencePrint,
+  printPromptFence,
+  erasePromptFence,
+  printMailTurn,
 } from "./printing.ts";
 import { wrapInColor, bold } from "./utils.ts";
 import { actions, getState } from "./state.ts";
@@ -1177,6 +1180,112 @@ describe("terminal formatting", () => {
         ]);
       });
     });
+  });
+});
+
+describe("prompt fence", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("prints the yellow Input fence and records it on screen", () => {
+    const getWrites = mockStdoutWrites();
+
+    printPromptFence();
+
+    assert.deepStrictEqual(getWrites(), [
+      `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
+    ]);
+    assert.strictEqual(getState().terminal.canErasePromptFence, true);
+  });
+
+  it("erases the fence and the empty prompt line", () => {
+    printPromptFence();
+    const getWrites = mockStdoutWrites();
+
+    erasePromptFence();
+
+    assert.deepStrictEqual(getWrites(), ["\x1b[1A\x1b[0J\x1b[1A\x1b[0J"]);
+    assert.strictEqual(getState().terminal.canErasePromptFence, false);
+  });
+
+  it("writes nothing when no fence is on screen", () => {
+    const getWrites = mockStdoutWrites();
+
+    erasePromptFence();
+
+    assert.deepStrictEqual(getWrites(), []);
+  });
+
+  it("writes nothing when stdout is not a tty", () => {
+    mock.method(processDeps.stdout, "isTTY", () => false);
+    printPromptFence();
+    const getWrites = mockStdoutWrites();
+
+    erasePromptFence();
+
+    assert.deepStrictEqual(getWrites(), []);
+    assert.strictEqual(getState().terminal.canErasePromptFence, false);
+  });
+
+  it("erases only once", () => {
+    printPromptFence();
+    erasePromptFence();
+    const getWrites = mockStdoutWrites();
+
+    erasePromptFence();
+
+    assert.deepStrictEqual(getWrites(), []);
+  });
+});
+
+describe("printMailTurn", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("prints the blue label and then the bat-rendered answer", () => {
+    actions.content.setBatAvailable(true);
+    mockSpawnSync({
+      result: { status: 0, stdout: "bat-rendered\n", stderr: "" },
+    });
+    const getWrites = mockStdoutWrites();
+
+    printMailTurn("the answer\n");
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}Mail turn:${RESET}\n`,
+      "bat-rendered\n\n",
+    ]);
+  });
+
+  it("falls back to the plain answer when bat is unavailable", () => {
+    actions.content.setBatAvailable(false);
+    const getWrites = mockStdoutWrites();
+
+    printMailTurn("the answer\n");
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}Mail turn:${RESET}\n`,
+      "the answer\n\n",
+    ]);
+  });
+
+  it("writes nothing for an empty answer", () => {
+    actions.content.setBatAvailable(false);
+    const getWrites = mockStdoutWrites();
+
+    printMailTurn("");
+
+    assert.deepStrictEqual(getWrites(), []);
   });
 });
 

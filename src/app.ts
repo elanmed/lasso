@@ -43,6 +43,8 @@ import {
   printSessionStartDate,
   streamingSupportedWithSpacing,
   createFencePrint,
+  printPromptFence,
+  erasePromptFence,
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
 import {
@@ -474,7 +476,7 @@ async function resolveReadlineQuestion({
   if (!isFirstInput) {
     printNewline();
   }
-  fencePrint("Input", { color: "yellow" });
+  printPromptFence();
   actions.terminal.resetStdout();
 
   actions.abortControllers.setQuestion(new AbortController());
@@ -487,6 +489,8 @@ async function resolveReadlineQuestion({
   );
   const inputResult = await questionResult;
   actions.abortControllers.setQuestion(null);
+
+  if (inputResult.ok) actions.terminal.setCanErasePromptFence(false);
 
   if (!inputResult.ok) {
     return await resolveFailedQuestion({
@@ -546,6 +550,7 @@ async function resolveReadlineAnswerOrMail({
     // asked, while the mail reason keeps the release quiet instead of asking
     // to exit
     cancelPendingQuestionForMail();
+    erasePromptFence();
     return { type: "mail" as const };
   }
 }

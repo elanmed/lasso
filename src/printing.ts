@@ -277,6 +277,11 @@ export function getFenceSessionLine(
   return sessionInfo;
 }
 
+function buildFenceLine(text: string) {
+  const fenceCharsLen = 6;
+  return wrapInFence(bold(truncateExactLine(text, fenceCharsLen)));
+}
+
 export function createFencePrint({
   sessionInfoSegments,
 }: {
@@ -286,15 +291,26 @@ export function createFencePrint({
     const showSessionInfo = opts.showSessionInfo ?? false;
 
     const line = (() => {
-      const fenceCharsLen = 6;
-      if (!showSessionInfo) {
-        return wrapInFence(bold(truncateExactLine(text, fenceCharsLen)));
-      }
+      if (!showSessionInfo) return buildFenceLine(text);
       return wrapInFence(getFenceSessionLine(text, sessionInfoSegments));
     })();
 
     colorPrint(line, opts.color ?? "grey");
   };
+}
+
+const erasePromptLineSequence = "\x1b[1A\x1b[0J";
+
+export function printPromptFence() {
+  colorPrint(buildFenceLine("Input"), "yellow");
+  actions.terminal.setCanErasePromptFence(true);
+}
+
+export function erasePromptFence() {
+  actions.terminal.setCanErasePromptFence(false);
+  if (!getState().terminal.canErasePromptFence) return;
+  if (!processDeps.stdout.isTTY()) return;
+  processDeps.stdout.write(erasePromptLineSequence.repeat(2));
 }
 
 interface TempFilePathOptions {
@@ -411,6 +427,12 @@ export function executeBat(content: string) {
     return fallbackPrint(baseMessage.concat(batResult.value.stderr));
   }
   print.plain(batResult.value.stdout);
+}
+
+export function printMailTurn(text: string) {
+  if (text === "") return;
+  print.info("Mail turn:");
+  executeBat(text);
 }
 
 export function truncateLines(
