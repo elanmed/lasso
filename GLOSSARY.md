@@ -76,7 +76,7 @@ Focused agent guidance the agent can load when relevant. Some directory-scoped *
 A capability the model can invoke during a response to perform an action or retrieve information.
 
 **Background process**:
-A command a **Tool** starts that outlives the turn, identified by its `pid`; the harness keeps its most recent output, reports whether it is still running, and kills it when the **Session** exits.
+A command a **Tool** starts that outlives the turn, identified by its `pid`; the harness keeps its most recent output, reports whether it is still running, sends the **Session** that started it a **Mail** letter when it ends on its own, and kills it when the **Session** exits.
 _Avoid_: Job, task, session
 
 **Subagent**:
@@ -92,11 +92,11 @@ A piece of information exposed by an **MCP server** for the agent to discover an
 ## Coordination between sessions
 
 **Mail**:
-A letter one **Session** sends to one or more **Sessions**, and distinct from the messages inside a **Conversation**; a letter is kept for a week after it is sent, whether or not its recipients have read it.
+A letter one **Session** sends to one or more **Sessions**, or one the **Harness** sends a **Session** for a **Background process** of that session that ended, and distinct from the messages inside a **Conversation**; a letter is kept for a week after it is sent, whether or not its recipients have read it.
 _Avoid_: Notification, channel, DM
 
 **Sent** and **Received**:
-The two directions of a **Mail** letter from one **Session**'s point of view: sent when the session is its sender, received when the session is among its recipients. A letter a session addressed to itself is both, and counts as sent.
+The two directions of a **Mail** letter from one **Session**'s point of view: sent when the session is its sender, received when the session is among its recipients. Only the **Harness** addresses a letter to the session that sends it, which is the letter about a **Background process**, so a letter whose sender is the session reading it is that letter; the `send_mail` **Tool** refuses a session as its own recipient.
 _Avoid_: Outbox, inbox item
 
 **Delivered**:

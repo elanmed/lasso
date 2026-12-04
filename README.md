@@ -515,7 +515,7 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 - `load_skill` — load a skill to get specialized instructions
 - `send_mail` — send mail to one or more sessions on this machine
 - `list_sessions` — list sessions on this machine with their working directory and liveness
-- `run_in_background` — start a bash command that outlives the turn and get its pid
+- `run_in_background` — start a bash command that outlives the turn and get its pid; the session is mailed when the command ends on its own
 - `read_process_output` — read a background process's captured output, running state, and exit code
 - `stop_process` — stop a background process with SIGTERM, then SIGKILL after a grace period
 - `list_processes` — list the background processes this session supervises
@@ -537,6 +537,7 @@ Sessions reach each other by mail addressed to session ids:
 - `send_mail({ recipients, body })` records one message for every recipient and returns its id. Ids can be read from `list_sessions`.
 - Each turn delivers whatever arrived since its last step, so mail reaches the agent during a long turn rather than after it. While a session is idle it checks its inbox once a second for anything past its cursor and starts a turn for each new batch.
 - A subagent runs `--mode listen`, which writes nothing to stdout; its answer reaches the parent as the harness's `Finished: …` letter.
+- A background process that ends on its own mails the session that started it, naming the pid, the command and the exit code; one stopped with `stop_process` sends nothing, and neither does one killed by the session's own exit.
 - Mail older than seven days is pruned at startup, so the database stays small.
 - `/mail` shows the mail this session sent and received in a pager. It never advances the cursor, so reading it cannot consume mail the agent has not been told about; anything undelivered is marked as such.
 
