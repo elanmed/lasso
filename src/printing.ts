@@ -307,8 +307,9 @@ export function printPromptFence() {
 }
 
 export function erasePromptFence() {
+  const canErasePromptFence = getState().terminal.canErasePromptFence;
   actions.terminal.setCanErasePromptFence(false);
-  if (!getState().terminal.canErasePromptFence) return;
+  if (!canErasePromptFence) return;
   if (!processDeps.stdout.isTTY()) return;
   processDeps.stdout.write(erasePromptLineSequence.repeat(2));
 }
