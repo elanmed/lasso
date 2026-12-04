@@ -138,7 +138,11 @@ describe("print", () => {
       });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
-        `${GREY}session-a\nfirst letter\nsession-b\nsecond letter${RESET}\n`,
+        `${GREY}session-a
+first letter
+session-b
+second letter${RESET}
+`,
       ]);
     });
 
@@ -153,7 +157,11 @@ describe("print", () => {
       });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
-        `${GREY}session-a\non it\nsession-b\non it${RESET}\n`,
+        `${GREY}session-a
+on it
+session-b
+on it${RESET}
+`,
       ]);
     });
 
@@ -175,13 +183,24 @@ describe("print", () => {
       mailPrint({
         direction: "received",
         letters: [
-          { senderSessionId: "session-a", body: "one\ntwo\nthree\nfour" },
+          {
+            senderSessionId: "session-a",
+            body: `one
+two
+three
+four`,
+          },
           { senderSessionId: "session-b", body: "next" },
         ],
       });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
-        `${GREY}session-a\none\ntwo…\nsession-b\nnext${RESET}\n`,
+        `${GREY}session-a
+one
+two…
+session-b
+next${RESET}
+`,
       ]);
     });
 
@@ -229,7 +248,11 @@ describe("print", () => {
       });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 1 session and 2 background processes${RESET}\n`,
-        `${GREY}session-a\nChanged a.ts.\nfirst process\nsecond process${RESET}\n`,
+        `${GREY}session-a
+Changed a.ts.
+first process
+second process${RESET}
+`,
       ]);
     });
 
@@ -551,12 +574,26 @@ describe("text", () => {
     });
 
     it("filters out empty lines before joining", () => {
-      assert.equal(truncateLines("one\n\n\ntwo", LIMITS), "one\ntwo");
+      assert.equal(
+        truncateLines(
+          `one
+
+
+two`,
+          LIMITS,
+        ),
+        "one\ntwo",
+      );
     });
 
     it("appends an ellipsis when the line cap is exceeded", () => {
       assert.equal(
-        truncateLines("one\ntwo\nthree", { maxLines: 2, maxChars: 100 }),
+        truncateLines(
+          `one
+two
+three`,
+          { maxLines: 2, maxChars: 100 },
+        ),
         "one\ntwo…",
       );
     });
@@ -577,7 +614,12 @@ describe("text", () => {
 
     it("prefers the char cap when both caps are exceeded", () => {
       assert.equal(
-        truncateLines(`one two\nthree\nfour`, { maxLines: 1, maxChars: 5 }),
+        truncateLines(
+          `one two
+three
+four`,
+          { maxLines: 1, maxChars: 5 },
+        ),
         "one…",
       );
     });

@@ -79,11 +79,19 @@ describe("stageMail", () => {
 
     assert.strictEqual(
       mailText,
-      `other-session at 1970-01-01T00:00:01.000Z:\nfirst\n\nother-session at 1970-01-01T00:00:01.000Z:\nsecond`,
+      `other-session at 1970-01-01T00:00:01.000Z:
+first
+
+other-session at 1970-01-01T00:00:01.000Z:
+second`,
     );
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}⚑ You got Mail from 1 session${RESET}\n`,
-      `${GREY}other-session\nfirst\nother-session\nsecond${RESET}\n`,
+      `${GREY}other-session
+first
+other-session
+second${RESET}
+`,
     ]);
     assert.deepStrictEqual(listNewMail("test-uuid"), []);
   });
@@ -100,7 +108,13 @@ describe("stageMail", () => {
 
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
-      `${GREY}other-session\nfirst\nother-session\nsecond\nthird-session\nthird${RESET}\n`,
+      `${GREY}other-session
+first
+other-session
+second
+third-session
+third${RESET}
+`,
     ]);
   });
 

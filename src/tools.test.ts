@@ -390,7 +390,12 @@ describe("tools", () => {
 
     it("filters out empty lines in the detail", () => {
       const getWrites = mockStdoutWrites();
-      toolPrint("bash", "one\n\ntwo");
+      toolPrint(
+        "bash",
+        `one
+
+two`,
+      );
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}one\ntwo${RESET}\n`,
       ]);
@@ -398,17 +403,41 @@ describe("tools", () => {
 
     it("does not count empty lines against the line cap", () => {
       const getWrites = mockStdoutWrites();
-      toolPrint("bash", "a\n\n\n\nb\nc", { maxLines: 3 });
+      toolPrint(
+        "bash",
+        `a
+
+
+
+b
+c`,
+        { maxLines: 3 },
+      );
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}a\nb\nc${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}a
+b
+c${RESET}
+`,
       ]);
     });
 
     it("truncates the detail after four lines by default", () => {
       const getWrites = mockStdoutWrites();
-      toolPrint("bash", "one\ntwo\nthree\nfour\nfive\nsix");
+      toolPrint(
+        "bash",
+        `one
+two
+three
+four
+five
+six`,
+      );
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}one\ntwo\nthree\nfour…${RESET}\n`,
+        `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}one
+two
+three
+four…${RESET}
+`,
       ]);
     });
 
@@ -422,7 +451,13 @@ describe("tools", () => {
 
     it("truncates the detail after maxLines lines", () => {
       const getWrites = mockStdoutWrites();
-      toolPrint("bash", "one\ntwo\nthree", { maxLines: 2 });
+      toolPrint(
+        "bash",
+        `one
+two
+three`,
+        { maxLines: 2 },
+      );
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}one\ntwo…${RESET}\n`,
       ]);
@@ -479,7 +514,13 @@ describe("tools", () => {
     it("uses the ascii ellipsis when asciiOnly is on", () => {
       actions.config.setAsciiOnly(true);
       const getWrites = mockStdoutWrites();
-      toolPrint("bash", "one\ntwo\nthree", { maxLines: 2 });
+      toolPrint(
+        "bash",
+        `one
+two
+three`,
+        { maxLines: 2 },
+      );
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}* ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}one\ntwo~${RESET}\n`,
       ]);
@@ -629,7 +670,9 @@ describe("tools", () => {
       });
       assert.deepStrictEqual(result, {
         isError: false,
-        content: "Article content\n\n---",
+        content: `Article content
+
+---`,
         type: "inline-markdown",
       });
     });

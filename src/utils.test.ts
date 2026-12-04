@@ -459,13 +459,25 @@ second line`,
 
     it("appends two newlines when count is 2", () => {
       assert.equal(
-        normalizeNewline("content\n\n\n", { count: 2 }),
+        normalizeNewline(
+          `content
+
+
+`,
+          { count: 2 },
+        ),
         "content\n\n",
       );
     });
 
     it("defaults to one newline when no options are given", () => {
-      assert.equal(normalizeNewline("content\n\n\n"), "content\n");
+      assert.equal(
+        normalizeNewline(`content
+
+
+`),
+        "content\n",
+      );
     });
   });
 

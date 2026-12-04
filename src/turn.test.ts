@@ -1152,8 +1152,11 @@ describe("turn", () => {
             { role: "user", content: "hello" },
             {
               role: "user",
-              content:
-                "other-session at 1970-01-01T00:00:01.000Z:\nfirst\n\nthird-session at 1970-01-01T00:00:01.000Z:\nsecond",
+              content: `other-session at 1970-01-01T00:00:01.000Z:
+first
+
+third-session at 1970-01-01T00:00:01.000Z:
+second`,
             },
           ],
         ]);

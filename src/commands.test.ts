@@ -393,7 +393,10 @@ describe("getCustomSlashCommandsStr", () => {
       {
         name: "deploy",
         filePath: "/test-cwd/.lasso/commands/deploy.md",
-        content: "line one\r\nline two\r\n\r\n",
+        content: `line one\r
+line two\r
+\r
+`,
       },
     ]);
     assert.strictEqual(
@@ -1078,7 +1081,11 @@ describe("input commands", () => {
       });
 
       it("preserves clipboard newlines in the initial editor content", async () => {
-        mockClipboardPaste("first\n\nsecond\n\n");
+        mockClipboardPaste(`first
+
+second
+
+`);
         let initialEditorContent = "";
         mockEditorSpawn(() => {
           initialEditorContent =
@@ -2485,7 +2492,11 @@ latest question
 
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `# [lasso] Last message _(5 tokens)_\n\nlatest question\n\n`,
+        `# [lasso] Last message _(5 tokens)_
+
+latest question
+
+`,
       );
     });
   });
@@ -2538,7 +2549,14 @@ latest question
       assert.strictEqual(spawned[0], "nano /tmp/lasso-test-uuid.txt");
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `━━ /a.ts ━━\n+a\n\n\n━━ /b.ts ━━\n+b\n\n`,
+        `━━ /a.ts ━━
++a
+
+
+━━ /b.ts ━━
++b
+
+`,
       );
     });
 
@@ -2547,7 +2565,10 @@ latest question
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
       actions.conversation.appendToolEditDiff({
         fileName: "/a.ts",
-        diffStdout: "+a\n\n\n",
+        diffStdout: `+a
+
+
+`,
       });
 
       await pageLastDiff();
@@ -2555,7 +2576,10 @@ latest question
       assert.strictEqual(spawned[0], "nano /tmp/lasso-test-uuid.txt");
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `━━ /a.ts ━━\n+a\n\n`,
+        `━━ /a.ts ━━
++a
+
+`,
       );
     });
   });
@@ -2859,7 +2883,14 @@ latest question
       assert.strictEqual(spawned[0], "nano /tmp/lasso-test-uuid.txt");
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `━━ /a.ts ━━\n+a\n\n\n━━ /b.ts ━━\n+b\n\n`,
+        `━━ /a.ts ━━
++a
+
+
+━━ /b.ts ━━
++b
+
+`,
       );
     });
 
@@ -2868,7 +2899,10 @@ latest question
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
       actions.conversation.appendToolEditDiff({
         fileName: "/a.ts",
-        diffStdout: "+a\n\n\n",
+        diffStdout: `+a
+
+
+`,
       });
 
       await pageLastDiff();
@@ -2876,7 +2910,10 @@ latest question
       assert.strictEqual(spawned[0], "nano /tmp/lasso-test-uuid.txt");
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `━━ /a.ts ━━\n+a\n\n`,
+        `━━ /a.ts ━━
++a
+
+`,
       );
     });
   });
@@ -5288,7 +5325,12 @@ hello
 {"model":"gpt-4","baseURL":"https://api.example.com","customSlashCommandDirs":[],"customSkillDirs":[]}
 \`\`\``,
         );
-        assert.strictEqual(getSnapshot("local"), "```yaml\n{}\n```");
+        assert.strictEqual(
+          getSnapshot("local"),
+          `\`\`\`yaml
+{}
+\`\`\``,
+        );
       });
     });
 
@@ -6048,7 +6090,10 @@ describe("getStrFromAssistantContent", () => {
         },
         { type: "text", text: "second" },
       ]),
-      "first\n\n\nsecond",
+      `first
+
+
+second`,
     );
   });
 
@@ -6072,7 +6117,9 @@ describe("getStrFromAssistantContent", () => {
         },
         { type: "text", text: "after tools" },
       ]),
-      "\n\nafter tools",
+      `
+
+after tools`,
     );
   });
 });

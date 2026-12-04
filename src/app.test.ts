@@ -482,7 +482,11 @@ would benefit from specialized instructions.
         ]);
         testFs._files.set(
           "/test-cwd/custom/skills/my-skill/SKILL.md",
-          `---\nname: my-skill\ndescription: From custom dir\n---\n`,
+          `---
+name: my-skill
+description: From custom dir
+---
+`,
         );
 
         const result = await getSkills();
@@ -1838,7 +1842,10 @@ describe("input", () => {
       });
 
       it("returns the first queued editor message and keeps the rest for the next iteration", async () => {
-        actions.terminal.setEditorInputValue("first\nl---\nsecond\n");
+        actions.terminal.setEditorInputValue(`first
+l---
+second
+`);
         const result = await resolveNextInput({ isFirstInput: false });
         assert.deepStrictEqual(result, { type: "input", value: "first\n" });
         assert.strictEqual(getState().terminal.editorInputValue, "second\n");
@@ -2248,7 +2255,10 @@ l---
       });
 
       it("drops a blank line that follows a delimiter", async () => {
-        actions.terminal.setEditorInputValue(`first\nl---\n\n`);
+        actions.terminal.setEditorInputValue(`first
+l---
+
+`);
         assert.strictEqual(await parseInputFromEditor(), "first\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, [
@@ -2257,7 +2267,12 @@ l---
       });
 
       it("drops a blank line between queued messages", async () => {
-        actions.terminal.setEditorInputValue(`first\nl---\n\nl---\nsecond\n`);
+        actions.terminal.setEditorInputValue(`first
+l---
+
+l---
+second
+`);
         assert.strictEqual(await parseInputFromEditor(), "first\n");
         assert.strictEqual(await parseInputFromEditor(), "second\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
@@ -2275,7 +2290,11 @@ l---
       });
 
       it("keeps a leading blank line inside a message that survives", async () => {
-        actions.terminal.setEditorInputValue(`first\nl---\n\nsecond\n`);
+        actions.terminal.setEditorInputValue(`first
+l---
+
+second
+`);
         assert.strictEqual(await parseInputFromEditor(), "first\n");
         assert.strictEqual(await parseInputFromEditor(), `\nsecond\n`);
         assert.strictEqual(getState().terminal.editorInputValue, null);
@@ -2283,7 +2302,9 @@ l---
 
       it("drops a chunk that is only blank lines", async () => {
         for (const blankChunk of [`\n\n`, `   \n`]) {
-          actions.terminal.setEditorInputValue(`first\nl---\n${blankChunk}`);
+          actions.terminal.setEditorInputValue(`first
+l---
+${blankChunk}`);
           assert.strictEqual(await parseInputFromEditor(), "first\n");
           assert.strictEqual(getState().terminal.editorInputValue, null);
         }
