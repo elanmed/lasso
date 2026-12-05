@@ -1,7 +1,7 @@
 # Keep a tool call and its results in one chunk
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -46,3 +46,7 @@ Grilling, 2026-11-30. Five decisions:
 Verified on the way: `ai@7` models tool results as `ToolModelMessage` (`role: "tool"` with `tool-result` parts), which is the shape the repo's own fixtures already use, so the role check is the real predicate.
 
 Re-run `./agent-pnpm-run.sh ci` and `./agent-pnpm-run.sh cloc`; update the README line counts if either has crossed a nearest-100 boundary.
+
+## Answer
+
+`splitMessagesToCompact` returns `ModelMessage[][]`. `getMessageUnits` groups an assistant message that carries a `tool-call` part with the `role: "tool"` messages that follow it, and greedy fitting adds a unit whole or closes the chunk before it. `getConversationSummary` stringifies the chunk itself with `removeMediaReplacer` and `space: 0`, joining with a newline inside the same JSON fence. `makeToolCallMessages` in `test-helpers.ts` builds the call plus its results, `getCapturedMessageContent` reads a captured prompt, and README line counts moved to ~9,900 and ~22,700.

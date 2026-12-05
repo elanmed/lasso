@@ -129,12 +129,15 @@ export async function getConversationSummary({
   messageChunk,
   abortSignal,
 }: {
-  messageChunk: string[];
+  messageChunk: ModelMessage[];
   abortSignal: AbortSignal;
 }) {
   const compactPrompt = getConversationSummaryPrompt({
     targetCharLen: maxCharCountPerSummary,
-    conversation: markdownFence("json", messageChunk.join("\n")),
+    conversation: markdownFence(
+      "json",
+      messageChunk.map(stringifyMessage).join("\n"),
+    ),
   });
 
   const generateTextResult = await tryCatchAsync(
@@ -274,8 +277,53 @@ export async function maybeCompact({
   if (compacted !== null) await applyCompaction(compacted);
 }
 
-// TODO: avoid splitting tool calls and tool results
-export function splitMessagesToCompact(messagesToCompact: ModelMessage[]) {
+function stringifyMessage(message: ModelMessage) {
+  return stringify(message, { replacer: removeMediaReplacer, space: 0 });
+}
+
+function isToolCallMessage(message: ModelMessage) {
+  return (
+    message.role === "assistant" &&
+    Array.isArray(message.content) &&
+    message.content.some(
+      (part: unknown) =>
+        typeof part === "object" &&
+        part !== null &&
+        "type" in part &&
+        part.type === "tool-call",
+    )
+  );
+}
+
+function getMessageUnits(messages: ModelMessage[]): ModelMessage[][] {
+  const units: ModelMessage[][] = [];
+  let idx = 0;
+
+  while (idx < messages.length) {
+    const message = messages[idx];
+    assertAtBuildtime(message !== undefined);
+
+    const unit = [message];
+    idx += 1;
+
+    if (isToolCallMessage(message)) {
+      let nextMessage = messages[idx];
+      while (nextMessage?.role === "tool") {
+        unit.push(nextMessage);
+        idx += 1;
+        nextMessage = messages[idx];
+      }
+    }
+
+    units.push(unit);
+  }
+
+  return units;
+}
+
+export function splitMessagesToCompact(
+  messagesToCompact: ModelMessage[],
+): ModelMessage[][] {
   const emptyCompactPrompt = getConversationSummaryPrompt({
     targetCharLen: maxCharCountPerSummary,
     conversation: markdownFence("json", ""),
@@ -287,19 +335,18 @@ export function splitMessagesToCompact(messagesToCompact: ModelMessage[]) {
       maxTokenCountPerSummary,
   );
 
-  const chunks: string[][] = [];
-  let currChunk: string[] = [];
+  const chunks: ModelMessage[][] = [];
+  let currChunk: ModelMessage[] = [];
   let tokenCount = 0;
 
-  for (const message of messagesToCompact) {
-    const messageStr = stringify(message, {
-      replacer: removeMediaReplacer,
-      space: 0,
-    });
-    const messageTokens = strToApproxTokens(messageStr);
+  for (const unit of getMessageUnits(messagesToCompact)) {
+    const unitTokens = unit.reduce(
+      (accum, message) => accum + strToApproxTokens(stringifyMessage(message)),
+      0,
+    );
 
     if (
-      tokenCount + messageTokens > availableTokensToCompact &&
+      tokenCount + unitTokens > availableTokensToCompact &&
       currChunk.length > 0
     ) {
       chunks.push(currChunk);
@@ -307,8 +354,8 @@ export function splitMessagesToCompact(messagesToCompact: ModelMessage[]) {
       tokenCount = 0;
     }
 
-    currChunk.push(messageStr);
-    tokenCount += messageTokens;
+    currChunk.push(...unit);
+    tokenCount += unitTokens;
   }
 
   if (currChunk.length > 0) {

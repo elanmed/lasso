@@ -23,6 +23,9 @@ import {
   mockGenerateTextResults,
   mockSetInterval,
   mockClearInterval,
+  makeToolCallMessages,
+  getCapturedMessageContent,
+  assertChunkLayout,
 } from "./test-helpers.ts";
 import { aiDeps } from "./deps.ts";
 import { runTurn } from "./turn.ts";
@@ -31,6 +34,7 @@ import {
   getMergedSummaries,
   maybeCompact,
   splitMessagesToCompact,
+  summarizeConversation,
 } from "./compaction.ts";
 
 describe("compaction", () => {
@@ -977,6 +981,68 @@ describe("compaction", () => {
     });
   });
 
+  describe("summarizeConversation", () => {
+    it("summarises a tool call together with all of its results", async () => {
+      actions.config.setContextWindowPerModel({
+        "claude-sonnet-4-20250514": 60_000,
+      });
+      const messages = [
+        { role: "user", content: "first: " + "a".repeat(200_000) },
+        ...makeToolCallMessages([
+          {
+            toolCallId: "call-1",
+            resultContents: ["x".repeat(30_000), "y".repeat(30_000)],
+          },
+        ]),
+        { role: "assistant", content: "done" },
+        { role: "user", content: "current question" },
+      ];
+      const calls: Record<string, unknown>[] = [];
+      mockGenerateTextResults(
+        [
+          {
+            text: "chunk summary one",
+            usage: makeMockUsage({ outputTokens: 11 }),
+          },
+          {
+            text: "chunk summary two",
+            usage: makeMockUsage({ outputTokens: 12 }),
+          },
+        ],
+        (opts) => calls.push(opts),
+      );
+
+      const result = await summarizeConversation({
+        messages,
+        summaries: [],
+        abortSignal: new AbortController().signal,
+      });
+
+      assert.deepStrictEqual(result, {
+        summaries: [
+          { compacted: "chunk summary one", compactedAt: 0, tokens: 11 },
+          { compacted: "chunk summary two", compactedAt: 0, tokens: 12 },
+        ],
+        messages: [
+          { role: "assistant", content: "chunk summary one" },
+          { role: "assistant", content: "chunk summary two" },
+          { role: "user", content: "current question" },
+        ],
+      });
+      assert.strictEqual(calls.length, 2);
+      const firstPrompt = getCapturedMessageContent(calls[0]);
+      const secondPrompt = getCapturedMessageContent(calls[1]);
+      assert.match(
+        firstPrompt,
+        /\{"role":"user","content":"first: a+"\}\n```$/,
+      );
+      assert.match(
+        secondPrompt,
+        /\{"role":"assistant","content":\[\{"type":"tool-call","toolCallId":"call-1","toolName":"bash","input":\{"command":"ls"\}\}\]\}\n\{"role":"tool","content":\[\{"type":"tool-result","toolCallId":"call-1","toolName":"bash","output":\{"type":"text","value":"x+"\}\}\]\}\n\{"role":"tool","content":\[\{"type":"tool-result","toolCallId":"call-1","toolName":"bash","output":\{"type":"text","value":"y+"\}\}\]\}\n\{"role":"assistant","content":"done"\}\n```$/,
+      );
+    });
+  });
+
   describe("splitMessagesToCompact", () => {
     beforeEach(() => {
       actions.config.setContextWindowPerModel({
@@ -995,15 +1061,7 @@ describe("compaction", () => {
       ]);
       actions.conversation.setMessages([priorSummary, ...messages]);
 
-      assert.deepStrictEqual(
-        splitMessagesToCompact(getUnsummarizedMessages()),
-        [
-          [
-            '{"role":"user","content":"first message"}',
-            '{"role":"assistant","content":"second message"}',
-          ],
-        ],
-      );
+      assertChunkLayout(getUnsummarizedMessages(), [2]);
     });
 
     it("reserves the maximum summary output when calculating the chunk budget", () => {
@@ -1013,15 +1071,7 @@ describe("compaction", () => {
       ];
       actions.conversation.setMessages(messages);
 
-      const chunks = splitMessagesToCompact(getUnsummarizedMessages());
-      assert.deepStrictEqual(
-        chunks.map((chunk) => chunk.length),
-        [1, 1],
-      );
-      assert.deepStrictEqual(
-        chunks.flat(),
-        messages.map((message) => JSON.stringify(message)),
-      );
+      assertChunkLayout(getUnsummarizedMessages(), [1, 1]);
     });
 
     it("splits at the token budget without dropping or reordering messages", () => {
@@ -1036,15 +1086,7 @@ describe("compaction", () => {
       ]);
       actions.conversation.setMessages([priorSummary, ...messages]);
 
-      const chunks = splitMessagesToCompact(getUnsummarizedMessages());
-      assert.deepStrictEqual(
-        chunks.map((chunk) => chunk.length),
-        [1, 1, 1],
-      );
-      assert.deepStrictEqual(
-        chunks.flat(),
-        messages.map((message) => JSON.stringify(message)),
-      );
+      assertChunkLayout(getUnsummarizedMessages(), [1, 1, 1]);
     });
 
     it("keeps an oversized first message in one nonempty chunk", () => {
@@ -1052,11 +1094,60 @@ describe("compaction", () => {
         { role: "user", content: "a".repeat(300_000) },
       ]);
 
-      const chunks = splitMessagesToCompact(getUnsummarizedMessages());
-      assert.deepStrictEqual(
-        chunks.map((chunk) => chunk.length),
-        [1],
-      );
+      assertChunkLayout(getUnsummarizedMessages(), [1]);
+    });
+
+    it("cuts before a tool call instead of between the call and its results", () => {
+      const messages = [
+        { role: "user", content: "first: " + "a".repeat(120_000) },
+        ...makeToolCallMessages([
+          {
+            toolCallId: "call-1",
+            resultContents: ["x".repeat(30_000), "y".repeat(30_000)],
+          },
+        ]),
+        { role: "assistant", content: "done" },
+      ];
+
+      assertChunkLayout(messages, [1, 4]);
+    });
+
+    it("keeps every result of one tool call in the same chunk", () => {
+      const messages = [
+        { role: "user", content: "first: " + "a".repeat(60_000) },
+        ...makeToolCallMessages([
+          {
+            toolCallId: "call-1",
+            resultContents: ["x".repeat(30_000), "y".repeat(30_000)],
+          },
+        ]),
+      ];
+
+      assertChunkLayout(messages, [1, 3]);
+    });
+
+    it("gives an oversized tool call and its results a chunk of their own", () => {
+      const messages = [
+        ...makeToolCallMessages([
+          { toolCallId: "call-1", resultContents: ["x".repeat(120_000)] },
+        ]),
+        { role: "assistant", content: "done" },
+      ];
+
+      assertChunkLayout(messages, [2, 1]);
+    });
+
+    it("keeps a message with two tool calls and their results in one chunk", () => {
+      const messages = [
+        { role: "user", content: "hi" },
+        ...makeToolCallMessages([
+          { toolCallId: "call-1", resultContents: ["one"] },
+          { toolCallId: "call-2", resultContents: ["two"] },
+        ]),
+        { role: "assistant", content: "done" },
+      ];
+
+      assertChunkLayout(messages, [5]);
     });
   });
 
@@ -1071,8 +1162,8 @@ describe("compaction", () => {
 
     const usage = makeMockUsage();
     const messageChunk = [
-      '{"role":"user","content":"not yet summarized"}',
-      '{"role":"assistant","content":"another message"}',
+      { role: "user", content: "not yet summarized" },
+      { role: "assistant", content: "another message" },
     ];
 
     const seedConversation = () => {
