@@ -126,7 +126,17 @@ const AsciiOnlySchema = z.boolean();
 
 const SuppressStartupDurationsSchema = z.boolean();
 
-const MessageQueueDelimiterSchema = z.string().endsWith("\n");
+const MessageQueueDelimiterSchema = z.string().refine(
+  (delimiter) => {
+    if (delimiter.length === 0) return false;
+    if (delimiter.includes("\n")) return false;
+    return delimiter === delimiter.trim();
+  },
+  {
+    message:
+      "messageQueueDelimiter must be one non-blank line with no surrounding whitespace",
+  },
+);
 
 const ReasoningSchema = z.enum([
   "provider-default",
@@ -260,7 +270,7 @@ export const defaultConfig: DefaultedConfig = {
   asciiOnly: false,
   suppressStartupDurations: false,
   suppressToolEditDiffs: false,
-  messageQueueDelimiter: "l---\n",
+  messageQueueDelimiter: "..",
   reasoning: "provider-default",
   mcps: {},
   usageLimit: undefined,

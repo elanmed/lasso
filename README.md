@@ -6,11 +6,11 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~9,800 lines of source code, ~22,500 lines of tests
+- **Minimal**: ~9,800 lines of source code, ~22,600 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
-  - Messages can be queued by typing a custom delimiter (default `l---`) in the spawned editor
+  - Messages can be queued by typing a custom delimiter (default `..`) on its own line in the spawned editor
 - **Feature-rich interactions**:
   - Tool calls and LLM responses can be interrupted with `<C-c>`, which redraws the prompt
     - Executing `/steer` skips the prompt and triggers the next LLM call using the editor's current content
@@ -88,7 +88,7 @@ If `model`, `baseURL`, or `LASSO_API_KEY` are missing at startup, lasso warns an
 | `suppressStartupDurations`  | `boolean`                                                                            | `false`                  | Hide durations of startup operations from the screen                       | Overwrite      |
 | `suppressToolEditDiffs`     | `boolean`                                                                            | `false`                  | Suppress file-change diffs from tool editing files                         | Overwrite      |
 | `asciiOnly`                 | `boolean`                                                                            | `false`                  | Replace unicode characters with ASCII equivalents                          | Overwrite      |
-| `messageQueueDelimiter`     | `string`                                                                             | `l---\\n`                | Delimiter line separating multiple messages in the editor input            | Overwrite      |
+| `messageQueueDelimiter`     | `string`                                                                             | `..`                     | Delimiter line separating multiple messages in the editor input            | Overwrite      |
 | `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`       | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
 | `mcps`                      | `object`                                                                             | `{}`                     | Named MCP servers                                                          | Extend         |
 | `usageLimit`                | `object`                                                                             | `undefined`              | Dollar limit and tracking window                                           | Overwrite      |
@@ -304,7 +304,7 @@ suppressConfigWarnings: false # default
 suppressStartupDurations: false # default
 suppressToolEditDiffs: false # default
 asciiOnly: false # default
-messageQueueDelimiter: "l---\n" # default
+messageQueueDelimiter: ".." # default
 reasoning: "provider-default" # default
 mcps:
   local-tools:
@@ -386,22 +386,22 @@ $XDG_CONFIG_HOME/lasso/commands/ # global lasso commands
 
 ### Message Queue
 
-The editor input (`edit` keymap or `/edit`) supports queuing multiple messages in one go: separate them with a line containing exactly the `messageQueueDelimiter` (default `l---`). On save, the first message is sent immediately; the rest are sent automatically one per assistant turn, without re-prompting. Re-opening the editor while messages are queued prefills them, so you can keep appending.
+The editor input (`edit` keymap or `/edit`) supports queuing multiple messages in one go: separate them with a line whose only content is the `messageQueueDelimiter` (default `..`). The line is matched whole, after trimming, so the delimiter never splits a longer line. On save, the first message is sent immediately; the rest are sent automatically one per assistant turn, without re-prompting. Re-opening the editor while messages are queued prefills them, so you can keep appending.
 
 ```text
 First prompt
-l---
+..
 Second prompt
-l---
+..
 Third prompt
 ```
 
 The three messages above are sent one per turn, in order. Empty lines between messages are ignored. A delimiter line with nothing but the delimiter (or an empty file) sends nothing.
 
-Set a custom delimiter in `settings.yaml` (must end with a newline, so it occupies its own line):
+Set a custom delimiter in `settings.yaml` (one non-blank line, with no surrounding whitespace):
 
 ```yaml
-messageQueueDelimiter: "ll\n"
+messageQueueDelimiter: "---"
 ```
 
 ## Modes

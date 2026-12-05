@@ -1843,7 +1843,7 @@ describe("input", () => {
 
       it("returns the first queued editor message and keeps the rest for the next iteration", async () => {
         actions.terminal.setEditorInputValue(`first
-l---
+..
 second
 `);
         const result = await resolveNextInput({ isFirstInput: false });
@@ -1856,7 +1856,7 @@ second
 
       it("drains queued editor messages across iterations", async () => {
         actions.terminal.setEditorInputValue(`first
-l---
+..
 second
 `);
         assert.deepStrictEqual(
@@ -2210,11 +2210,11 @@ second
         ]);
       });
 
-      it("splits on the delimiter, returns the first message, and keeps the rest", async () => {
+      it("splits on a whole delimiter line, returns the first message, and keeps the rest", async () => {
         actions.terminal.setEditorInputValue(`first
-l---
+..
 second
-l---
+..
 third
 `);
         const result = await parseInputFromEditor();
@@ -2222,7 +2222,7 @@ third
         assert.strictEqual(
           getState().terminal.editorInputValue,
           `second
-l---
+..
 third
 `,
         );
@@ -2233,9 +2233,9 @@ third
 
       it("returns queued messages one per call until the queue is drained", async () => {
         actions.terminal.setEditorInputValue(`first
-l---
+..
 second
-l---
+..
 third
 `);
         assert.strictEqual(await parseInputFromEditor(), "first\n");
@@ -2244,10 +2244,18 @@ third
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
+      it("splits on a delimiter line on the first line", async () => {
+        actions.terminal.setEditorInputValue(`..
+second
+`);
+        assert.strictEqual(await parseInputFromEditor(), "second\n");
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+      });
+
       it("filters empty parts around the delimiter", async () => {
-        actions.terminal.setEditorInputValue(`l---
+        actions.terminal.setEditorInputValue(`..
 msg
-l---
+..
 `);
         const result = await parseInputFromEditor();
         assert.strictEqual(result, "msg\n");
@@ -2256,7 +2264,7 @@ l---
 
       it("drops a blank line that follows a delimiter", async () => {
         actions.terminal.setEditorInputValue(`first
-l---
+..
 
 `);
         assert.strictEqual(await parseInputFromEditor(), "first\n");
@@ -2268,9 +2276,9 @@ l---
 
       it("drops a blank line between queued messages", async () => {
         actions.terminal.setEditorInputValue(`first
-l---
+..
 
-l---
+..
 second
 `);
         assert.strictEqual(await parseInputFromEditor(), "first\n");
@@ -2283,7 +2291,17 @@ second
       });
 
       it("returns null when a delimiter is followed only by a blank line", async () => {
-        actions.terminal.setEditorInputValue(`l---\n\n`);
+        actions.terminal.setEditorInputValue(`..
+
+`);
+        assert.strictEqual(await parseInputFromEditor(), null);
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+        assert.deepStrictEqual(getState().conversation.transcript, []);
+      });
+
+      it("returns null when the editor value is nothing but a delimiter", async () => {
+        actions.terminal.setEditorInputValue(`..
+`);
         assert.strictEqual(await parseInputFromEditor(), null);
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, []);
@@ -2291,7 +2309,7 @@ second
 
       it("keeps a leading blank line inside a message that survives", async () => {
         actions.terminal.setEditorInputValue(`first
-l---
+..
 
 second
 `);
@@ -2303,7 +2321,7 @@ second
       it("drops a chunk that is only blank lines", async () => {
         for (const blankChunk of [`\n\n`, `   \n`]) {
           actions.terminal.setEditorInputValue(`first
-l---
+..
 ${blankChunk}`);
           assert.strictEqual(await parseInputFromEditor(), "first\n");
           assert.strictEqual(getState().terminal.editorInputValue, null);
@@ -2311,10 +2329,49 @@ ${blankChunk}`);
       });
 
       it("returns null when the editor value is nothing but delimiters", async () => {
-        actions.terminal.setEditorInputValue(`l---
-l---
+        actions.terminal.setEditorInputValue(`..
+..
 `);
         assert.strictEqual(await parseInputFromEditor(), null);
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+      });
+
+      it("splits on a delimiter line with surrounding whitespace", async () => {
+        actions.terminal.setEditorInputValue(`first
+  ..  
+second
+`);
+        assert.strictEqual(await parseInputFromEditor(), "first\n");
+        assert.strictEqual(await parseInputFromEditor(), "second\n");
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+      });
+
+      it("keeps a last message that has no trailing newline", async () => {
+        actions.terminal.setEditorInputValue(`a
+..
+b
+..
+c`);
+        assert.strictEqual(await parseInputFromEditor(), "a\n");
+        assert.strictEqual(
+          getState().terminal.editorInputValue,
+          `b
+..
+c`,
+        );
+        assert.strictEqual(await parseInputFromEditor(), "b\n");
+        assert.strictEqual(await parseInputFromEditor(), "c");
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+      });
+
+      it("does not split mid-word", async () => {
+        actions.terminal.setEditorInputValue(`check the config will
+load fine
+`);
+        assert.strictEqual(
+          await parseInputFromEditor(),
+          "check the config will\nload fine\n",
+        );
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
     });
@@ -2353,7 +2410,7 @@ line three
         assert.strictEqual(
           getState().terminal.editorInputValue,
           `/cwd
-l---
+..
 line three
 `,
         );
@@ -2393,9 +2450,9 @@ second
         assert.strictEqual(
           getState().terminal.editorInputValue,
           `/cwd
-l---
+..
 second
-l---
+..
 /pwd
 `,
         );
@@ -2407,9 +2464,9 @@ l---
           makeSlashCommand("pwd"),
         ]);
         actions.terminal.setEditorInputValue(`first
-l---
+..
 /cwd
-l---
+..
 /pwd
 `);
         assert.strictEqual(await parseInputFromEditor(), "first\n");

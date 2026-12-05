@@ -564,12 +564,10 @@ describe("state", () => {
       assert.equal(getState().terminal.editorInputValue, null);
       actions.terminal.appendEditorInputValue("first");
       assert.equal(getState().terminal.editorInputValue, "first");
-      actions.terminal.appendEditorInputValue(
-        `${defaultConfig.messageQueueDelimiter}second`,
-      );
+      actions.terminal.appendEditorInputValue("..\nsecond");
       assert.strictEqual(
         getState().terminal.editorInputValue,
-        `first${defaultConfig.messageQueueDelimiter}second`,
+        "first..\nsecond",
       );
       assert.throws(() => actions.terminal.appendEditorInputValue(""));
     });
@@ -881,7 +879,7 @@ hello`,
     });
 
     it("set-message-queue-delimiter", () => {
-      assert.strictEqual(getState().config.messageQueueDelimiter, "l---\n");
+      assert.strictEqual(getState().config.messageQueueDelimiter, "..");
       actions.config.setMessageQueueDelimiter("---");
       assert.strictEqual(getState().config.messageQueueDelimiter, "---");
     });

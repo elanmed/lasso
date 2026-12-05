@@ -4000,7 +4000,7 @@ editor input
         actions.terminal.setRl(
           makeFakeRl({ question: () => Promise.resolve("") }),
         );
-        actions.terminal.appendEditorInputValue("draft");
+        actions.terminal.appendEditorInputValue("draft\n");
         actions.terminal.resetStdout();
         mockRecording();
         mockTranscription("hello from the mic");
@@ -4008,7 +4008,7 @@ editor input
         await harness.flush();
         assert.strictEqual(
           getState().terminal.editorInputValue,
-          `draft\n${defaultConfig.messageQueueDelimiter}[Message transcribed; may contain errors] hello from the mic`,
+          "draft\n\n..\n[Message transcribed; may contain errors] hello from the mic",
         );
       });
 

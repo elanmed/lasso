@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Make `messageQueueDelimiter` a bare token that matches a whole line, defaulting to `..`; a value with a trailing newline such as `"l---\n"` is now rejected and takes the rest of that settings file down to the defaults with it.
 - Page `/history`, `/mail` and `/summaries` oldest first under blank-line separators, open them at the newest entry, and teach `LASSO_PAGER` the `__ANCHOR__` placeholder so a custom pager can anchor too.
 - Print each mail letter as its own grey entry under one flag line that counts the sessions, showing the sender session id on received letters and two text lines per letter.
 - Give every background process a `pid` handle, drop the process counter, and add `list_subagents` and `/subagents` to join this session's child registry rows with their process state.

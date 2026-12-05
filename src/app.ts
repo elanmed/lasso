@@ -390,38 +390,56 @@ function filterIfNotBlank(str: string) {
   return str.trim().length > 0;
 }
 
+function splitOnMessageQueueDelimiter(
+  editorInputValue: string,
+  messageQueueDelimiter: string,
+) {
+  const chunks: string[] = [];
+  let chunk = "";
+
+  for (const line of editorInputValue.split(/(?<=\n)/)) {
+    if (line.trim() === messageQueueDelimiter) {
+      chunks.push(chunk);
+      chunk = "";
+    } else {
+      chunk += line;
+    }
+  }
+  chunks.push(chunk);
+
+  return chunks.filter(filterIfNotBlank);
+}
+
 export async function parseInputFromEditor() {
   const editorInputValue = getState().terminal.editorInputValue;
   assertAtBuildtime(editorInputValue !== null);
-  const splitByDelimiterEditorInputValue = editorInputValue
-    .split(getState().config.messageQueueDelimiter)
-    .filter(filterIfNotBlank);
+  const editorChunks = splitOnMessageQueueDelimiter(
+    editorInputValue,
+    getState().config.messageQueueDelimiter,
+  );
 
-  const splitByCommandEditorInputValue =
-    splitByDelimiterEditorInputValue.flatMap((editorChunk) => {
-      const lineElements = editorChunk.split(/(?<=\n)/);
+  const splitByCommandEditorInputValue = editorChunks.flatMap((editorChunk) => {
+    const lineElements = editorChunk.split(/(?<=\n)/);
 
-      const smallerChunks: string[] = [];
-      let tempBuffer: string[] = [];
+    const smallerChunks: string[] = [];
+    let tempBuffer: string[] = [];
 
-      for (const lineElement of lineElements) {
-        if (
-          shouldResolveSlashCommand(lineElement, { forceKnownCommand: true })
-        ) {
-          if (tempBuffer.length > 0) {
-            smallerChunks.push(tempBuffer.join(""));
-            tempBuffer = [];
-          }
-
-          smallerChunks.push(lineElement);
-        } else {
-          tempBuffer.push(lineElement);
+    for (const lineElement of lineElements) {
+      if (shouldResolveSlashCommand(lineElement, { forceKnownCommand: true })) {
+        if (tempBuffer.length > 0) {
+          smallerChunks.push(tempBuffer.join(""));
+          tempBuffer = [];
         }
-      }
-      if (tempBuffer.length > 0) smallerChunks.push(tempBuffer.join(""));
 
-      return smallerChunks.filter(filterIfNotBlank);
-    });
+        smallerChunks.push(lineElement);
+      } else {
+        tempBuffer.push(lineElement);
+      }
+    }
+    if (tempBuffer.length > 0) smallerChunks.push(tempBuffer.join(""));
+
+    return smallerChunks.filter(filterIfNotBlank);
+  });
 
   const [firstMessage, ...rest] = splitByCommandEditorInputValue;
 
@@ -434,7 +452,7 @@ export async function parseInputFromEditor() {
     actions.terminal.setEditorInputValue(null);
   } else {
     actions.terminal.setEditorInputValue(
-      rest.join(getState().config.messageQueueDelimiter),
+      rest.join(`${getState().config.messageQueueDelimiter}\n`),
     );
   }
 

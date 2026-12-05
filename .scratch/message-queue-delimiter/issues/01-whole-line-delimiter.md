@@ -1,7 +1,7 @@
 # A whole-line message queue delimiter
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -51,3 +51,7 @@ Grilling, 2026-12-02. Decisions, settled in order:
 - **Nothing is trimmed out of a message**, following [`blank-messages`](../blank-messages/issues/01-blank-lines-are-not-messages.md): the boundary lines go, the rest is byte for byte.
 - **Join string corrected during the grilling**: the first answer was `` `\n${token}\n` ``, which is wrong — chunks keep the newline that preceded each boundary, so the join adds only `` `${token}\n` ``. A leading newline would put a blank line before every delimiter each time the editor re-opens.
 - **Paper trail**: this spec and issue only. No ADR, since the documented parsing contract does not change.
+
+## Answer
+
+The delimiter is a bare token, `..` by default, matched against a trimmed whole line. The boundary line and its newline are consumed, the queue is rejoined with `` `${token}\n` ``, and the transcription append gained the newline that follows the delimiter.

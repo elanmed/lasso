@@ -421,7 +421,7 @@ export const slashCommandDescriptors = {
         actions.terminal.appendEditorInputValue(transcriptionInput);
       } else {
         actions.terminal.appendEditorInputValue(
-          `\n${getState().config.messageQueueDelimiter}${transcriptionInput}`,
+          `\n${getState().config.messageQueueDelimiter}\n${transcriptionInput}`,
         );
       }
     },

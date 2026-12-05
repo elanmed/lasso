@@ -961,20 +961,20 @@ describe("config", () => {
           getGlobalConfigPath(),
           JSON.stringify({
             ...testConfig,
-            messageQueueDelimiter: "g---\n",
+            messageQueueDelimiter: "g--",
           }),
         );
         testFs._files.set(
           getLocalConfigPath(),
           JSON.stringify({
             ...testConfig,
-            messageQueueDelimiter: "L---\n",
+            messageQueueDelimiter: "L--",
           }),
         );
 
         await initState();
 
-        assert.strictEqual(getState().config.messageQueueDelimiter, "L---\n");
+        assert.strictEqual(getState().config.messageQueueDelimiter, "L--");
       });
 
       it("uses its asciiOnly over the global config, default config", async () => {
@@ -1039,12 +1039,12 @@ describe("config", () => {
         assert.match(first(invalidOptionMessages), /Invalid option/);
       });
 
-      it("rejects an empty messageQueueDelimiter", async () => {
+      async function assertMessageQueueDelimiterRejected(value: string) {
         testFs._files.set(
           getGlobalConfigPath(),
           JSON.stringify({
             ...testConfig,
-            messageQueueDelimiter: "",
+            messageQueueDelimiter: value,
           }),
         );
         testFs._files.set(
@@ -1062,16 +1062,29 @@ describe("config", () => {
         assert.strictEqual(invalidOptionMessages.length, 1);
         assert.match(
           first(invalidOptionMessages),
-          /Invalid string: must end with \\"\\n\\"/,
+          /messageQueueDelimiter must be one non-blank line with no surrounding whitespace/,
         );
+      }
+
+      it("rejects an empty messageQueueDelimiter", async () => {
+        await assertMessageQueueDelimiterRejected("");
       });
 
-      it("rejects a messageQueueDelimiter not ending with a newline", async () => {
+      it("rejects a messageQueueDelimiter with a newline", async () => {
+        await assertMessageQueueDelimiterRejected("l---\n");
+      });
+
+      it("rejects a messageQueueDelimiter with surrounding whitespace", async () => {
+        await assertMessageQueueDelimiterRejected(" ..");
+      });
+
+      it("drops the rest of a settings file whose messageQueueDelimiter is invalid", async () => {
         testFs._files.set(
           getGlobalConfigPath(),
           JSON.stringify({
             ...testConfig,
-            messageQueueDelimiter: "g---",
+            messageQueueDelimiter: "l---\n",
+            promptPrefix: ">>> ",
           }),
         );
         testFs._files.set(
@@ -1082,15 +1095,9 @@ describe("config", () => {
         );
 
         await initState();
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /Invalid string: must end with \\"\\n\\"/,
-        );
+
+        assert.strictEqual(getState().config.promptPrefix, "> ");
+        assert.strictEqual(getState().config.messageQueueDelimiter, "..");
       });
 
       it("rejects config with an unknown key", async () => {

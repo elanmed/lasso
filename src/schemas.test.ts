@@ -80,6 +80,34 @@ describe("config-types", () => {
     });
   });
 
+  describe("messageQueueDelimiter", () => {
+    const schema = ConfigSchema.shape.messageQueueDelimiter;
+
+    it("accepts a token with no surrounding whitespace", () => {
+      assert.deepStrictEqual(schema.safeParse("..").data, "..");
+    });
+
+    it("accepts a token with internal spaces", () => {
+      assert.deepStrictEqual(schema.safeParse(".. ..").data, ".. ..");
+    });
+
+    it("rejects an empty token", () => {
+      assert.strictEqual(schema.safeParse("").success, false);
+    });
+
+    it("rejects a token with a newline", () => {
+      assert.strictEqual(schema.safeParse("..\n").success, false);
+    });
+
+    it("rejects a token with leading whitespace", () => {
+      assert.strictEqual(schema.safeParse(" ..").success, false);
+    });
+
+    it("rejects a token with trailing whitespace", () => {
+      assert.strictEqual(schema.safeParse(".. ").success, false);
+    });
+  });
+
   describe("contextWindowPerModel", () => {
     const schema = ConfigSchema.shape.contextWindowPerModel;
 
