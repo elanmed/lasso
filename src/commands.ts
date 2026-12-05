@@ -1923,6 +1923,34 @@ export function shouldMuteStdout() {
   return loadingStateTimeout !== null || isNonBlockingProcessOngoing;
 }
 
+let isSuspendPending = false;
+
+function suspendProcess() {
+  if (isSuspendPending) return;
+
+  // one ctrl z reaches both this listener and readline's, and a second
+  // SIGTSTP stops the process again as soon as SIGCONT arrives
+  isSuspendPending = true;
+  processDeps.nextTick(() => {
+    isSuspendPending = false;
+  });
+
+  processDeps.stdin.setRawMode(false);
+  processDeps.once("SIGCONT", resumeProcess);
+  processDeps.kill(0, "SIGTSTP");
+}
+
+function resumeProcess() {
+  processDeps.stdin.setRawMode(true);
+
+  const rl = getState().terminal.rl;
+  if (rl !== null) redrawPendingQuestion(rl);
+}
+
+export function initSigTstp(rl: readline.Interface) {
+  rl.on("SIGTSTP", suspendProcess);
+}
+
 export function initStdin() {
   if (stdin.isTTY) {
     // switch the terminal out of cooked mode:
@@ -1939,6 +1967,11 @@ export function initStdin() {
   emitKeypressEvents(stdin);
 
   stdin.on("keypress", (_char: string, key: Key) => {
+    if (key.ctrl === true && key.name === "z") {
+      suspendProcess();
+      return;
+    }
+
     if (getState().terminal.isInitializing) {
       if (key.ctrl === true && key.name === "c") process.exit(130);
     }

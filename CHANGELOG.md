@@ -12,6 +12,7 @@
 - Stop mailing a subagent's start, since the launch result already proves it started and `list_subagents` shows its process state.
 - Tell the main agent to launch long work with `run_in_background` or `launch_subagent` and end its turn instead of polling for it.
 - Mail the session that started a background process when that process ends on its own, naming the pid, the command and the exit code; a process stopped with `stop_process` and one killed by the session's own exit send nothing.
+- Suspend lasso with Ctrl-Z and resume it with `fg`, keeping the line being typed and the terminal input mode.
 
 ## v0.21.0 - 2026-11-29
 

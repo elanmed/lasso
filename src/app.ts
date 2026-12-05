@@ -67,6 +67,7 @@ import {
   getAvailableSlashCommands,
   mutedStdout,
   initSigInt,
+  initSigTstp,
   createCommands,
   cancelPendingQuestionForMail,
   isQuestionCancelledForEditor,
@@ -384,6 +385,7 @@ export function initReadline() {
 
   initKeypress(rl);
   initSigInt(rl);
+  initSigTstp(rl);
 }
 
 function filterIfNotBlank(str: string) {

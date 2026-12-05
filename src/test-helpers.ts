@@ -1268,6 +1268,66 @@ export function batPagerCmd(
   return `bat ${batFlags.join(" ")} --paging=always${pagerOverride} ${shellQuote(tempFile)}`;
 }
 
+export function setupSuspendTests() {
+  const rawModeArgs: boolean[] = [];
+  mock.method(processDeps.stdin, "setRawMode", (rawMode: boolean) => {
+    rawModeArgs.push(rawMode);
+  });
+
+  const killedSignals = mockProcessKill();
+
+  const nextTickCallbacks: (() => void)[] = [];
+  mock.method(processDeps, "nextTick", (callback: () => void) => {
+    nextTickCallbacks.push(callback);
+  });
+
+  const waitedSignals: NodeJS.Signals[] = [];
+  const resumeListeners: (() => void)[] = [];
+  mock.method(
+    processDeps,
+    "once",
+    (signal: NodeJS.Signals, listener: () => void) => {
+      waitedSignals.push(signal);
+      resumeListeners.push(listener);
+      return process;
+    },
+  );
+
+  const promptArgs: (boolean | undefined)[] = [];
+  const suspendListeners: (() => void)[] = [];
+  const rl = makeFakeRl({
+    prompt: (preserveCursor?: boolean) => {
+      promptArgs.push(preserveCursor);
+    },
+    on: (_event: string, listener: () => void) => {
+      suspendListeners.push(listener);
+    },
+  });
+
+  const getListener = (listeners: (() => void)[]) => {
+    const listener = listeners[0];
+    assert(listener !== undefined);
+    return listener;
+  };
+
+  return {
+    flushNextTick: () => {
+      for (const callback of nextTickCallbacks.splice(0)) callback();
+    },
+    killedSignals,
+    promptArgs,
+    rawModeArgs,
+    resume: () => {
+      getListener(resumeListeners)();
+    },
+    rl,
+    suspend: () => {
+      getListener(suspendListeners)();
+    },
+    waitedSignals,
+  };
+}
+
 export function setupKeypressTests() {
   const { rl, writes } = makeFakeRlWithWrites();
   actions.terminal.setRl(rl);
@@ -1382,11 +1442,15 @@ export function mockSubagentPaths({
 }
 
 export function mockProcessKill() {
-  const signals: { pid: number; signal: number }[] = [];
-  mock.method(processDeps, "kill", (pid: number, signal: number) => {
-    signals.push({ pid, signal });
-    return true;
-  });
+  const signals: { pid: number; signal: NodeJS.Signals | number }[] = [];
+  mock.method(
+    processDeps,
+    "kill",
+    (pid: number, signal: NodeJS.Signals | number) => {
+      signals.push({ pid, signal });
+      return true;
+    },
+  );
   return signals;
 }
 

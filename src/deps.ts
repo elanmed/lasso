@@ -98,6 +98,10 @@ export const processDeps = {
     }),
   },
   stdin: {
+    setRawMode: (rawMode: boolean) => {
+      if (!process.stdin.isTTY) return;
+      process.stdin.setRawMode(rawMode);
+    },
     readAll: () =>
       new Promise<string>((resolve, reject) => {
         const chunks: string[] = [];
@@ -122,7 +126,14 @@ export const processDeps = {
   cwd: () => process.cwd(),
   execPath: () => process.execPath,
   scriptPath: () => process.argv[1] ?? "",
-  kill: (pid: number, signal: number) => process.kill(pid, signal),
+  kill: (pid: number, signal: NodeJS.Signals | number) =>
+    process.kill(pid, signal),
+  once: (signal: NodeJS.Signals, callback: () => void) => {
+    process.once(signal, callback);
+  },
+  nextTick: (callback: () => void) => {
+    process.nextTick(callback);
+  },
 };
 
 export const aiDeps = {

@@ -21,6 +21,7 @@ import {
   resume,
   initStdin,
   initSigInt,
+  initSigTstp,
   recordInput,
   transcribeInput,
   pageSummaries,
@@ -77,6 +78,7 @@ import {
   startBackgroundProcess,
   addSessionFileInfo,
   setupKeypressTests,
+  setupSuspendTests,
   makeFakeRlWithWrites,
   mockClipboardPaste,
   mockClipboardPasteFailure,
@@ -989,6 +991,71 @@ describe("input commands", () => {
       }, /process.exit called/);
       assert.equal(exit.mock.calls.length, 1);
       assert.equal(exit.mock.calls[0]?.arguments[0], 130);
+    });
+  });
+
+  describe("initSigTstp", () => {
+    beforeEach(() => {
+      setupTestContext();
+    });
+
+    it("suspends on the readline signal and redraws the prompt on resume", () => {
+      const {
+        flushNextTick,
+        killedSignals,
+        promptArgs,
+        rawModeArgs,
+        resume,
+        rl,
+        suspend,
+        waitedSignals,
+      } = setupSuspendTests();
+      actions.terminal.setRl(rl);
+      actions.abortControllers.setQuestion(new AbortController());
+
+      initSigTstp(rl);
+      suspend();
+
+      assert.deepStrictEqual(rawModeArgs, [false]);
+      assert.deepStrictEqual(killedSignals, [{ pid: 0, signal: "SIGTSTP" }]);
+      assert.deepStrictEqual(waitedSignals, ["SIGCONT"]);
+
+      flushNextTick();
+      resume();
+
+      assert.deepStrictEqual(rawModeArgs, [false, true]);
+      assert.deepStrictEqual(promptArgs, [true]);
+      assert.strictEqual(getState().terminal.stdoutTail, "> ");
+    });
+
+    it("sends one signal for a repeated suspend", () => {
+      const { killedSignals, rl, suspend, flushNextTick } = setupSuspendTests();
+      actions.terminal.setRl(rl);
+
+      initSigTstp(rl);
+      suspend();
+      suspend();
+
+      assert.deepStrictEqual(killedSignals, [{ pid: 0, signal: "SIGTSTP" }]);
+      flushNextTick();
+    });
+
+    it("suspends before readline exists", () => {
+      const { flushNextTick, killedSignals, promptArgs, rawModeArgs, resume } =
+        setupSuspendTests();
+
+      initStdin();
+      stdin.emit("keypress", "\u001a", { name: "z", ctrl: true });
+
+      assert.deepStrictEqual(rawModeArgs, [false]);
+      assert.deepStrictEqual(killedSignals, [{ pid: 0, signal: "SIGTSTP" }]);
+
+      resume();
+
+      assert.deepStrictEqual(rawModeArgs, [false, true]);
+      assert.deepStrictEqual(promptArgs, []);
+      flushNextTick();
+      stdin.removeAllListeners("keypress");
     });
   });
 
