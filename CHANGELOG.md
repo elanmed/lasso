@@ -1,18 +1,24 @@
 # Changelog
 
-## Unreleased
+## v0.22.0 - 2026-12-05
 
-- Make `messageQueueDelimiter` a bare token that matches a whole line, defaulting to `..`; a value with a trailing newline such as `"l---\n"` is now rejected and takes the rest of that settings file down to the defaults with it.
-- Page `/history`, `/mail` and `/summaries` oldest first under blank-line separators, open them at the newest entry, and teach `LASSO_PAGER` the `__ANCHOR__` placeholder so a custom pager can anchor too.
-- Print each mail letter as its own grey entry under one flag line that counts the sessions, showing the sender session id on received letters and two text lines per letter.
-- Give every background process a `pid` handle, drop the process counter, and add `list_subagents` and `/subagents` to join this session's child registry rows with their process state.
+- Add `--mode` with `interactive`, `oneshot` and `listen`, replacing `--headless`, `--wait-for-mail` and `--silent`.
+- Collapse the subagent tools into `launch_subagent`: every child runs in `listen` mode, reports by mail, and is stopped with `stop_process`, and `--blocking` is gone.
+- Have the harness mail the parent a subagent's start, each step's changed files and each turn end, and stop asking the child to report itself.
+- Pick a non-blocking child's session id at launch and pass it as `LASSO_SESSION_ID`.
+- Deliver mail in `prepareStep` at each step boundary so a long turn reads it before the next model call, and hold mail that arrives mid-typing until the next turn.
+- Mail the session that started a background process when that process ends on its own, naming the pid, the command and the exit code; a requested stop and a session teardown send nothing.
+- Give every background process a `pid` handle, drop the process counter, and add `list_subagents` and `/subagents` to join a session's child rows with their process state.
 - Record each session's task and access scope in the registry, and count its undelivered mail on every session row.
-- Collapse the subagent tools into `launch_subagent`, which starts one task in `listen` mode and returns its process and session ids at once; the child reports its answer by mail, is stopped with `stop_process`, and no turn abort stops it.
-- Remove `--blocking`, so every child reports to its parent.
-- Stop mailing a subagent's start, since the launch result already proves it started and `list_subagents` shows its process state.
-- Tell the main agent to launch long work with `run_in_background` or `launch_subagent` and end its turn instead of polling for it.
-- Mail the session that started a background process when that process ends on its own, naming the pid, the command and the exit code; a process stopped with `stop_process` and one killed by the session's own exit send nothing.
+- Make `messageQueueDelimiter` a bare token matched against a whole trimmed line, defaulting to `..`; a value with a trailing newline is now rejected and takes the rest of that settings file down to the defaults with it.
+- Page `/history`, `/mail` and `/summaries` oldest first under blank-line separators, opening them at the newest entry, and teach `LASSO_PAGER` the `__ANCHOR__` placeholder so a custom pager can anchor too.
+- Print each mail letter as its own grey entry under one flag line that counts the sessions, showing the sender session id on received letters.
+- Print a mail turn's answer under a `Mail turn` label with no input or output fences.
 - Suspend lasso with Ctrl-Z and resume it with `fg`, keeping the line being typed and the terminal input mode.
+- Replace the per-item startup durations with one initializing line that carries a total duration.
+- Drop blank chunks, so a blank line before a slash command no longer sends.
+- Keep a tool call with the results that answer it when compacting, so a boundary falls before the call instead of between them.
+- Carry Anthropic cache control on the turn's provider options, and print builtin process and session tools with their own label instead of the MCP prefix.
 
 ## v0.21.0 - 2026-11-29
 
