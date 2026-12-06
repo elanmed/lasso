@@ -494,7 +494,7 @@ describe("openWithPager", () => {
         });
 
         assert.deepStrictEqual(spawned, [
-          `bat --style=plain --color=always --language md --italic-text=always --paging=always --pager "less +G" '/tmp/lasso-test-uuid.txt'`,
+          `bat --style=plain --color=always --language md --italic-text=always --paging=always --pager "less -R +G" '/tmp/lasso-test-uuid.txt'`,
         ]);
       });
 
