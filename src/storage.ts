@@ -34,6 +34,11 @@ CREATE TABLE IF NOT EXISTS sessions (
   is_read_only INTEGER NOT NULL DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS session_mail_cursors (
+  session_id TEXT PRIMARY KEY,
+  last_read_id INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS usage (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   model TEXT NOT NULL,
@@ -371,9 +376,19 @@ export function listSessionMail(sessionId: string) {
 
 export function setLastReadMailId(sessionId: string, mailId: number) {
   return runAction("advance the mail cursor", () => {
-    getDatabase()
-      .prepare("UPDATE sessions SET last_read_id = ? WHERE session_id = ?")
-      .run(mailId, sessionId);
+    runTransaction(() => {
+      const database = getDatabase();
+      database
+        .prepare("UPDATE sessions SET last_read_id = ? WHERE session_id = ?")
+        .run(mailId, sessionId);
+      database
+        .prepare(
+          `INSERT INTO session_mail_cursors (session_id, last_read_id)
+           VALUES (?, ?)
+           ON CONFLICT (session_id) DO UPDATE SET last_read_id = excluded.last_read_id`,
+        )
+        .run(sessionId, mailId);
+    });
   });
 }
 
@@ -413,8 +428,11 @@ export function insertSession(record: Omit<SessionRecord, "unreadMailCount">) {
   return runAction("register the session", () => {
     getDatabase()
       .prepare(
-        `INSERT INTO sessions (session_id, cwd, started_at, last_alive_at, pid, parent_session_id, prompt, is_read_only)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO sessions (session_id, cwd, started_at, last_alive_at, pid, parent_session_id, prompt, is_read_only, last_read_id)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, COALESCE(
+             (SELECT last_read_id FROM session_mail_cursors WHERE session_id = ?),
+             0
+           ))`,
       )
       .run(
         record.sessionId,
@@ -425,6 +443,7 @@ export function insertSession(record: Omit<SessionRecord, "unreadMailCount">) {
         record.parentSessionId,
         record.prompt,
         record.isReadOnly ? 1 : 0,
+        record.sessionId,
       );
   });
 }
@@ -467,9 +486,19 @@ export function updateSessionHeartbeat(sessionId: string, lastAliveAt: number) {
 
 export function deleteSessionRecord(sessionId: string) {
   return runAction("delete the session", () => {
-    getDatabase()
-      .prepare("DELETE FROM sessions WHERE session_id = ?")
-      .run(sessionId);
+    runTransaction(() => {
+      const database = getDatabase();
+      database
+        .prepare(
+          `INSERT INTO session_mail_cursors (session_id, last_read_id)
+           SELECT session_id, last_read_id FROM sessions WHERE session_id = ?
+           ON CONFLICT (session_id) DO UPDATE SET last_read_id = excluded.last_read_id`,
+        )
+        .run(sessionId);
+      database
+        .prepare("DELETE FROM sessions WHERE session_id = ?")
+        .run(sessionId);
+    });
   });
 }
 

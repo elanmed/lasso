@@ -25,6 +25,7 @@ import {
   updateSessionHeartbeat,
 } from "./storage.ts";
 import {
+  addSessionRow,
   countTableRows,
   mockFailingDatabase,
   mockStdoutWrites,
@@ -870,6 +871,145 @@ describe("storage", () => {
       assert.deepStrictEqual(getWrites(), [
         `${RED}\u203c Failed to check the session history. Error: database is locked${RESET}\n`,
       ]);
+    });
+  });
+
+  describe("session mail cursor", () => {
+    const addMail = (body: string, createdAt: number) => {
+      insertMail({
+        senderSessionId: "sender-session",
+        recipients: ["test-uuid"],
+        body,
+        createdAt,
+      });
+    };
+
+    const addTestSession = () => {
+      addSessionRow({
+        sessionId: "test-uuid",
+        cwd: "/test-cwd",
+        startedAt: 1_000,
+        lastAliveAt: 1_000,
+        parentSessionId: null,
+      });
+    };
+
+    const readAll = () => {
+      const mail = listNewMail("test-uuid");
+      const last = mail?.at(-1);
+      if (last !== undefined) setLastReadMailId("test-uuid", last.id);
+    };
+
+    it("delivers only the letters sent after the cursor when the session begins again", () => {
+      addTestSession();
+      addMail("first", 2_000);
+      readAll();
+      addMail("second", 3_000);
+      deleteSessionRecord("test-uuid");
+
+      addTestSession();
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
+        {
+          id: 2,
+          senderSessionId: "sender-session",
+          recipients: ["test-uuid"],
+          body: "second",
+          createdAt: 3_000,
+        },
+      ]);
+    });
+
+    it("keeps the newest cursor when it advances more than once", () => {
+      addTestSession();
+      addMail("first", 2_000);
+      readAll();
+      addMail("second", 3_000);
+      readAll();
+      addMail("third", 4_000);
+      deleteSessionRecord("test-uuid");
+
+      addTestSession();
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
+        {
+          id: 3,
+          senderSessionId: "sender-session",
+          recipients: ["test-uuid"],
+          body: "third",
+          createdAt: 4_000,
+        },
+      ]);
+    });
+
+    it("delivers a letter sent while the session was ended", () => {
+      addTestSession();
+      addMail("first", 2_000);
+      readAll();
+      deleteSessionRecord("test-uuid");
+      addMail("during the gap", 3_000);
+
+      addTestSession();
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
+        {
+          id: 2,
+          senderSessionId: "sender-session",
+          recipients: ["test-uuid"],
+          body: "during the gap",
+          createdAt: 3_000,
+        },
+      ]);
+    });
+
+    it("delivers every letter to a session that never read mail", () => {
+      addTestSession();
+      deleteSessionRecord("test-uuid");
+      addTestSession();
+      addMail("hello", 2_000);
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
+        {
+          id: 1,
+          senderSessionId: "sender-session",
+          recipients: ["test-uuid"],
+          body: "hello",
+          createdAt: 2_000,
+        },
+      ]);
+    });
+
+    it("delivers a letter newer than a cursor whose letters expired", () => {
+      addTestSession();
+      addMail("first", 2_000);
+      readAll();
+      deleteSessionRecord("test-uuid");
+      deleteExpiredMail(2_500);
+      addMail("second", 4_000);
+
+      addTestSession();
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), [
+        {
+          id: 2,
+          senderSessionId: "sender-session",
+          recipients: ["test-uuid"],
+          body: "second",
+          createdAt: 4_000,
+        },
+      ]);
+    });
+
+    it("keeps the cursor across ending and beginning more than once", () => {
+      addTestSession();
+      addMail("first", 2_000);
+      readAll();
+      deleteSessionRecord("test-uuid");
+      addTestSession();
+      deleteSessionRecord("test-uuid");
+      addTestSession();
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), []);
     });
   });
 });
