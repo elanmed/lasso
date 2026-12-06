@@ -2,7 +2,6 @@ import { fileURLToPath } from "node:url";
 import {
   print,
   printNewline,
-  printSessionStartDate,
   stopLoadingState,
   executeBat,
   printMailTurn,
@@ -26,7 +25,7 @@ import {
 import { runTurn } from "./turn.ts";
 import { getCliOptionsOrExit } from "./cli.ts";
 import { runHeadlessAndExit } from "./headless.ts";
-import { stopAllProcesses } from "./supervisor.ts";
+import { endSession } from "./sessions.ts";
 
 async function runInteractive() {
   actions.terminal.setIsInitializing(true);
@@ -78,7 +77,6 @@ async function runInteractive() {
 }
 
 async function main() {
-  process.on("exit", stopAllProcesses);
   const options = getCliOptionsOrExit(process.argv.slice(2));
   if (options.mode !== "interactive") {
     await runHeadlessAndExit(options);
@@ -90,7 +88,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch(async (error: unknown) => {
     print.error(getMessageFromError(error));
     stopLoadingState();
-    printSessionStartDate();
+    endSession({ isTyped: false });
     const closeErrors = await getState().mcp.close();
     for (const { clientName, error } of closeErrors) {
       print.error(

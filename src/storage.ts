@@ -705,6 +705,15 @@ export function loadSessionHistory(sessionStartDate: number) {
   });
 }
 
+export function hasSessionHistory(sessionStartDate: number) {
+  return runValue("check the session history", () => {
+    const row = getDatabase()
+      .prepare("SELECT 1 FROM session_history WHERE session_start_date = ?")
+      .get(sessionStartDate);
+    return row !== undefined;
+  });
+}
+
 export function listSavedSessions() {
   return runValue("list the saved sessions", () =>
     getDatabase()

@@ -1,10 +1,10 @@
 import { mailPrint } from "./printing.ts";
-import { registerSession, startSessionHeartbeat } from "./sessions.ts";
 import {
-  deleteSessionRecord,
-  listNewMail,
-  setLastReadMailId,
-} from "./storage.ts";
+  endSession,
+  registerSession,
+  startSessionHeartbeat,
+} from "./sessions.ts";
+import { listNewMail, setLastReadMailId } from "./storage.ts";
 import { getState } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1_000;
@@ -12,12 +12,9 @@ const POLL_INTERVAL_MS = 1_000;
 export function initInbox() {
   const { sessionId } = getState().session;
   registerSession(sessionId);
-  const stopHeartbeat = startSessionHeartbeat(sessionId);
+  startSessionHeartbeat(sessionId);
 
-  process.once("exit", () => {
-    stopHeartbeat();
-    deleteSessionRecord(sessionId);
-  });
+  process.once("exit", () => endSession({ isTyped: false }));
 }
 
 export function stageMail(sessionId: string) {

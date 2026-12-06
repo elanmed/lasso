@@ -1,11 +1,18 @@
-import { getState } from "./state.ts";
+import { actions, getState } from "./state.ts";
 import { processDeps } from "./deps.ts";
 import {
+  deleteSessionRecord,
+  hasSessionHistory,
   insertSession,
   listSessionRecords,
   updateSessionHeartbeat,
   type SessionRecord,
 } from "./storage.ts";
+import {
+  printSessionStartDate,
+  streamingSupportedWithSpacing,
+} from "./printing.ts";
+import { stopAllProcesses } from "./supervisor.ts";
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
 const LIVENESS_WINDOW_MS = 60_000;
@@ -71,9 +78,30 @@ export function startSessionHeartbeat(sessionId: string) {
     if (updateSessionHeartbeat(sessionId, Date.now())) return;
 
     clearInterval(timer);
+    actions.session.setHeartbeatTimeout(null);
   }, HEARTBEAT_INTERVAL_MS);
+  actions.session.setHeartbeatTimeout(timer);
 
   return () => {
     clearInterval(timer);
+    actions.session.setHeartbeatTimeout(null);
   };
+}
+
+export function endSession({ isTyped }: { isTyped: boolean }) {
+  const { sessionId, sessionStartDate, hasEnded, heartbeatTimeout } =
+    getState().session;
+  if (hasEnded) return;
+  actions.session.setHasEnded(true);
+
+  if (heartbeatTimeout !== null) {
+    clearInterval(heartbeatTimeout);
+    actions.session.setHeartbeatTimeout(null);
+  }
+  deleteSessionRecord(sessionId);
+  stopAllProcesses();
+
+  if (hasSessionHistory(sessionStartDate) === true) {
+    streamingSupportedWithSpacing(isTyped, () => printSessionStartDate());
+  }
 }

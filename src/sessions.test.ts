@@ -1,16 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import {
+  endSession,
   listSessions,
   registerSession,
   startSessionHeartbeat,
 } from "./sessions.ts";
-import { actions } from "./state.ts";
+import { actions, getState } from "./state.ts";
+import { listProcesses } from "./supervisor.ts";
+import { insertSessionHistoryMessages } from "./storage.ts";
 import {
+  BLUE,
+  mockBackgroundSpawn,
+  mockClearInterval,
   mockFailingDatabase,
+  mockProcessKill,
   mockSetInterval,
   mockStdoutWrites,
   setupTestContext,
+  startBackgroundProcess,
   testProcessEnv,
   RED,
   RESET,
@@ -151,6 +159,92 @@ describe("sessions", () => {
       ]);
       assert.deepStrictEqual(cleared, [1]);
       stopHeartbeat();
+    });
+  });
+
+  describe("endSession", () => {
+    it("removes the session from the registry", () => {
+      registerSession("test-uuid");
+
+      endSession({ isTyped: false });
+
+      assert.deepStrictEqual(listSessions(), []);
+    });
+
+    it("stops the heartbeat", () => {
+      const callbacks = mockSetInterval();
+      mockClearInterval(callbacks);
+      registerSession("test-uuid");
+      startSessionHeartbeat("test-uuid");
+
+      endSession({ isTyped: false });
+
+      assert.deepStrictEqual(callbacks, []);
+      assert.strictEqual(getState().session.heartbeatTimeout, null);
+    });
+
+    it("kills the session's background processes", () => {
+      mockBackgroundSpawn({ pid: 4_242 });
+      const signals = mockProcessKill();
+      registerSession("test-uuid");
+      startBackgroundProcess("sleep 10");
+
+      endSession({ isTyped: false });
+
+      assert.deepStrictEqual(listProcesses(), []);
+      assert.deepStrictEqual(signals, [
+        { pid: -4_242, signal: 15 },
+        { pid: -4_242, signal: 9 },
+      ]);
+    });
+
+    it("prints the resume hint when the session has history", () => {
+      mock.restoreAll();
+      setupTestContext({ now: 42_000 });
+      const getWrites = mockStdoutWrites();
+      insertSessionHistoryMessages({
+        sessionStartDate: 42_000,
+        sessionId: "test-uuid",
+        messages: [{ role: "user", content: "hello" }],
+        transcript: [],
+      });
+
+      endSession({ isTyped: false });
+
+      assert.deepStrictEqual(getWrites(), [
+        "\n",
+        `${BLUE}Resume this session with /resume 42000${RESET}\n`,
+        "\n",
+      ]);
+    });
+
+    it("prints nothing when the session never wrote history", () => {
+      const getWrites = mockStdoutWrites();
+
+      endSession({ isTyped: false });
+
+      assert.deepStrictEqual(getWrites(), []);
+    });
+
+    it("does nothing the second time it is called", () => {
+      mock.restoreAll();
+      setupTestContext({ now: 42_000 });
+      const getWrites = mockStdoutWrites();
+      insertSessionHistoryMessages({
+        sessionStartDate: 42_000,
+        sessionId: "test-uuid",
+        messages: [{ role: "user", content: "hello" }],
+        transcript: [],
+      });
+
+      endSession({ isTyped: false });
+      endSession({ isTyped: false });
+
+      assert.deepStrictEqual(getWrites(), [
+        "\n",
+        `${BLUE}Resume this session with /resume 42000${RESET}\n`,
+        "\n",
+      ]);
     });
   });
 });

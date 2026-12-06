@@ -70,6 +70,8 @@ interface SessionState {
   savedSessions: SavedSession[];
   sessionStartDate: number;
   sessionId: string;
+  hasEnded: boolean;
+  heartbeatTimeout: ReturnType<typeof setInterval> | null;
 }
 
 export interface RequestInputTokens {
@@ -163,6 +165,8 @@ const createInitialState = (): State => ({
     savedSessions: [],
     sessionStartDate: Date.now(),
     sessionId: processDeps.env.get("LASSO_SESSION_ID") ?? getShortId(),
+    hasEnded: false,
+    heartbeatTimeout: null,
   },
   conversation: {
     messages: [],
@@ -278,6 +282,12 @@ export const actions = {
   session: {
     setSavedSessions(savedSessions: SavedSession[]) {
       state.session.savedSessions = savedSessions;
+    },
+    setHasEnded(hasEnded: boolean) {
+      state.session.hasEnded = hasEnded;
+    },
+    setHeartbeatTimeout(timeout: ReturnType<typeof setInterval> | null) {
+      state.session.heartbeatTimeout = timeout;
     },
   },
   conversation: {

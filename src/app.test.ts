@@ -12,7 +12,7 @@ import { actions, getState } from "./state.ts";
 import { parseFrontMatter } from "./utils.ts";
 import { sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
-import { loadSessionHistory } from "./storage.ts";
+import { insertSessionHistoryMessages, loadSessionHistory } from "./storage.ts";
 import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
 import {
   getContextFilesStr,
@@ -1980,7 +1980,7 @@ second
         await assert.rejects(inputPromise, /process.exit called/);
       });
 
-      it("prints session start date when exiting", async () => {
+      it("exits without the resume hint when the session has no history", async () => {
         mock.restoreAll();
         setupTestContext({ now: 42_000 });
         getWrites = mockStdoutWrites();
@@ -1996,6 +1996,30 @@ second
         await assert.rejects(inputPromise, /process.exit called/);
         assert.strictEqual(getState().terminal.loadingStateTimeout, null);
         assert.strictEqual(getState().terminal.loadingStateFrameIdx, 0);
+        assert.deepStrictEqual(getWrites(), [
+          "\n",
+          `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
+        ]);
+      });
+
+      it("prints the resume hint when exiting a session with history", async () => {
+        mock.restoreAll();
+        setupTestContext({ now: 42_000 });
+        getWrites = mockStdoutWrites();
+        mockProcessExit();
+        insertSessionHistoryMessages({
+          sessionStartDate: 42_000,
+          sessionId: "test-uuid",
+          messages: [{ role: "user", content: "hello" }],
+          transcript: [],
+        });
+        const rl = setupSigIntPrompt(["yes"]);
+        actions.terminal.resetStdout();
+        const inputPromise = resolveNextInput({ isFirstInput: false });
+        rl.emit("SIGINT");
+
+        await assert.rejects(inputPromise, /process.exit called/);
+
         assert.deepStrictEqual(getWrites(), [
           "\n",
           `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
@@ -2021,8 +2045,6 @@ second
         assert.deepStrictEqual(getWrites(), [
           "\n",
           `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
-          `${BLUE}Resume this session with /resume 42000${RESET}\n`,
-          "\n",
         ]);
       });
 
@@ -2045,9 +2067,6 @@ second
         assert.deepStrictEqual(getWrites(), [
           "\n",
           `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
-          "\n",
-          `${BLUE}Resume this session with /resume 42000${RESET}\n`,
-          "\n",
         ]);
       });
     });

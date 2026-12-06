@@ -8,6 +8,7 @@ import {
   deleteSessionRecord,
   insertMail,
   insertSession,
+  hasSessionHistory,
   insertSessionHistoryMessages,
   insertUsageEntry,
   listNewMail,
@@ -830,6 +831,44 @@ describe("storage", () => {
       );
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to save the session history. Error: database is locked${RESET}\n`,
+      ]);
+    });
+  });
+
+  describe("hasSessionHistory", () => {
+    it("is false when the session never wrote its history", () => {
+      assert.strictEqual(hasSessionHistory(1_000), false);
+    });
+
+    it("is true once the session's history is written", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "test-uuid",
+        messages: [{ role: "user", content: "hello" }],
+        transcript: [],
+      });
+
+      assert.strictEqual(hasSessionHistory(1_000), true);
+    });
+
+    it("is false for a start date that holds no history", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "test-uuid",
+        messages: [{ role: "user", content: "hello" }],
+        transcript: [],
+      });
+
+      assert.strictEqual(hasSessionHistory(2_000), false);
+    });
+
+    it("returns null and prints the error when the database fails", () => {
+      const getWrites = mockStdoutWrites();
+      mockFailingDatabase();
+
+      assert.strictEqual(hasSessionHistory(1_000), null);
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}\u203c Failed to check the session history. Error: database is locked${RESET}\n`,
       ]);
     });
   });

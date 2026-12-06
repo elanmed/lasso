@@ -40,14 +40,13 @@ import {
   startInitializingLoadingState,
   printNewline,
   stopLoadingState,
-  printSessionStartDate,
-  streamingSupportedWithSpacing,
   createFencePrint,
   printPromptFence,
   erasePromptFence,
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
 import { deleteExpiredWebpageFiles } from "./session.ts";
+import { endSession } from "./sessions.ts";
 import { deleteExpiredSessionHistory, listSavedSessions } from "./storage.ts";
 import { appendConversation } from "./conversation.ts";
 import { initStateFromConfig, initStateFirst } from "./config.ts";
@@ -690,7 +689,7 @@ async function exitSession({ isTyped = false }: SpacingOpts = {}) {
   const rl = getState().terminal.rl;
   assertAtBuildtime(rl !== null);
   rl.close();
-  streamingSupportedWithSpacing(isTyped, () => printSessionStartDate());
+  endSession({ isTyped });
   const closeErrors = await getState().mcp.close();
   for (const { clientName, error } of closeErrors) {
     print.error(
