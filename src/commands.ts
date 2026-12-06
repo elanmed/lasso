@@ -65,7 +65,7 @@ import {
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
 import { appendConversation } from "./conversation.ts";
-import { resumeFromSession, startNewSession } from "./session.ts";
+import { startNewSession, switchToSession } from "./session.ts";
 import { listSessionHistoriesWithPreviews } from "./storage.ts";
 import {
   printMissingConfigWarnings,
@@ -867,7 +867,11 @@ export function resume(args: string) {
     ) {
       continue;
     }
-    const success = resumeFromSession(sessionStartDate);
+    const success = switchToSession({
+      sessionStartDate,
+      sessionId: savedSession.sessionId,
+      isTyped: true,
+    });
     if (success) {
       print.doing("Resuming session: ", { appendNewline: false });
       print.infoSubtle(String(sessionStartDate));

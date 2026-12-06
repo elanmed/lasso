@@ -11,9 +11,22 @@ import { getWebpagesDir } from "./paths.ts";
 import { print, errorWithSpacing } from "./printing.ts";
 import { listSavedSessions, loadSessionHistory } from "./storage.ts";
 import { beginConversation, restoreConversation } from "./conversation.ts";
-import { endSession, startSession } from "./sessions.ts";
+import { endSession, isSessionAlive, startSession } from "./sessions.ts";
 
-export function resumeFromSession(sessionStartDate: number) {
+export function switchToSession({
+  sessionStartDate,
+  sessionId,
+  isTyped,
+}: {
+  sessionStartDate: number;
+  sessionId: string;
+  isTyped: boolean;
+}) {
+  if (sessionStartDate === getState().session.sessionStartDate) {
+    print.error(`Already in session ${String(sessionStartDate)}`);
+    return false;
+  }
+
   const history = loadSessionHistory(sessionStartDate);
   if (history === null) {
     errorWithSpacing(() => {
@@ -24,8 +37,22 @@ export function resumeFromSession(sessionStartDate: number) {
     return false;
   }
 
+  if (isSessionAlive(sessionId)) {
+    print.error(
+      `Session ${String(sessionStartDate)} is running as ${sessionId}`,
+    );
+    return false;
+  }
+
+  endSession({ isTyped });
+  actions.session.setSessionId(sessionId);
+  actions.session.setSessionStartDate(sessionStartDate);
+  actions.session.setHasEnded(false);
+  actions.session.setHeartbeatTimeout(null);
+  actions.session.setSavedSessions(listSavedSessions() ?? []);
   restoreConversation(history);
   actions.usage.setRequestInputTokensStale(true);
+  startSession();
   return true;
 }
 

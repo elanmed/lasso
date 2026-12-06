@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import {
   deleteExpiredWebpageFiles,
-  resumeFromSession,
   startNewSession,
+  switchToSession,
 } from "./session.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import {
+  addSessionRow,
   mockBackgroundSpawn,
   mockProcessKill,
   mockShortId,
@@ -21,14 +22,18 @@ import {
 } from "./test-helpers.ts";
 import { fsDeps } from "./deps.ts";
 import {
+  insertMail,
+  listNewMail,
+  listSavedSessions,
   loadSessionHistory,
   replaceSessionHistory,
   replaceSessionMessagesAndSummaries,
 } from "./storage.ts";
 import { listProcesses } from "./supervisor.ts";
+import { appendConversation } from "./conversation.ts";
 import { listSessions, registerSession } from "./sessions.ts";
 
-describe("resumeFromSession", () => {
+describe("switchToSession", () => {
   afterEach(() => {
     mock.restoreAll();
   });
@@ -54,7 +59,11 @@ describe("resumeFromSession", () => {
     });
     actions.usage.setRequestInputTokens(100);
 
-    const result = resumeFromSession(1_000);
+    const result = switchToSession({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      isTyped: false,
+    });
 
     assert.strictEqual(result, true);
     assert.deepStrictEqual(getState().conversation.messages, [
@@ -76,7 +85,11 @@ describe("resumeFromSession", () => {
   it("prints the error and returns false when the session has no rows", () => {
     const getWrites = mockStdoutWrites();
 
-    const result = resumeFromSession(1_000);
+    const result = switchToSession({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      isTyped: false,
+    });
 
     assert.strictEqual(result, false);
     assert.deepStrictEqual(getWrites(), [
@@ -84,6 +97,249 @@ describe("resumeFromSession", () => {
       "\n",
     ]);
     assert.deepStrictEqual(getState().conversation.messages, []);
+  });
+});
+
+describe("switchToSession identity", () => {
+  beforeEach(() => {
+    setupTestContext({ now: 42_000 });
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("leaves the process in the session it resumed", () => {
+    mockShortId("arriving-session-id");
+    const arrivingSessionId = getState().session.sessionId;
+    replaceSessionHistory({
+      sessionStartDate: 42_000,
+      sessionId: arrivingSessionId,
+      messages: [{ role: "user", content: "mine" }],
+      summaries: [],
+      transcript: [{ timestamp: 1, role: "user", message: "mine" }],
+    });
+    registerSession(arrivingSessionId);
+    replaceSessionHistory({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+    });
+
+    const result = switchToSession({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      isTyped: false,
+    });
+
+    assert.strictEqual(result, true);
+    assert.strictEqual(getState().session.sessionId, "saved-session");
+    assert.strictEqual(getState().session.sessionStartDate, 1_000);
+    assert.deepStrictEqual(listSessions(), [
+      {
+        sessionId: "saved-session",
+        cwd: "/test-cwd",
+        parentSessionId: null,
+        lastAliveAt: 42_000,
+        isAlive: true,
+        prompt: null,
+        isReadOnly: false,
+        unreadMailCount: 0,
+      },
+    ]);
+  });
+
+  it("writes the resumed conversation in one place after the next message", () => {
+    const arrivingSessionId = getState().session.sessionId;
+    replaceSessionHistory({
+      sessionStartDate: 42_000,
+      sessionId: arrivingSessionId,
+      messages: [{ role: "user", content: "mine" }],
+      summaries: [],
+      transcript: [{ timestamp: 1, role: "user", message: "mine" }],
+    });
+    registerSession(arrivingSessionId);
+    replaceSessionHistory({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+    });
+
+    switchToSession({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      isTyped: false,
+    });
+    appendConversation({
+      messages: [{ role: "user", content: "next" }],
+      transcript: [{ timestamp: 2, role: "user", message: "next" }],
+    });
+
+    assert.deepStrictEqual(loadSessionHistory(1_000), {
+      messages: [
+        { role: "user", content: "hello" },
+        { role: "user", content: "next" },
+      ],
+      summaries: [],
+      transcript: [
+        { timestamp: 0, role: "user", message: "hello" },
+        { timestamp: 2, role: "user", message: "next" },
+      ],
+    });
+    assert.deepStrictEqual(
+      listSavedSessions()?.map(({ sessionStartDate }) => sessionStartDate),
+      [42_000, 1_000],
+    );
+    assert.deepStrictEqual(loadSessionHistory(42_000), {
+      messages: [{ role: "user", content: "mine" }],
+      summaries: [],
+      transcript: [{ timestamp: 1, role: "user", message: "mine" }],
+    });
+  });
+
+  it("refuses a session that is live in another process", () => {
+    const arrivingSessionId = getState().session.sessionId;
+    mock.method(Date, "now", () => 42_000);
+    addSessionRow({
+      sessionId: "other-process-session",
+      cwd: "/other",
+      startedAt: 1_000,
+      lastAliveAt: 42_000,
+      parentSessionId: null,
+    });
+    replaceSessionHistory({
+      sessionStartDate: 1_000,
+      sessionId: "other-process-session",
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [],
+    });
+    const getWrites = mockStdoutWrites();
+
+    const result = switchToSession({
+      sessionStartDate: 1_000,
+      sessionId: "other-process-session",
+      isTyped: false,
+    });
+
+    assert.strictEqual(result, false);
+    assert.strictEqual(getState().session.sessionId, arrivingSessionId);
+    assert.deepStrictEqual(getWrites(), [
+      `${RED}‼ Session 1000 is running as other-process-session${RESET}\n`,
+    ]);
+  });
+
+  it("refuses the session it is already in", () => {
+    const arrivingSessionId = getState().session.sessionId;
+    registerSession(arrivingSessionId);
+    replaceSessionHistory({
+      sessionStartDate: 42_000,
+      sessionId: arrivingSessionId,
+      messages: [{ role: "user", content: "mine" }],
+      summaries: [],
+      transcript: [],
+    });
+    const getWrites = mockStdoutWrites();
+
+    const result = switchToSession({
+      sessionStartDate: 42_000,
+      sessionId: arrivingSessionId,
+      isTyped: false,
+    });
+
+    assert.strictEqual(result, false);
+    assert.deepStrictEqual(getWrites(), [
+      `${RED}‼ Already in session 42000${RESET}\n`,
+    ]);
+  });
+
+  it("keeps the queued messages", () => {
+    const arrivingSessionId = getState().session.sessionId;
+    registerSession(arrivingSessionId);
+    replaceSessionHistory({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [],
+    });
+    actions.terminal.setEditorInputValue("second message\n");
+
+    switchToSession({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      isTyped: false,
+    });
+
+    assert.strictEqual(
+      getState().terminal.editorInputValue,
+      "second message\n",
+    );
+  });
+
+  it("kills the background processes of the session it leaves", () => {
+    const arrivingSessionId = getState().session.sessionId;
+    mockBackgroundSpawn({ pid: 4_242 });
+    const signals = mockProcessKill();
+    registerSession(arrivingSessionId);
+    startBackgroundProcess("sleep 10");
+    replaceSessionHistory({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [],
+    });
+
+    switchToSession({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      isTyped: false,
+    });
+
+    assert.deepStrictEqual(listProcesses(), []);
+    assert.deepStrictEqual(signals, [
+      { pid: -4_242, signal: 15 },
+      { pid: -4_242, signal: 9 },
+    ]);
+  });
+
+  it("delivers the mail addressed to the session it resumed", () => {
+    const arrivingSessionId = getState().session.sessionId;
+    registerSession(arrivingSessionId);
+    replaceSessionHistory({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [],
+    });
+    insertMail({
+      senderSessionId: "sender-session",
+      recipients: ["saved-session"],
+      body: "for the resumed session",
+      createdAt: 1_500,
+    });
+
+    switchToSession({
+      sessionStartDate: 1_000,
+      sessionId: "saved-session",
+      isTyped: false,
+    });
+
+    assert.deepStrictEqual(listNewMail("saved-session"), [
+      {
+        id: 1,
+        senderSessionId: "sender-session",
+        recipients: ["saved-session"],
+        body: "for the resumed session",
+        createdAt: 1_500,
+      },
+    ]);
   });
 });
 

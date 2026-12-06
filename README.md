@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~10,400 lines of source code, ~23,200 lines of tests
+- **Minimal**: ~10,400 lines of source code, ~23,400 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -26,7 +26,7 @@ _A minimal agent harness to rein in your llm_
 - **Modes**: `--mode oneshot` runs one task non-interactively, `--mode listen` answers Mail, and `interactive` is the default
 - **Token usage tracking**: Track spending per model within a configurable time window
 - **Context compaction**: Conversations are compacted near 95% of the context window
-- **Session history**: Transcripts are persisted per session and past sessions can be resumed with `/resume`
+- **Session history**: Transcripts are persisted per session and `/resume` switches the running session to a past one, keeping its id, mail address and history
 - **Keymaps**: Customizable shortcuts for executing builtin and custom slash commands
 
 ## Installation

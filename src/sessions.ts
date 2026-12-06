@@ -63,6 +63,14 @@ export function listSessions(): SessionSummary[] | null {
   return records.map((record) => toSessionSummary(record, now));
 }
 
+export function isSessionAlive(sessionId: string) {
+  const sessions = listSessions();
+  if (sessions === null) return false;
+  return sessions.some(
+    (session) => session.sessionId === sessionId && session.isAlive,
+  );
+}
+
 export function toSessionSummary(
   record: SessionRecord,
   now: number,
