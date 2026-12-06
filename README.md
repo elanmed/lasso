@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~10,400 lines of source code, ~23,400 lines of tests
+- **Minimal**: ~10,400 lines of source code, ~23,500 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -222,7 +222,7 @@ keymaps:
   history:
     name: "o"
     ctrl: true
-  clear:
+  new:
     name: "x"
     ctrl: true
 ```
@@ -335,7 +335,7 @@ Slash commands are triggered with `/command` at the prompt.
 | --------------- | -------------------------------------------------------------------------------------------------------------------------- |
 | `/edit`         | Call the `edit` keymap                                                                                                     |
 | `/editpage`     | View the current editor input in a pager                                                                                   |
-| `/new`          | End this session and start a new one, leaving the old one resumable                                                    |
+| `/new`          | End this session and start a new one, leaving the old one resumable                                                        |
 | `/history`      | View chat history in a pager, oldest first and opened at the newest entry                                                   |
 | `/mail`         | View the mail this session sent and received in a pager, oldest first and opened at the newest note                         |
 | `/lastresponse` | View the latest assistant response in a pager                                                                              |
