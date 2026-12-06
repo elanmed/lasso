@@ -39,7 +39,7 @@ export function listSubagents(): SubagentSummary[] | null {
     .map((record) => {
       const process = processes.get(record.pid);
       return {
-        ...toSessionSummary(record, now),
+        ...toSessionSummary(record, now, currentSessionId),
         process:
           process === undefined
             ? null

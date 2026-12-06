@@ -10,6 +10,7 @@ import { actions, getState } from "./state.ts";
 import { listProcesses } from "./supervisor.ts";
 import { insertSessionHistoryMessages } from "./storage.ts";
 import {
+  addSessionRow,
   BLUE,
   mockBackgroundSpawn,
   mockClearInterval,
@@ -46,6 +47,7 @@ describe("sessions", () => {
           parentSessionId: null,
           lastAliveAt: 1_000,
           isAlive: true,
+          isSelf: true,
           prompt: null,
           isReadOnly: false,
           unreadMailCount: 0,
@@ -67,6 +69,7 @@ describe("sessions", () => {
           parentSessionId: null,
           lastAliveAt: 1_000,
           isAlive: true,
+          isSelf: true,
           prompt: "port the parser",
           isReadOnly: true,
           unreadMailCount: 0,
@@ -89,6 +92,44 @@ describe("sessions", () => {
           parentSessionId: "parent-session",
           lastAliveAt: 1_000,
           isAlive: true,
+          isSelf: true,
+          prompt: null,
+          isReadOnly: false,
+          unreadMailCount: 0,
+        },
+      ]);
+    });
+
+    it("marks the caller's own row and no other", () => {
+      mock.method(Date, "now", () => 1_000);
+      registerSession("test-uuid");
+      addSessionRow({
+        sessionId: "other-uuid",
+        cwd: "/other-cwd",
+        startedAt: 1_000,
+        lastAliveAt: 1_000,
+        parentSessionId: null,
+      });
+
+      assert.deepStrictEqual(listSessions(), [
+        {
+          sessionId: "test-uuid",
+          cwd: "/test-cwd",
+          parentSessionId: null,
+          lastAliveAt: 1_000,
+          isAlive: true,
+          isSelf: true,
+          prompt: null,
+          isReadOnly: false,
+          unreadMailCount: 0,
+        },
+        {
+          sessionId: "other-uuid",
+          cwd: "/other-cwd",
+          parentSessionId: null,
+          lastAliveAt: 1_000,
+          isAlive: true,
+          isSelf: false,
           prompt: null,
           isReadOnly: false,
           unreadMailCount: 0,
@@ -109,6 +150,7 @@ describe("sessions", () => {
           parentSessionId: null,
           lastAliveAt: 1_000,
           isAlive: false,
+          isSelf: true,
           prompt: null,
           isReadOnly: false,
           unreadMailCount: 0,
@@ -134,6 +176,7 @@ describe("sessions", () => {
           parentSessionId: null,
           lastAliveAt: 20_000,
           isAlive: true,
+          isSelf: true,
           prompt: null,
           isReadOnly: false,
           unreadMailCount: 0,

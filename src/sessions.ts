@@ -24,6 +24,7 @@ export interface SessionSummary {
   parentSessionId: string | null;
   lastAliveAt: number;
   isAlive: boolean;
+  isSelf: boolean;
   prompt: string | null;
   isReadOnly: boolean;
   unreadMailCount: number;
@@ -75,7 +76,10 @@ export function listSessions(): SessionSummary[] | null {
   if (records === null) return null;
 
   const now = Date.now();
-  return records.map((record) => toSessionSummary(record, now));
+  const currentSessionId = getState().session.sessionId;
+  return records.map((record) =>
+    toSessionSummary(record, now, currentSessionId),
+  );
 }
 
 export function isSessionAlive(sessionId: string) {
@@ -89,6 +93,7 @@ export function isSessionAlive(sessionId: string) {
 export function toSessionSummary(
   record: SessionRecord,
   now: number,
+  currentSessionId: string,
 ): SessionSummary {
   return {
     sessionId: record.sessionId,
@@ -96,6 +101,7 @@ export function toSessionSummary(
     parentSessionId: record.parentSessionId,
     lastAliveAt: record.lastAliveAt,
     isAlive: now - record.lastAliveAt < LIVENESS_WINDOW_MS,
+    isSelf: record.sessionId === currentSessionId,
     prompt: record.prompt,
     isReadOnly: record.isReadOnly,
     unreadMailCount: record.unreadMailCount,

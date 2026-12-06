@@ -1591,7 +1591,6 @@ export async function pageLiveSessions() {
     return;
   }
 
-  const currentSessionId = getState().session.sessionId;
   const liveSessions = sessions.filter(({ isAlive }) => isAlive);
   const unaliveSessions = sessions.filter(({ isAlive }) => !isAlive);
   const contentStr = [...liveSessions, ...unaliveSessions]
@@ -1602,11 +1601,12 @@ export async function pageLiveSessions() {
         parentSessionId,
         lastAliveAt,
         isAlive,
+        isSelf,
         prompt,
         isReadOnly,
         unreadMailCount,
       }) => {
-        const marker = sessionId === currentSessionId ? " (this session)" : "";
+        const marker = isSelf ? " (this session)" : "";
         return [
           `- **${sessionId}**${marker}`,
           `  - _task_: ${prompt ?? "none"}`,

@@ -1187,15 +1187,22 @@ three`,
       });
     });
 
-    it("returns the listed sessions as compact json", async () => {
+    it("returns the listed sessions as compact json with the caller's row marked", async () => {
       mock.method(Date, "now", () => 1_000);
       registerSession("test-uuid");
+      addSessionRow({
+        sessionId: "other-uuid",
+        cwd: "/other-cwd",
+        startedAt: 1_000,
+        lastAliveAt: 1_000,
+        parentSessionId: null,
+      });
 
       const result = await harnessTools.list_sessions.execute({}, {} as never);
 
       assert.deepStrictEqual(result, {
         content:
-          '[{"sessionId":"test-uuid","cwd":"/test-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true,"prompt":null,"isReadOnly":false,"unreadMailCount":0}]',
+          '[{"sessionId":"test-uuid","cwd":"/test-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true,"isSelf":true,"prompt":null,"isReadOnly":false,"unreadMailCount":0},{"sessionId":"other-uuid","cwd":"/other-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true,"isSelf":false,"prompt":null,"isReadOnly":false,"unreadMailCount":0}]',
         isError: false,
       });
     });
@@ -1605,7 +1612,7 @@ three`,
 
       assert.deepStrictEqual(result, {
         content:
-          '[{"sessionId":"child-session","cwd":"/child","parentSessionId":"test-uuid","lastAliveAt":0,"isAlive":true,"prompt":"port the parser","isReadOnly":true,"unreadMailCount":0,"process":null}]',
+          '[{"sessionId":"child-session","cwd":"/child","parentSessionId":"test-uuid","lastAliveAt":0,"isAlive":true,"isSelf":false,"prompt":"port the parser","isReadOnly":true,"unreadMailCount":0,"process":null}]',
         isError: false,
       });
     });

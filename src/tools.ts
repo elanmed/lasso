@@ -855,7 +855,7 @@ const mailAndSessionTools = {
   list_sessions: presented(
     tool({
       description:
-        "List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive",
+        "List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf",
       inputSchema: z.object({}),
       execute: () => {
         const sessions = listSessions();

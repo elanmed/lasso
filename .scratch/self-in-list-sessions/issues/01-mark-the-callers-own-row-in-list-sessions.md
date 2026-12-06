@@ -1,7 +1,7 @@
 # Mark the caller's own row in `list_sessions`
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -28,3 +28,7 @@ The `list_sessions` result marks which row is the calling **Session**, so an **A
 - `src/commands.ts` — `pageLiveSessions`
 - `src/tools.ts` — the tool description
 - `src/sessions.test.ts`, `src/tools.test.ts`, `src/commands.test.ts`
+
+## Comments
+
+2026-12-08 — Implemented. `SessionSummary.isSelf` is set by `toSessionSummary` from the caller's id, which it now takes as a required third argument beside `now`; `listSessions()` supplies `getState().session.sessionId` and `listSubagents()` supplies the same, so a child row is always `false`. `pageLiveSessions()` dropped its `currentSessionId` const and reads the flag for its marker. The `list_sessions` description says the caller's row is marked. Tests: `sessions.test.ts` gains a two-record case for the flag beside `isSelf` added to the existing expectations; the `list_sessions` case asserts `isSelf: true` on the caller's row and `false` on a second one; `list_subagents`' json expectation carries the `false`. The description's extra 44 characters moved every hardcoded prompt count in `tokens`, `compaction`, `turn`, `printing` and `commands` tests, and the tools pager's `list_sessions` token count from 66 to 81. Counts re-read: source ~10,400, tests ~23,600.

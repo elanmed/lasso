@@ -1537,9 +1537,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 2955,
+        value: 2970,
         stale: true,
-        charLength: 8868,
+        charLength: 8912,
       });
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
       assert.deepStrictEqual(getWrites(), [
@@ -1603,10 +1603,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,968 (2.32% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,982 (2.331% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,566
+- Harness and MCP tools: 1,580
 - Base system prompt: 1,387
 - Skill descriptions: 1
 `,
@@ -1626,8 +1626,8 @@ second
         `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 5
 - Context files: 1
-- Harness and MCP tools: 790
-- Base system prompt: 700
+- Harness and MCP tools: 794
+- Base system prompt: 696
 - Skill descriptions: 0
 `,
         "\n",
@@ -1640,10 +1640,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,968 (29.69% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,982 (29.84% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 1,566
+- Harness and MCP tools: 1,580
 - Base system prompt: 1,387
 - Skill descriptions: 1
 `,
@@ -3374,7 +3374,7 @@ editor input
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
-- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
+- **[lasso] list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
 - **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
 - **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
@@ -3420,7 +3420,7 @@ editor input
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
-- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
+- **[lasso] list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
 - **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
 - **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
@@ -3468,7 +3468,7 @@ editor input
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
-- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
+- **[lasso] list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
 - **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
 - **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
@@ -4573,7 +4573,7 @@ editor input
 - **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
 - **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
 - **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
-- **[lasso] list_sessions** _(66 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive
+- **[lasso] list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
 - **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
 - **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
 - **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
@@ -5172,10 +5172,10 @@ log content
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 2,953 (29.54% of context window)${RESET}\n`,
+          `${BLUE}Token count: 2,967 (29.69% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
-- Harness and MCP tools: 1,566
+- Harness and MCP tools: 1,580
 - Base system prompt: 1,387
 - Skill descriptions: 0
 `,
@@ -5347,7 +5347,7 @@ commands diff
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert.strictEqual(warningWrite, getContextOverheadWarning("72.99%"));
+        assert.strictEqual(warningWrite, getContextOverheadWarning("73%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -5401,7 +5401,7 @@ commands diff
 `,
         );
         assert.notStrictEqual(
-          getWrites().indexOf(getContextOverheadWarning("72.99%")),
+          getWrites().indexOf(getContextOverheadWarning("73%")),
           -1,
         );
       });
