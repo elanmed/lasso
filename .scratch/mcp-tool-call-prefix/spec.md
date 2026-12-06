@@ -4,6 +4,8 @@ A **Tool** that an MCP server supplies prints as `⚙ [mcp] mcp_tool: {"a":1}`. 
 
 So the prefix names the server: `⚙ [context7] mcp_tool: {"a":1}`.
 
+**Superseded.** This spec was built in `ba2af26` and is now retired by [tool names that two MCP servers both supply](../mcp-tool-name-collisions/spec.md), which namespaces every MCP tool as `tool__server` and makes both the label and its `[unknown-mcp]` fallback say what the name already says. The code described below is removed; the reasoning stays as the record of what was tried first.
+
 ## The label
 
 The shape stays as it is — gear, bracketed label, bare tool name, the call's input as compact JSON in grey. `[context7]` and `[mcp]` differ by one string, so the expectation in `src/tools.test.ts` moves by one string too, and the bracket reads the same way as the `[${model}] ${prompt}` that `launch_subagent` prints.
