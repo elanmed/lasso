@@ -7,6 +7,7 @@ import {
   cancelPendingQuestionForEditor,
   cancelPendingQuestionForMail,
   initSigInt,
+  newCommand,
 } from "./commands.ts";
 import { actions, getState } from "./state.ts";
 import { parseFrontMatter } from "./utils.ts";
@@ -45,6 +46,7 @@ import {
   getTestRl,
   makeAbortError,
   mockReadlineQuestionResults,
+  mockShortId,
   RED,
   mockSetInterval,
   mockClearInterval,
@@ -1841,6 +1843,31 @@ second
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "first\n" },
         ]);
+      });
+
+      it("sends a queued message into the session a switch moved to", async () => {
+        actions.terminal.setEditorInputValue("queued\n");
+        actions.conversation.setMessages([{ role: "user", content: "old" }]);
+        mockShortId("new-session-id");
+        mock.method(Date, "now", () => 5_000);
+
+        newCommand();
+
+        assert.deepStrictEqual(
+          await resolveNextInput({ isFirstInput: false }),
+          {
+            type: "input",
+            value: "queued\n",
+          },
+        );
+        assert.strictEqual(getState().session.sessionId, "new-session-id");
+        assert.strictEqual(getState().session.sessionStartDate, 5_000);
+        assert.deepStrictEqual(loadSessionHistory(5_000), {
+          messages: [],
+          summaries: [],
+          transcript: [{ timestamp: 5_000, role: "user", message: "queued\n" }],
+        });
+        assert.deepStrictEqual(getState().conversation.messages, []);
       });
 
       it("drains queued editor messages across iterations", async () => {
