@@ -13,8 +13,8 @@ The software around an **Agent** that connects it to the user and supplies instr
 ## Sessions and conversation history
 
 **Session**:
-One run of Lasso. A running session is listed in the **Session registry** and reachable by **Mail**; its **Conversation** and **Transcript** persist, so a later **Session** can resume from them.
-_Avoid_: Process, instance
+The identity that owns a **Conversation**, a **Transcript**, a session ID, a start date and a **Mail** address, and holds one row in the **Session registry**. A process hosts one **Session** at a time and switches to another on `/new` or **Resume**, so a **Session** outlives the process that started it and is not the same thing as a run of Lasso.
+_Avoid_: Process, instance, run
 
 **Session registry**:
 The machine-wide record of live **Sessions**, where one **Session** finds another to send **Mail** to or to delegate to. A session that stops heartbeating drops out of it.
@@ -24,8 +24,8 @@ _Avoid_: Process table, session store
 A **Session** that runs one task and exits rather than waiting for input: the task arrives on stdin and only the answer is written to stdout.
 
 **Resume**:
-Starting a new **Session** seeded with a prior **Session**'s **Conversation**, **Transcript**, and summaries; the new session has its own session ID.
-_Avoid_: Restore, reopen
+Switching the process to an earlier **Session**, so its **Conversation**, **Transcript** and summaries become the live ones and its session ID becomes the process's **Mail** address; nothing is copied, so that **Session** keeps one history. Contrast `/new`, which switches to a **Session** that has none.
+_Avoid_: Restore, reopen, load
 
 **Conversation**:
 The active model-facing message history for a **Session**, including tool calls and results; older messages may be compacted into summaries.
@@ -76,11 +76,11 @@ Focused agent guidance the agent can load when relevant. Some directory-scoped *
 A capability the model can invoke during a response to perform an action or retrieve information.
 
 **Background process**:
-A command a **Tool** starts that outlives the turn, identified by its `pid`; the harness keeps its most recent output, reports whether it is still running, sends the **Session** that started it a **Mail** letter when it ends on its own, and kills it when the **Session** exits.
+A command a **Tool** starts that outlives the turn, identified by its `pid`; the harness keeps its most recent output, reports whether it is still running, sends the **Session** that started it a **Mail** letter when it ends on its own, and kills it when that **Session** ends, whether the process exits or switches to another **Session**.
 _Avoid_: Job, task, session
 
 **Subagent**:
-A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. Launching returns, immediately, a `pid` that the process tools accept and the child's **Session** id so the parent can address it by **Mail**; the child works on its task, then waits for messages, reports back by **Report**, and is stopped through the same `stop_process` that stops any **Background process**. No **Turn** of the parent stops it: only a stop, or the parent **Session**'s exit.
+A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. Launching returns, immediately, a `pid` that the process tools accept and the child's **Session** id so the parent can address it by **Mail**; the child works on its task, then waits for messages, reports back by **Report**, and is stopped through the same `stop_process` that stops any **Background process**. No **Turn** of the parent stops it: only a stop, or the parent **Session**'s end.
 _Avoid_: Worker
 
 **MCP server**:
