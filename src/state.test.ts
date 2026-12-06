@@ -11,6 +11,8 @@ import { defaultConfig, MISSING } from "./schemas.ts";
 import {
   makeFakeMcpClient,
   makeFakeRl,
+  makeMcpTool,
+  setMcpClients,
   setupTestContext,
   testProcessEnv,
 } from "./test-helpers.ts";
@@ -403,6 +405,21 @@ describe("state", () => {
   });
 
   describe("mcp settings", () => {
+    it("set-clients-and-tool-sets maps each tool name to its server", () => {
+      setMcpClients({
+        clients: {},
+        toolSets: {
+          context7: { search: makeMcpTool() },
+          linear: { search: makeMcpTool(), create_issue: makeMcpTool() },
+        },
+      });
+
+      assert.deepStrictEqual(getState().mcp.toolOwners, {
+        search: "linear",
+        create_issue: "linear",
+      });
+    });
+
     it("set-mcps", () => {
       assert.deepStrictEqual(getState().config.mcps, {});
       actions.config.setMcps({

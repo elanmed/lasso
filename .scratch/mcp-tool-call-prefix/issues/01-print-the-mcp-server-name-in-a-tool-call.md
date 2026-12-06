@@ -1,7 +1,7 @@
 # Print the MCP server's name in a tool call
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -26,3 +26,9 @@ A tool call that an MCP server supplies prints the server's config key instead o
 - `src/state.ts` — `McpState.toolOwners` and its write
 - `src/tools.ts` — the `presentToolCall` label
 - `src/tools.test.ts`
+
+## Comments
+
+`toolOwners` is filled inside `setClientsAndToolSets` rather than in `initMcpState`, so the map is derived from the same `toolSets` record that is stored and walks it in the same order `getMcpTools()` merges it. A tool name two servers both claim therefore reports the same server the model's merged tool came from, without the print path reproducing the merge rule.
+
+The two `presentToolCall` cases seed the map through `setMcpClients`, so the unowned case exercises an empty map rather than a reload that dropped the server mid-turn.

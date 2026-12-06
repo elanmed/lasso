@@ -1764,7 +1764,28 @@ describe("presentToolCall", () => {
     setupTestContext();
   });
 
-  it("prints the [mcp] prefix for mcp tool calls", async () => {
+  it("prints the mcp server's name for its tool calls", async () => {
+    const getWrites = mockStdoutWrites();
+    setMcpClients({
+      clients: {},
+      toolSets: { context7: { mcp_tool: makeMcpTool() } },
+    });
+
+    await presentToolCall(
+      {
+        toolCallId: "call-9",
+        toolName: "mcp_tool",
+        input: { a: 1 },
+      },
+      { toolCallDiffer: createToolCallDiffer() },
+    );
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚙ ${BOLD}[context7] mcp_tool${BOLD_RESET}: ${RESET}${GREY}{"a":1}${RESET}\n`,
+    ]);
+  });
+
+  it("prints the unknown-mcp prefix for a tool no server owns", async () => {
     const getWrites = mockStdoutWrites();
 
     await presentToolCall(
@@ -1777,7 +1798,7 @@ describe("presentToolCall", () => {
     );
 
     assert.deepStrictEqual(getWrites(), [
-      `${BLUE}⚙ ${BOLD}[mcp] mcp_tool${BOLD_RESET}: ${RESET}${GREY}{"a":1}${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}[unknown-mcp] mcp_tool${BOLD_RESET}: ${RESET}${GREY}{"a":1}${RESET}\n`,
     ]);
   });
 

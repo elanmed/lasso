@@ -52,6 +52,7 @@ export type MCPClients = Record<string, MCPClient>;
 export interface McpState {
   clients: MCPClients;
   toolSets: MCPToolSets;
+  toolOwners: Record<string, string>;
   close: () => Promise<McpCloseError[]>;
 }
 
@@ -243,6 +244,7 @@ const createInitialState = (): State => ({
   mcp: {
     clients: {},
     toolSets: {},
+    toolOwners: {},
     close: () => Promise.resolve([]),
   },
   abortControllers: {
@@ -515,6 +517,13 @@ export const actions = {
     setClientsAndToolSets(clients: MCPClients, toolSets: MCPToolSets) {
       state.mcp.clients = clients;
       state.mcp.toolSets = toolSets;
+      const toolOwners: Record<string, string> = {};
+      for (const [serverName, toolSet] of Object.entries(toolSets)) {
+        for (const toolName of Object.keys(toolSet)) {
+          toolOwners[toolName] = serverName;
+        }
+      }
+      state.mcp.toolOwners = toolOwners;
       state.mcp.close = async () => {
         const closeResults = await Promise.all(
           Object.entries(clients).map(async ([clientName, client]) => {
