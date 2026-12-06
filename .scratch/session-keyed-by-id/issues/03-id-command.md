@@ -4,12 +4,14 @@
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `/id` prints the current session id alone when the **Session** was not forked
-- [ ] `/id` prints the id followed by the fork source when it was
-- [ ] The fork source reaches state during `/fork` rather than being read back from the database
-- [ ] `/id` appears in the command table with its description, and in the keypress path the other no-argument commands use
-- [ ] Tests: the exact output for both shapes, asserted as whole strings
+- [x] `/id` prints the current session id alone when the **Session** was not forked
+- [x] `/id` prints the id followed by the fork source when it was
+- [x] The fork source reaches state during `/fork` rather than being read back from the database
+- [x] `/id` appears in the command table with its description, and in the keypress path the other no-argument commands use
+- [x] Tests: the exact output for both shapes, asserted as whole strings
 
 ## Comments
+
+Implemented as `printSessionId` in `commands.ts`, plus an `id` descriptor so `/id` is in the builtin list and its keypress path. It reads `sessionId` and `forkedFromSessionId` from state and prints `<id>` or `<id> (forked from <source>)`; the source reaches state through `beginSession`, one step after the registry row records it.

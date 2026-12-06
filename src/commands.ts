@@ -65,7 +65,7 @@ import {
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
 import { appendConversation } from "./conversation.ts";
-import { startNewSession, switchToSession } from "./session.ts";
+import { forkSession, startNewSession } from "./session.ts";
 import { listSessionHistoriesWithPreviews } from "./storage.ts";
 import {
   printMissingConfigWarnings,
@@ -257,7 +257,16 @@ export const slashCommandDescriptors = {
       typeCommandIfQuestionPending(rl, "tokens");
     },
   },
-  resume: {
+  id: {
+    onTyped: () => {
+      printSessionId();
+      return null;
+    },
+    onKeypress: ({ rl }) => {
+      typeCommandIfQuestionPending(rl, "id");
+    },
+  },
+  fork: {
     takesArgs: true,
     onTyped: async ({ args }) => {
       if (args === "") {
@@ -265,7 +274,7 @@ export const slashCommandDescriptors = {
         return null;
       }
 
-      const inputFromCommand = resume(args);
+      const inputFromCommand = fork(args);
       if (inputFromCommand !== null) {
         appendConversation({
           messages: [],
@@ -277,7 +286,7 @@ export const slashCommandDescriptors = {
       return inputFromCommand;
     },
     onKeypress: ({ rl }) => {
-      typeCommandIfQuestionPending(rl, "resume");
+      typeCommandIfQuestionPending(rl, "fork");
     },
   },
   config: {
@@ -840,41 +849,29 @@ ${formatted}`;
   });
 }
 
-export function resume(args: string) {
+export function fork(args: string) {
   const parts = splitArgs(args);
 
   if (args === "" || parts.length !== 1) {
-    print.error("Usage: /resume [session start date or index]");
+    print.error("Usage: /fork [session id or index]");
     return null;
   }
-  const sessionStartDateOrIdx = parts[0];
-  assertAtBuildtime(sessionStartDateOrIdx !== undefined);
-
-  if (Number.isNaN(Number(sessionStartDateOrIdx))) {
-    print.error("Usage: /resume [session start date or index]");
-    return null;
-  }
+  const sessionIdOrIdx = parts[0];
+  assertAtBuildtime(sessionIdOrIdx !== undefined);
 
   const savedSessions = getState().session.savedSessions;
   for (let idx = 0; idx < savedSessions.length; idx++) {
     const savedSession = savedSessions[idx];
     assertAtBuildtime(savedSession !== undefined);
-    const { sessionStartDate } = savedSession;
+    const { sessionId } = savedSession;
 
-    if (
-      sessionStartDate !== Number(sessionStartDateOrIdx) &&
-      idx !== Number(sessionStartDateOrIdx)
-    ) {
+    if (sessionId !== sessionIdOrIdx && String(idx) !== sessionIdOrIdx) {
       continue;
     }
-    const success = switchToSession({
-      sessionStartDate,
-      sessionId: savedSession.sessionId,
-      isTyped: true,
-    });
+    const success = forkSession({ sourceSessionId: sessionId, isTyped: true });
     if (success) {
-      print.doing("Resuming session: ", { appendNewline: false });
-      print.infoSubtle(String(sessionStartDate));
+      print.doing("Forked session: ", { appendNewline: false });
+      print.infoSubtle(`${getState().session.sessionId} from ${sessionId}`);
       return "Continue";
     }
     return null;
@@ -882,10 +879,19 @@ export function resume(args: string) {
 
   errorWithSpacing(() => {
     print.error(
-      `No conversation found with session start date or index: ${sessionStartDateOrIdx}`,
+      `No conversation found with session id or index: ${sessionIdOrIdx}`,
     );
   });
   return null;
+}
+
+export function printSessionId() {
+  const { sessionId, forkedFromSessionId } = getState().session;
+  print.infoSubtle(
+    forkedFromSessionId === null
+      ? sessionId
+      : `${sessionId} (forked from ${forkedFromSessionId})`,
+  );
 }
 
 export function printKeymaps() {
@@ -1520,15 +1526,15 @@ export async function pageSavedSessions() {
     return;
   }
 
-  const previewsByStartDate = new Map(
+  const previewsBySessionId = new Map(
     (listSessionHistoriesWithPreviews() ?? []).map(
-      ({ sessionStartDate, previews }) => [sessionStartDate, previews],
+      ({ sessionId, previews }) => [sessionId, previews],
     ),
   );
 
   const contentStr = savedSessions
-    .map(({ sessionStartDate }, idx) => {
-      const previews = previewsByStartDate.get(sessionStartDate) ?? [];
+    .map(({ sessionId }, idx) => {
+      const previews = previewsBySessionId.get(sessionId) ?? [];
       const bullets = previews
         .map(({ role, message }) => {
           const prefix = `  - _${role}_: `;
@@ -1536,7 +1542,7 @@ export async function pageSavedSessions() {
         })
         .join("\n");
 
-      return `- **${String(idx)}**: ${String(sessionStartDate)}\n${bullets}`;
+      return `- **${String(idx)}**: ${sessionId}\n${bullets}`;
     })
     .join("\n\n");
 

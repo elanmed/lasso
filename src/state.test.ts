@@ -29,7 +29,7 @@ describe("state", () => {
       assert.equal(getState().debug.debugLog, false);
       assert.equal(getState().debug.debugLogPath, "");
       assert.deepStrictEqual(getState().session.savedSessions, []);
-      assert.equal(getState().session.sessionStartDate, 0);
+      assert.equal(getState().session.startedAt, 0);
       assert.equal(getState().session.sessionId, "test-uuid");
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().conversation.summaries, []);
@@ -195,11 +195,11 @@ describe("state", () => {
   describe("conversation state", () => {
     it("set-saved-sessions", () => {
       actions.session.setSavedSessions([
-        { sessionStartDate: 123, sessionId: "saved-session" },
+        { sessionId: "saved-session", startedAt: 123 },
       ]);
 
       assert.deepStrictEqual(getState().session.savedSessions, [
-        { sessionStartDate: 123, sessionId: "saved-session" },
+        { sessionId: "saved-session", startedAt: 123 },
       ]);
     });
 

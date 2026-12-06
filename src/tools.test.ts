@@ -1194,7 +1194,7 @@ three`,
         sessionId: "other-uuid",
         cwd: "/other-cwd",
         startedAt: 1_000,
-        lastAliveAt: 1_000,
+        lastAliveAt: 999,
         parentSessionId: null,
       });
 
@@ -1202,7 +1202,7 @@ three`,
 
       assert.deepStrictEqual(result, {
         content:
-          '[{"sessionId":"test-uuid","cwd":"/test-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true,"isSelf":true,"prompt":null,"isReadOnly":false,"unreadMailCount":0},{"sessionId":"other-uuid","cwd":"/other-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true,"isSelf":false,"prompt":null,"isReadOnly":false,"unreadMailCount":0}]',
+          '[{"sessionId":"test-uuid","cwd":"/test-cwd","parentSessionId":null,"lastAliveAt":1000,"isAlive":true,"isSelf":true,"prompt":null,"isReadOnly":false,"unreadMailCount":0},{"sessionId":"other-uuid","cwd":"/other-cwd","parentSessionId":null,"lastAliveAt":999,"isAlive":true,"isSelf":false,"prompt":null,"isReadOnly":false,"unreadMailCount":0}]',
         isError: false,
       });
     });

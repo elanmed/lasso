@@ -499,7 +499,7 @@ describe("turn", () => {
         assert.strictEqual(text, "");
         assert.deepStrictEqual(getState().conversation.transcript, []);
         assert.deepStrictEqual(
-          loadSessionHistory(getState().session.sessionStartDate),
+          loadSessionHistory(getState().session.sessionId),
           {
             messages: [
               { role: "user", content: "hello" },

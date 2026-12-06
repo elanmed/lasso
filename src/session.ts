@@ -9,51 +9,61 @@ import { actions, getState } from "./state.ts";
 import { fsDeps } from "./deps.ts";
 import { getWebpagesDir } from "./paths.ts";
 import { print, errorWithSpacing } from "./printing.ts";
-import { loadSessionHistory } from "./storage.ts";
+import {
+  loadSessionHistory,
+  replaceSessionHistory,
+  type SessionHistory,
+} from "./storage.ts";
 import { beginConversation, restoreConversation } from "./conversation.ts";
-import { beginSession, endSession, isSessionAlive } from "./sessions.ts";
+import { beginSession, endSession } from "./sessions.ts";
 
-export function switchToSession({
-  sessionStartDate,
-  sessionId,
+export function forkSession({
+  sourceSessionId,
   isTyped,
 }: {
-  sessionStartDate: number;
-  sessionId: string;
+  sourceSessionId: string;
   isTyped: boolean;
 }) {
-  if (sessionStartDate === getState().session.sessionStartDate) {
-    print.error(`Already in session ${String(sessionStartDate)}`);
-    return false;
-  }
-
-  if (isSessionAlive(sessionId)) {
-    print.error(
-      `Session ${String(sessionStartDate)} is running as ${sessionId}`,
-    );
-    return false;
-  }
-
-  const history = loadSessionHistory(sessionStartDate);
+  const conversation = getState().conversation;
+  const history: SessionHistory | null =
+    sourceSessionId === getState().session.sessionId
+      ? {
+          messages: conversation.messages,
+          summaries: conversation.summaries,
+          transcript: conversation.transcript,
+        }
+      : loadSessionHistory(sourceSessionId);
   if (history === null) {
     errorWithSpacing(() => {
-      print.error(
-        `No conversation found with session start date: ${String(sessionStartDate)}`,
-      );
+      print.error(`No conversation found with session id: ${sourceSessionId}`);
     });
     return false;
   }
 
   endSession({ isTyped });
-  beginSession({ sessionId, sessionStartDate });
+  const sessionId = getShortId();
+  const startedAt = Date.now();
+  const isPersisted = replaceSessionHistory({
+    sessionId,
+    startedAt,
+    messages: history.messages,
+    summaries: history.summaries,
+    transcript: history.transcript,
+  });
+  beginSession({ sessionId, startedAt, forkedFromSessionId: sourceSessionId });
   restoreConversation(history);
+  if (isPersisted) actions.conversation.setHasPersistedHistory(true);
   actions.usage.setRequestInputTokensStale(true);
   return true;
 }
 
 export function startNewSession({ isTyped }: { isTyped: boolean }) {
   endSession({ isTyped });
-  beginSession({ sessionId: getShortId(), sessionStartDate: Date.now() });
+  beginSession({
+    sessionId: getShortId(),
+    startedAt: Date.now(),
+    forkedFromSessionId: null,
+  });
   beginConversation();
 }
 
@@ -107,7 +117,7 @@ export async function deleteExpiredWebpageFiles() {
 
   for (const { absolutePath, timestampMs } of webpageFiles) {
     const oneDay = 1_000 * 60 * 60 * 24;
-    if (timestampMs + oneDay < getState().session.sessionStartDate) {
+    if (timestampMs + oneDay < Date.now()) {
       await tryCatchAsync(fsDeps.unlink(absolutePath));
     }
   }

@@ -9,7 +9,7 @@ import {
   colorPrint,
   buildColorPrint,
   print,
-  printSessionStartDate,
+  printForkHint,
   printNewline,
   successWithSpacing,
   errorWithSpacing,
@@ -484,19 +484,19 @@ second process${RESET}
     });
   });
 
-  describe("printSessionStartDate", () => {
+  describe("printForkHint", () => {
     beforeEach(() => {
       setupTestContext();
       actions.terminal.resetStdout();
     });
 
-    it("prints the session start date", () => {
+    it("prints how to fork the session", () => {
       mock.restoreAll();
       setupTestContext({ now: 42_000 });
       const getWrites = mockStdoutWrites();
-      printSessionStartDate();
+      printForkHint();
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Resume this session with /resume 42000${RESET}\n`,
+        `${BLUE}Fork this session with /fork test-uuid${RESET}\n`,
       ]);
     });
   });

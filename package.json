@@ -10,6 +10,7 @@
     "start": "node src/index.ts",
     "test": "CI=true node --test",
     "test-counts": "CI=true node scripts/check-test-counts.ts",
+    "reset-state": "node scripts/reset-state.ts",
     "lint": "eslint src scripts",
     "types": "tsc",
     "prettier-format": "./scripts/prettier.sh write",

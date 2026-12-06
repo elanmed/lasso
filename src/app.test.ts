@@ -1499,8 +1499,8 @@ describe("config", () => {
       );
     });
 
-    it("updates config and context without resetting session start date", async () => {
-      const sessionStartDate = getState().session.sessionStartDate;
+    it("updates config and context without resetting the session start", async () => {
+      const startedAt = getState().session.startedAt;
       testFs._files.set(
         getGlobalConfigPath(),
         JSON.stringify({
@@ -1509,7 +1509,7 @@ describe("config", () => {
       );
 
       await initState();
-      assert.strictEqual(getState().session.sessionStartDate, sessionStartDate);
+      assert.strictEqual(getState().session.startedAt, startedAt);
       const tempFilePaths = getState().terminal.tempFilePaths;
 
       const globalConfigStr = JSON.stringify({
@@ -1520,7 +1520,7 @@ describe("config", () => {
 
       await initStateRepeatable();
 
-      assert.strictEqual(getState().session.sessionStartDate, sessionStartDate);
+      assert.strictEqual(getState().session.startedAt, startedAt);
       assert.strictEqual(getState().content.globalConfigStr, globalConfigStr);
       assert.strictEqual(getState().config.model, "claude-haiku-4-5");
       assert.deepStrictEqual(getState().terminal.tempFilePaths, tempFilePaths);
@@ -1528,32 +1528,32 @@ describe("config", () => {
 
     it("lists the saved sessions, pruning the expired history", async () => {
       setupTestContext({ now: 1_000_000_000_000 });
-      addSavedSessionRows(999_000_000_000, "expired");
-      addSavedSessionRows(1_000_000_000_000, "session one");
-      addSavedSessionRows(999_999_000_000, "session two");
+      addSavedSessionRows("expired", 999_000_000_000);
+      addSavedSessionRows("session one", 1_000_000_000_000);
+      addSavedSessionRows("session two", 999_999_000_000);
       testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
 
       await initState();
 
       assert.deepStrictEqual(getState().session.savedSessions, [
-        { sessionStartDate: 1_000_000_000_000, sessionId: "session one" },
-        { sessionStartDate: 999_999_000_000, sessionId: "session two" },
+        { sessionId: "session one", startedAt: 1_000_000_000_000 },
+        { sessionId: "session two", startedAt: 999_999_000_000 },
       ]);
-      assert.strictEqual(loadSessionHistory(999_000_000_000), null);
+      assert.strictEqual(loadSessionHistory("expired"), null);
 
-      addSavedSessionRows(1_000_000_500_000, "session three");
+      addSavedSessionRows("session three", 1_000_000_500_000);
 
       await initStateRepeatable();
 
       assert.deepStrictEqual(getState().session.savedSessions, [
-        { sessionStartDate: 1_000_000_500_000, sessionId: "session three" },
-        { sessionStartDate: 1_000_000_000_000, sessionId: "session one" },
-        { sessionStartDate: 999_999_000_000, sessionId: "session two" },
+        { sessionId: "session three", startedAt: 1_000_000_500_000 },
+        { sessionId: "session one", startedAt: 1_000_000_000_000 },
+        { sessionId: "session two", startedAt: 999_999_000_000 },
       ]);
     });
 
-    it("does not reset the session start date or debug log path", async () => {
-      const sessionStartDate = getState().session.sessionStartDate;
+    it("does not reset the session start or the debug log path", async () => {
+      const startedAt = getState().session.startedAt;
       testFs._files.set(
         getGlobalConfigPath(),
         JSON.stringify({
@@ -1563,7 +1563,7 @@ describe("config", () => {
 
       await initStateRepeatable();
 
-      assert.strictEqual(getState().session.sessionStartDate, sessionStartDate);
+      assert.strictEqual(getState().session.startedAt, startedAt);
       assert.strictEqual(getState().debug.debugLogPath, "");
     });
 
@@ -1861,8 +1861,8 @@ second
           },
         );
         assert.strictEqual(getState().session.sessionId, "new-session-id");
-        assert.strictEqual(getState().session.sessionStartDate, 5_000);
-        assert.deepStrictEqual(loadSessionHistory(5_000), {
+        assert.strictEqual(getState().session.startedAt, 5_000);
+        assert.deepStrictEqual(loadSessionHistory("new-session-id"), {
           messages: [],
           summaries: [],
           transcript: [{ timestamp: 5_000, role: "user", message: "queued\n" }],
@@ -2007,7 +2007,7 @@ second
         await assert.rejects(inputPromise, /process.exit called/);
       });
 
-      it("exits without the resume hint when the session has no history", async () => {
+      it("exits without the fork hint when the session has no history", async () => {
         mock.restoreAll();
         setupTestContext({ now: 42_000 });
         getWrites = mockStdoutWrites();
@@ -2029,14 +2029,14 @@ second
         ]);
       });
 
-      it("prints the resume hint when exiting a session with history", async () => {
+      it("prints the fork hint when exiting a session with history", async () => {
         mock.restoreAll();
         setupTestContext({ now: 42_000 });
         getWrites = mockStdoutWrites();
         mockProcessExit();
         insertSessionHistoryMessages({
-          sessionStartDate: 42_000,
           sessionId: "test-uuid",
+          startedAt: 42_000,
           messages: [{ role: "user", content: "hello" }],
           transcript: [],
         });
@@ -2050,7 +2050,7 @@ second
         assert.deepStrictEqual(getWrites(), [
           "\n",
           `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
-          `${BLUE}Resume this session with /resume 42000${RESET}\n`,
+          `${BLUE}Fork this session with /fork test-uuid${RESET}\n`,
           "\n",
         ]);
       });

@@ -83,7 +83,7 @@ describe("conversation", () => {
         toolEditDiffs: [],
         hasPersistedHistory: true,
       });
-      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [
           { role: "user", content: "hi" },
           { role: "assistant", content: "reply" },
@@ -104,7 +104,7 @@ describe("conversation", () => {
         transcript: [{ message: "two", role: "assistant", timestamp: 2 }],
       });
 
-      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [
           { role: "user", content: "one" },
           { role: "assistant", content: "two" },
@@ -133,7 +133,7 @@ describe("conversation", () => {
         transcript: [{ message: "reply", role: "assistant", timestamp: 3 }],
       });
 
-      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [
           { role: "user", content: "restored" },
           { role: "assistant", content: "reply" },
@@ -160,7 +160,7 @@ describe("conversation", () => {
         transcript: [{ message: "reply", role: "assistant", timestamp: 2 }],
       });
 
-      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [
           { role: "user", content: "restored" },
           { role: "assistant", content: "reply" },
@@ -192,7 +192,7 @@ describe("conversation", () => {
       });
 
       assert.strictEqual(ok, true);
-      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [
           { role: "assistant", content: "summary" },
           { role: "user", content: "new" },
@@ -210,7 +210,7 @@ describe("conversation", () => {
       });
 
       assert.strictEqual(ok, true);
-      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [{ role: "user", content: "new" }],
         summaries: [{ compacted: "summary", compactedAt: 5, tokens: 2 }],
         transcript: [],
@@ -221,8 +221,8 @@ describe("conversation", () => {
   describe("beginConversation", () => {
     it("empties the conversation and leaves the stored history alone", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 0,
         sessionId: "test-uuid",
+        startedAt: 0,
         messages: [{ role: "user", content: "hello" }],
         transcript: [{ message: "hello", role: "user", timestamp: 1 }],
       });
@@ -241,7 +241,7 @@ describe("conversation", () => {
         toolEditDiffs: [],
         hasPersistedHistory: false,
       });
-      assert.deepStrictEqual(loadSessionHistory(0), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [{ role: "user", content: "hello" }],
         summaries: [],
         transcript: [{ message: "hello", role: "user", timestamp: 1 }],
@@ -264,7 +264,7 @@ describe("conversation", () => {
         toolEditDiffs: [],
         hasPersistedHistory: false,
       });
-      assert.strictEqual(loadSessionHistory(1_234_567_890_000), null);
+      assert.strictEqual(loadSessionHistory("test-uuid"), null);
     });
   });
 
@@ -284,7 +284,7 @@ describe("conversation", () => {
       });
 
       assert.strictEqual(ok, false);
-      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [{ role: "user", content: "old" }],
         summaries: [],
         transcript: [{ message: "old", role: "user", timestamp: 1 }],

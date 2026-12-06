@@ -33,21 +33,21 @@ export function appendConversation({
   messages: ModelMessage[];
   transcript: TranscriptEntry[];
 }): boolean {
-  const { sessionStartDate, sessionId } = getState().session;
+  const { startedAt, sessionId } = getState().session;
   const conversation = getState().conversation;
   const allMessages = [...conversation.messages, ...messages];
   const allTranscript = [...conversation.transcript, ...transcript];
 
   const isOk = conversation.hasPersistedHistory
     ? insertSessionHistoryMessages({
-        sessionStartDate,
         sessionId,
+        startedAt,
         messages,
         transcript,
       })
     : replaceSessionHistory({
-        sessionStartDate,
         sessionId,
+        startedAt,
         messages: allMessages,
         summaries: conversation.summaries,
         transcript: allTranscript,
@@ -66,10 +66,10 @@ export function compactConversation({
   messages: ModelMessage[];
   summaries: ModelSummary[];
 }): boolean {
-  const { sessionStartDate, sessionId } = getState().session;
+  const { startedAt, sessionId } = getState().session;
   const isOk = replaceSessionMessagesAndSummaries({
-    sessionStartDate,
     sessionId,
+    startedAt,
     messages,
     summaries,
   });

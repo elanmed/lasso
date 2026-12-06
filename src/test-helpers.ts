@@ -279,58 +279,55 @@ export const testProcessEnv = makeFakeProcessEnv();
 const testCwd = makeFakeCwd();
 
 export function addStoredSession({
-  sessionStartDate,
   sessionId,
+  startedAt,
   messages,
   transcript,
 }: {
-  sessionStartDate: number;
   sessionId: string;
+  startedAt: number;
   messages: ModelMessage[];
   transcript: TranscriptEntry[];
 }) {
   return replaceSessionHistory({
-    sessionStartDate,
     sessionId,
+    startedAt,
     messages,
     summaries: [],
     transcript,
   });
 }
 
-export function addSavedSessionRows(
-  sessionStartDate: number,
-  sessionId: string,
-) {
+export function addSavedSessionRows(sessionId: string, startedAt: number) {
   insertSessionHistoryMessages({
-    sessionStartDate,
     sessionId,
+    startedAt,
     messages: [],
     transcript: [],
   });
 }
 
-export function addSavedSessionInfo(sessionStartDate: number) {
+export function addSavedSessionInfo(sessionId: string, startedAt: number) {
   actions.session.setSavedSessions(
-    [
-      ...getState().session.savedSessions,
-      { sessionStartDate, sessionId: "saved-session" },
-    ].toSorted((a, b) => b.sessionStartDate - a.sessionStartDate),
+    [...getState().session.savedSessions, { sessionId, startedAt }].toSorted(
+      (a, b) => b.startedAt - a.startedAt,
+    ),
   );
 }
 
 export function addSavedSession(
-  sessionStartDate: number,
+  sessionId: string,
+  startedAt: number,
   history: SessionHistory,
 ) {
   replaceSessionHistory({
-    sessionStartDate,
-    sessionId: "saved-session",
+    sessionId,
+    startedAt,
     messages: history.messages,
     summaries: history.summaries,
     transcript: history.transcript,
   });
-  addSavedSessionInfo(sessionStartDate);
+  addSavedSessionInfo(sessionId, startedAt);
 }
 
 const ANSI_ESCAPE_PATTERN =
@@ -422,6 +419,7 @@ export function addSessionRow({
   startedAt,
   lastAliveAt,
   parentSessionId,
+  forkedFromSessionId = null,
   prompt = null,
   isReadOnly = false,
   pid = process.pid,
@@ -431,6 +429,7 @@ export function addSessionRow({
   startedAt: number;
   lastAliveAt: number;
   parentSessionId: string | null;
+  forkedFromSessionId?: string | null;
   prompt?: string | null;
   isReadOnly?: boolean;
   pid?: number;
@@ -442,6 +441,7 @@ export function addSessionRow({
     lastAliveAt,
     pid,
     parentSessionId,
+    forkedFromSessionId,
     prompt,
     isReadOnly,
   });

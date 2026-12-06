@@ -67,8 +67,9 @@ interface DebugState {
 
 interface SessionState {
   savedSessions: SavedSession[];
-  sessionStartDate: number;
+  startedAt: number;
   sessionId: string;
+  forkedFromSessionId: string | null;
   hasEnded: boolean;
   heartbeatTimeout: ReturnType<typeof setInterval> | null;
 }
@@ -162,8 +163,9 @@ const createInitialState = (): State => ({
   },
   session: {
     savedSessions: [],
-    sessionStartDate: Date.now(),
+    startedAt: Date.now(),
     sessionId: processDeps.env.get("LASSO_SESSION_ID") ?? getShortId(),
+    forkedFromSessionId: null,
     hasEnded: false,
     heartbeatTimeout: null,
   },
@@ -287,8 +289,11 @@ export const actions = {
     setSessionId(sessionId: string) {
       state.session.sessionId = sessionId;
     },
-    setSessionStartDate(sessionStartDate: number) {
-      state.session.sessionStartDate = sessionStartDate;
+    setStartedAt(startedAt: number) {
+      state.session.startedAt = startedAt;
+    },
+    setForkedFromSessionId(forkedFromSessionId: string | null) {
+      state.session.forkedFromSessionId = forkedFromSessionId;
     },
     setHeartbeatTimeout(timeout: ReturnType<typeof setInterval> | null) {
       state.session.heartbeatTimeout = timeout;

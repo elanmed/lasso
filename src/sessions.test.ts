@@ -107,7 +107,7 @@ describe("sessions", () => {
         sessionId: "other-uuid",
         cwd: "/other-cwd",
         startedAt: 1_000,
-        lastAliveAt: 1_000,
+        lastAliveAt: 999,
         parentSessionId: null,
       });
 
@@ -127,7 +127,7 @@ describe("sessions", () => {
           sessionId: "other-uuid",
           cwd: "/other-cwd",
           parentSessionId: null,
-          lastAliveAt: 1_000,
+          lastAliveAt: 999,
           isAlive: true,
           isSelf: false,
           prompt: null,
@@ -241,13 +241,13 @@ describe("sessions", () => {
       ]);
     });
 
-    it("prints the resume hint when the session has history", () => {
+    it("prints the fork hint when the session has history", () => {
       mock.restoreAll();
       setupTestContext({ now: 42_000 });
       const getWrites = mockStdoutWrites();
       insertSessionHistoryMessages({
-        sessionStartDate: 42_000,
         sessionId: "test-uuid",
+        startedAt: 42_000,
         messages: [{ role: "user", content: "hello" }],
         transcript: [],
       });
@@ -256,7 +256,7 @@ describe("sessions", () => {
 
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Resume this session with /resume 42000${RESET}\n`,
+        `${BLUE}Fork this session with /fork test-uuid${RESET}\n`,
         "\n",
       ]);
     });
@@ -274,8 +274,8 @@ describe("sessions", () => {
       setupTestContext({ now: 42_000 });
       const getWrites = mockStdoutWrites();
       insertSessionHistoryMessages({
-        sessionStartDate: 42_000,
         sessionId: "test-uuid",
+        startedAt: 42_000,
         messages: [{ role: "user", content: "hello" }],
         transcript: [],
       });
@@ -285,7 +285,7 @@ describe("sessions", () => {
 
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Resume this session with /resume 42000${RESET}\n`,
+        `${BLUE}Fork this session with /fork test-uuid${RESET}\n`,
         "\n",
       ]);
     });

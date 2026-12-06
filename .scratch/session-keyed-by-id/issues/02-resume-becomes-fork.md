@@ -4,18 +4,24 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `/fork <id>` starts a new **Session** with an id and `startedAt` of its own, and prints both the new id and the id it forked from
-- [ ] The fork's **Conversation**, summaries and **Transcript** equal the source's, and the source's stored rows are unchanged afterwards
-- [ ] Forking the **Session** the process is in copies the in-memory conversation, including messages that are not yet persisted
-- [ ] Forking another **Session** copies its stored history
-- [ ] The fork is persisted before the command returns, so `loadSessionHistory` and `listSavedSessions` address the new id with no message sent
-- [ ] The fork's registry row records `forked_from_session_id`, and a session that was not forked records null
-- [ ] A bare number is an index into the listed sessions and a non-numeric argument must equal an id exactly; a start date is rejected with an error naming the new handle
-- [ ] Neither refusal survives: the process may fork its own **Session**, and may fork one that is still alive
-- [ ] The end-of-session hint prints `Fork this session with /fork <id>`
-- [ ] `/fork` takes `/resume`'s place in the command table and its keypress path, and `/resume` is gone rather than aliased
-- [ ] Tests: fork from state, fork from storage, fork twice from one source, the source read back unchanged, the persisted-at-fork read-back, an index argument, a rejected date, and the hint string
+- [x] `/fork <id>` starts a new **Session** with an id and `startedAt` of its own, and prints both the new id and the id it forked from
+- [x] The fork's **Conversation**, summaries and **Transcript** equal the source's, and the source's stored rows are unchanged afterwards
+- [x] Forking the **Session** the process is in copies the in-memory conversation, including messages that are not yet persisted
+- [x] Forking another **Session** copies its stored history
+- [x] The fork is persisted before the command returns, so `loadSessionHistory` and `listSavedSessions` address the new id with no message sent
+- [x] The fork's registry row records `forked_from_session_id`, and a session that was not forked records null
+- [x] A bare number is an index into the listed sessions and a non-numeric argument must equal an id exactly; a start date is rejected with an error naming the new handle
+- [x] Neither refusal survives: the process may fork its own **Session**, and may fork one that is still alive
+- [x] The end-of-session hint prints `Fork this session with /fork <id>`
+- [x] `/fork` takes `/resume`'s place in the command table and its keypress path, and `/resume` is gone rather than aliased
+- [x] Tests: fork from state, fork from storage, fork twice from one source, the source read back unchanged, the persisted-at-fork read-back, an index argument, a rejected date, and the hint string
 
 ## Comments
+
+Implemented as `forkSession` in `session.ts`, which reads the snapshot from state when the source is the session the process is in and from `loadSessionHistory` otherwise, then ends, begins with `getShortId()` and `Date.now()` and `forkedFromSessionId: sourceSessionId`, restores, and writes the copy through `replaceSessionHistory` before returning, so `hasPersistedHistory` starts true. `fork(args)` matches a session id or an index against the cached list, prints `Forked session: <new> from <source>`, and errors with `No conversation found with session id or index: <arg>`, which is what a start date now gets. Both refusals and `isSessionAlive` (its only caller) are gone.
+
+Review, 2026-12-06 — the two-axis review found the fork was written to the database *after* `beginSession` had cached `savedSessions`, so the id just printed was not in the list bare `/fork` prints and could not be forked in turn: `pnpm reset-state`-era speculation aside, that broke user story 2 outright. The write now happens before `beginSession`, which caches a list that already holds the new row, and `forkSession` hoists `sessionId`/`startedAt` instead of re-reading them out of state, typing the self-snapshot as the exported `SessionHistory`. Tests cover forking a fork (through the command, which is what the cache breaks) and a start-date argument, which resolves to nothing and reports `No conversation found with session id or index`.
+
+The same review removed what the fork made unreachable: `session_mail_cursors` and the durable cursor around it existed so a **Session** that ended and began again under the same id resumed at the right letter, and no id comes back any more, so the copy was written on every read and never read. `setLastReadMailId` and `deleteSessionRecord` are single statements again, `insertSession` leaves `last_read_id` to its column default, the six cursor tests went with the table, and ADR-0016's amendment note records it.

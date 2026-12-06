@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import {
   deleteExpiredWebpageFiles,
+  forkSession,
   startNewSession,
-  switchToSession,
 } from "./session.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
@@ -27,6 +27,7 @@ import {
   insertMail,
   listNewMail,
   listSavedSessions,
+  listSessionRecords,
   loadSessionHistory,
   replaceSessionMessagesAndSummaries,
 } from "./storage.ts";
@@ -34,7 +35,7 @@ import { listProcesses } from "./supervisor.ts";
 import { appendConversation } from "./conversation.ts";
 import { listSessions, registerSession } from "./sessions.ts";
 
-describe("switchToSession", () => {
+describe("forkSession", () => {
   afterEach(() => {
     mock.restoreAll();
   });
@@ -43,29 +44,31 @@ describe("switchToSession", () => {
     setupTestContext({ now: 1_234_567_890_000 });
   });
 
-  it("loads messages, summaries and transcript into state and returns true", () => {
-    actions.conversation.setMessages([{ role: "user", content: "old" }]);
+  it("copies the stored conversation into a new session", () => {
+    mockShortId("forked-session");
     addStoredSession({
-      sessionStartDate: 1_000,
       sessionId: "saved-session",
+      startedAt: 1_000,
       messages: [{ role: "user", content: "hello" }],
       transcript: [{ timestamp: 0, role: "user", message: "hello" }],
     });
     replaceSessionMessagesAndSummaries({
-      sessionStartDate: 1_000,
       sessionId: "saved-session",
+      startedAt: 1_000,
       messages: [{ role: "user", content: "hello" }],
       summaries: [{ compacted: "summary", compactedAt: 123, tokens: 456 }],
     });
     actions.usage.setRequestInputTokens(100);
 
-    const result = switchToSession({
-      sessionStartDate: 1_000,
-      sessionId: "saved-session",
+    const result = forkSession({
+      sourceSessionId: "saved-session",
       isTyped: false,
     });
 
     assert.strictEqual(result, true);
+    assert.strictEqual(getState().session.sessionId, "forked-session");
+    assert.strictEqual(getState().session.startedAt, 1_234_567_890_000);
+    assert.strictEqual(getState().session.forkedFromSessionId, "saved-session");
     assert.deepStrictEqual(getState().conversation.messages, [
       { role: "user", content: "hello" },
     ]);
@@ -82,50 +85,178 @@ describe("switchToSession", () => {
     });
   });
 
+  it("writes the copy under the new id before returning", () => {
+    mockShortId("forked-session");
+    addStoredSession({
+      sessionId: "saved-session",
+      startedAt: 1_000,
+      messages: [{ role: "user", content: "hello" }],
+      transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+    });
+
+    forkSession({ sourceSessionId: "saved-session", isTyped: false });
+
+    assert.deepStrictEqual(loadSessionHistory("forked-session"), {
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+    });
+    assert.deepStrictEqual(listSavedSessions(), [
+      { sessionId: "forked-session", startedAt: 1_234_567_890_000 },
+      { sessionId: "saved-session", startedAt: 1_000 },
+    ]);
+    assert.deepStrictEqual(getState().session.savedSessions, [
+      { sessionId: "forked-session", startedAt: 1_234_567_890_000 },
+      { sessionId: "saved-session", startedAt: 1_000 },
+    ]);
+  });
+
+  it("leaves the source session's rows untouched", () => {
+    mockShortId("forked-session");
+    addStoredSession({
+      sessionId: "saved-session",
+      startedAt: 1_000,
+      messages: [{ role: "user", content: "hello" }],
+      transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+    });
+
+    forkSession({ sourceSessionId: "saved-session", isTyped: false });
+    appendConversation({
+      messages: [{ role: "user", content: "next" }],
+      transcript: [{ timestamp: 2, role: "user", message: "next" }],
+    });
+
+    assert.deepStrictEqual(loadSessionHistory("saved-session"), {
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+    });
+    assert.deepStrictEqual(listSavedSessions(), [
+      { sessionId: "forked-session", startedAt: 1_234_567_890_000 },
+      { sessionId: "saved-session", startedAt: 1_000 },
+    ]);
+    assert.deepStrictEqual(loadSessionHistory("forked-session"), {
+      messages: [
+        { role: "user", content: "hello" },
+        { role: "user", content: "next" },
+      ],
+      summaries: [],
+      transcript: [
+        { timestamp: 0, role: "user", message: "hello" },
+        { timestamp: 2, role: "user", message: "next" },
+      ],
+    });
+  });
+
+  it("forks the conversation the process is in, including unpersisted messages", () => {
+    mockShortId("forked-session");
+    appendConversation({
+      messages: [{ role: "user", content: "mine" }],
+      transcript: [{ timestamp: 1, role: "user", message: "mine" }],
+    });
+
+    const result = forkSession({
+      sourceSessionId: "test-uuid",
+      isTyped: false,
+    });
+
+    assert.strictEqual(result, true);
+    assert.deepStrictEqual(getState().conversation.messages, [
+      { role: "user", content: "mine" },
+    ]);
+    assert.deepStrictEqual(loadSessionHistory("forked-session"), {
+      messages: [{ role: "user", content: "mine" }],
+      summaries: [],
+      transcript: [{ timestamp: 1, role: "user", message: "mine" }],
+    });
+  });
+
+  it("forks the same conversation into two independent branches", () => {
+    addStoredSession({
+      sessionId: "saved-session",
+      startedAt: 1_000,
+      messages: [{ role: "user", content: "hello" }],
+      transcript: [],
+    });
+    mockShortId("first-fork");
+    forkSession({ sourceSessionId: "saved-session", isTyped: false });
+    appendConversation({
+      messages: [{ role: "user", content: "only in the first branch" }],
+      transcript: [],
+    });
+    mockShortId("second-fork");
+    forkSession({ sourceSessionId: "saved-session", isTyped: false });
+
+    assert.deepStrictEqual(loadSessionHistory("first-fork"), {
+      messages: [
+        { role: "user", content: "hello" },
+        { role: "user", content: "only in the first branch" },
+      ],
+      summaries: [],
+      transcript: [],
+    });
+    assert.deepStrictEqual(loadSessionHistory("second-fork"), {
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [],
+    });
+  });
+
   it("prints the error and returns false when the session has no rows", () => {
+    mockShortId("forked-session");
     const getWrites = mockStdoutWrites();
 
-    const result = switchToSession({
-      sessionStartDate: 1_000,
-      sessionId: "saved-session",
+    const result = forkSession({
+      sourceSessionId: "missing-session",
       isTyped: false,
     });
 
     assert.strictEqual(result, false);
     assert.deepStrictEqual(getWrites(), [
-      `${RED}‼ No conversation found with session start date: 1000${RESET}\n`,
+      `${RED}‼ No conversation found with session id: missing-session${RESET}\n`,
       "\n",
     ]);
-    assert.deepStrictEqual(getState().conversation.messages, []);
-  });
-});
-
-describe("switchToSession identity", () => {
-  beforeEach(() => {
-    setupTestContext({ now: 42_000 });
+    assert.strictEqual(getState().session.sessionId, "test-uuid");
   });
 
-  afterEach(() => {
-    mock.restoreAll();
-  });
-
-  it("leaves the process in the session it resumed", () => {
-    mockShortId("arriving-session-id");
-    const arrivingSessionId = getState().session.sessionId;
-    addStoredSession({
-      sessionStartDate: 42_000,
-      sessionId: arrivingSessionId,
-      messages: [{ role: "user", content: "mine" }],
-      transcript: [{ timestamp: 1, role: "user", message: "mine" }],
+  it("forks a session that is live in another process", () => {
+    mockShortId("forked-session");
+    addSessionRow({
+      sessionId: "other-process-session",
+      cwd: "/other",
+      startedAt: 1_000,
+      lastAliveAt: 1_234_567_890_000,
+      parentSessionId: null,
     });
-    registerSession(arrivingSessionId);
     addStoredSession({
-      sessionStartDate: 1_000,
-      sessionId: "saved-session",
+      sessionId: "other-process-session",
+      startedAt: 1_000,
       messages: [{ role: "user", content: "hello" }],
-      transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+      transcript: [],
     });
 
+    const result = forkSession({
+      sourceSessionId: "other-process-session",
+      isTyped: false,
+    });
+
+    assert.strictEqual(result, true);
+    assert.deepStrictEqual(loadSessionHistory("forked-session"), {
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [],
+    });
+  });
+
+  it("zeroes the per-session usage and registers the fork with its source", () => {
+    mockShortId("forked-session");
+    registerSession("test-uuid");
+    addStoredSession({
+      sessionId: "saved-session",
+      startedAt: 1_000,
+      messages: [{ role: "user", content: "hello" }],
+      transcript: [],
+    });
     actions.usage.setModelUsageForSession({
       "main-model": [
         {
@@ -138,22 +269,15 @@ describe("switchToSession identity", () => {
       ],
     });
 
-    const result = switchToSession({
-      sessionStartDate: 1_000,
-      sessionId: "saved-session",
-      isTyped: false,
-    });
+    forkSession({ sourceSessionId: "saved-session", isTyped: false });
 
-    assert.strictEqual(result, true);
     assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
-    assert.strictEqual(getState().session.sessionId, "saved-session");
-    assert.strictEqual(getState().session.sessionStartDate, 1_000);
     assert.deepStrictEqual(listSessions(), [
       {
-        sessionId: "saved-session",
+        sessionId: "forked-session",
         cwd: "/test-cwd",
         parentSessionId: null,
-        lastAliveAt: 42_000,
+        lastAliveAt: 1_234_567_890_000,
         isAlive: true,
         isSelf: true,
         prompt: null,
@@ -161,125 +285,25 @@ describe("switchToSession identity", () => {
         unreadMailCount: 0,
       },
     ]);
-  });
-
-  it("writes the resumed conversation in one place after the next message", () => {
-    const arrivingSessionId = getState().session.sessionId;
-    addStoredSession({
-      sessionStartDate: 42_000,
-      sessionId: arrivingSessionId,
-      messages: [{ role: "user", content: "mine" }],
-      transcript: [{ timestamp: 1, role: "user", message: "mine" }],
-    });
-    registerSession(arrivingSessionId);
-    addStoredSession({
-      sessionStartDate: 1_000,
-      sessionId: "saved-session",
-      messages: [{ role: "user", content: "hello" }],
-      transcript: [{ timestamp: 0, role: "user", message: "hello" }],
-    });
-
-    switchToSession({
-      sessionStartDate: 1_000,
-      sessionId: "saved-session",
-      isTyped: false,
-    });
-    appendConversation({
-      messages: [{ role: "user", content: "next" }],
-      transcript: [{ timestamp: 2, role: "user", message: "next" }],
-    });
-
-    assert.deepStrictEqual(loadSessionHistory(1_000), {
-      messages: [
-        { role: "user", content: "hello" },
-        { role: "user", content: "next" },
-      ],
-      summaries: [],
-      transcript: [
-        { timestamp: 0, role: "user", message: "hello" },
-        { timestamp: 2, role: "user", message: "next" },
-      ],
-    });
     assert.deepStrictEqual(
-      listSavedSessions()?.map(({ sessionStartDate }) => sessionStartDate),
-      [42_000, 1_000],
+      listSessionRecords()?.map(
+        ({ forkedFromSessionId }) => forkedFromSessionId,
+      ),
+      ["saved-session"],
     );
-    assert.deepStrictEqual(loadSessionHistory(42_000), {
-      messages: [{ role: "user", content: "mine" }],
-      summaries: [],
-      transcript: [{ timestamp: 1, role: "user", message: "mine" }],
-    });
-  });
-
-  it("refuses a session that is live in another process", () => {
-    const arrivingSessionId = getState().session.sessionId;
-    addSessionRow({
-      sessionId: "other-process-session",
-      cwd: "/other",
-      startedAt: 1_000,
-      lastAliveAt: 42_000,
-      parentSessionId: null,
-    });
-    addStoredSession({
-      sessionStartDate: 1_000,
-      sessionId: "other-process-session",
-      messages: [{ role: "user", content: "hello" }],
-      transcript: [],
-    });
-    const getWrites = mockStdoutWrites();
-
-    const result = switchToSession({
-      sessionStartDate: 1_000,
-      sessionId: "other-process-session",
-      isTyped: false,
-    });
-
-    assert.strictEqual(result, false);
-    assert.strictEqual(getState().session.sessionId, arrivingSessionId);
-    assert.deepStrictEqual(getWrites(), [
-      `${RED}‼ Session 1000 is running as other-process-session${RESET}\n`,
-    ]);
-  });
-
-  it("refuses the session it is already in", () => {
-    const arrivingSessionId = getState().session.sessionId;
-    registerSession(arrivingSessionId);
-    addStoredSession({
-      sessionStartDate: 42_000,
-      sessionId: arrivingSessionId,
-      messages: [{ role: "user", content: "mine" }],
-      transcript: [],
-    });
-    const getWrites = mockStdoutWrites();
-
-    const result = switchToSession({
-      sessionStartDate: 42_000,
-      sessionId: arrivingSessionId,
-      isTyped: false,
-    });
-
-    assert.strictEqual(result, false);
-    assert.deepStrictEqual(getWrites(), [
-      `${RED}‼ Already in session 42000${RESET}\n`,
-    ]);
   });
 
   it("keeps the queued messages", () => {
-    const arrivingSessionId = getState().session.sessionId;
-    registerSession(arrivingSessionId);
+    registerSession("test-uuid");
     addStoredSession({
-      sessionStartDate: 1_000,
       sessionId: "saved-session",
+      startedAt: 1_000,
       messages: [{ role: "user", content: "hello" }],
       transcript: [],
     });
     actions.terminal.setEditorInputValue("second message\n");
 
-    switchToSession({
-      sessionStartDate: 1_000,
-      sessionId: "saved-session",
-      isTyped: false,
-    });
+    forkSession({ sourceSessionId: "saved-session", isTyped: false });
 
     assert.strictEqual(
       getState().terminal.editorInputValue,
@@ -288,23 +312,18 @@ describe("switchToSession identity", () => {
   });
 
   it("kills the background processes of the session it leaves", () => {
-    const arrivingSessionId = getState().session.sessionId;
     mockBackgroundSpawn({ pid: 4_242 });
     const signals = mockProcessKill();
-    registerSession(arrivingSessionId);
+    registerSession("test-uuid");
     startBackgroundProcess("sleep 10");
     addStoredSession({
-      sessionStartDate: 1_000,
       sessionId: "saved-session",
+      startedAt: 1_000,
       messages: [{ role: "user", content: "hello" }],
       transcript: [],
     });
 
-    switchToSession({
-      sessionStartDate: 1_000,
-      sessionId: "saved-session",
-      isTyped: false,
-    });
+    forkSession({ sourceSessionId: "saved-session", isTyped: false });
 
     assert.deepStrictEqual(listProcesses(), []);
     assert.deepStrictEqual(signals, [
@@ -313,34 +332,30 @@ describe("switchToSession identity", () => {
     ]);
   });
 
-  it("delivers the mail addressed to the session it resumed", () => {
-    const arrivingSessionId = getState().session.sessionId;
-    registerSession(arrivingSessionId);
+  it("leaves the mail addressed to the source with the source", () => {
+    registerSession("test-uuid");
     addStoredSession({
-      sessionStartDate: 1_000,
       sessionId: "saved-session",
+      startedAt: 1_000,
       messages: [{ role: "user", content: "hello" }],
       transcript: [],
     });
     insertMail({
       senderSessionId: "sender-session",
       recipients: ["saved-session"],
-      body: "for the resumed session",
+      body: "for the saved session",
       createdAt: 1_500,
     });
 
-    switchToSession({
-      sessionStartDate: 1_000,
-      sessionId: "saved-session",
-      isTyped: false,
-    });
+    forkSession({ sourceSessionId: "saved-session", isTyped: false });
 
+    assert.deepStrictEqual(listNewMail("forked-session"), []);
     assert.deepStrictEqual(listNewMail("saved-session"), [
       {
         id: 1,
         senderSessionId: "sender-session",
         recipients: ["saved-session"],
-        body: "for the resumed session",
+        body: "for the saved session",
         createdAt: 1_500,
       },
     ]);
@@ -410,8 +425,8 @@ describe("startNewSession", () => {
     ]);
     actions.conversation.setHasPersistedHistory(true);
     addStoredSession({
-      sessionStartDate: 42_000,
       sessionId: previousSessionId,
+      startedAt: 42_000,
       messages: [{ role: "user", content: "hello" }],
       transcript: [{ message: "hello", role: "user", timestamp: 1 }],
     });
@@ -422,7 +437,7 @@ describe("startNewSession", () => {
 
     const { session } = getState();
     assert.strictEqual(session.sessionId, "new-session-id");
-    assert.strictEqual(session.sessionStartDate, 99_000);
+    assert.strictEqual(session.startedAt, 99_000);
     assert.deepStrictEqual(getState().conversation, {
       messages: [],
       summaries: [],
@@ -463,8 +478,8 @@ describe("startNewSession", () => {
   it("leaves the session it ended registered nowhere and its history intact", () => {
     const previousSessionId = getState().session.sessionId;
     addStoredSession({
-      sessionStartDate: 42_000,
       sessionId: previousSessionId,
+      startedAt: 42_000,
       messages: [{ role: "user", content: "hello" }],
       transcript: [{ message: "hello", role: "user", timestamp: 1 }],
     });
@@ -476,16 +491,14 @@ describe("startNewSession", () => {
       listSessions()?.map(({ sessionId }) => sessionId),
       [getState().session.sessionId],
     );
-    assert.deepStrictEqual(loadSessionHistory(42_000), {
+    assert.deepStrictEqual(loadSessionHistory(previousSessionId), {
       messages: [{ role: "user", content: "hello" }],
       summaries: [],
       transcript: [{ message: "hello", role: "user", timestamp: 1 }],
     });
     assert.deepStrictEqual(
-      getState().session.savedSessions.map(
-        ({ sessionStartDate }) => sessionStartDate,
-      ),
-      [42_000],
+      getState().session.savedSessions.map(({ sessionId }) => sessionId),
+      [previousSessionId],
     );
   });
 

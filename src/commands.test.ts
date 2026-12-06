@@ -18,7 +18,8 @@ import {
   pageEditStr,
   spawnAndReadEditorContent,
   isPrintableCharacter,
-  resume,
+  fork,
+  printSessionId,
   initStdin,
   initSigInt,
   initSigTstp,
@@ -78,6 +79,7 @@ import {
   addSavedSession,
   addSessionRow,
   mockBackgroundSpawn,
+  mockShortId,
   startBackgroundProcess,
   addSavedSessionInfo,
   setupKeypressTests,
@@ -99,6 +101,7 @@ import {
   insertMail,
   insertSessionHistoryMessages,
   listNewMail,
+  loadSessionHistory,
   replaceSessionHistory,
   setLastReadMailId,
 } from "./storage.ts";
@@ -122,7 +125,7 @@ describe("built-in slash command descriptors", () => {
 
   it("prints usage for every command that does not take arguments", async () => {
     for (const command of Object.keys(slashCommandDescriptors)) {
-      if (command === "resume") continue;
+      if (command === "fork") continue;
 
       const getWrites = mockStdoutWrites();
       const result = await resolveSlashCommand(`/${command} unexpected`);
@@ -1548,10 +1551,10 @@ second
       ]);
     });
 
-    it("prints the resume hint for the session it leaves when that session has history", () => {
+    it("prints the fork hint for the session it leaves when that session has history", () => {
       replaceSessionHistory({
-        sessionStartDate: 0,
         sessionId: "test-uuid",
+        startedAt: 0,
         messages: [{ role: "user", content: "hello" }],
         summaries: [],
         transcript: [],
@@ -1560,7 +1563,7 @@ second
       newCommand();
 
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Resume this session with /resume 0${RESET}\n`,
+        `${BLUE}Fork this session with /fork test-uuid${RESET}\n`,
         "\n",
         `${PURPLE}⚗ Started a new session: ${RESET}`,
         `${GREY}test-uuid${RESET}\n`,
@@ -1652,47 +1655,43 @@ second
     });
   });
 
-  describe("resume", () => {
+  describe("fork", () => {
     beforeEach(() => {
       actions.terminal.resetStdout();
     });
 
-    it("prints usage error when no session start date is provided", () => {
-      const result = resume("");
+    it("prints a usage error when no session is named", () => {
+      const result = fork("");
+
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Usage: /resume [session start date or index]${RESET}\n`,
+        `${RED}‼ Usage: /fork [session id or index]${RESET}\n`,
       ]);
     });
 
-    it("prints usage error when too many parts are provided", () => {
-      const result = resume("123 456");
+    it("prints a usage error when too many parts are provided", () => {
+      const result = fork("saved-session extra");
+
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Usage: /resume [session start date or index]${RESET}\n`,
+        `${RED}‼ Usage: /fork [session id or index]${RESET}\n`,
       ]);
     });
 
-    it("prints usage error when session start date is not a number", () => {
-      const result = resume("abc");
-      assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Usage: /resume [session start date or index]${RESET}\n`,
-      ]);
-    });
+    it("prints an error when no session is saved", () => {
+      const result = fork("saved-session");
 
-    it("prints error when no session is saved", () => {
-      const result = resume("1234567890000");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ No conversation found with session start date or index: 1234567890000${RESET}\n`,
+        `${RED}‼ No conversation found with session id or index: saved-session${RESET}\n`,
         "\n",
       ]);
     });
 
-    it("loads the session and returns continue when the date matches", () => {
+    it("forks the session with the matching id and returns continue", () => {
+      mockShortId("forked-session");
       actions.conversation.setMessages([{ role: "user", content: "old" }]);
-      addSavedSession(1234567890000, {
+      addSavedSession("saved-session", 1234567890000, {
         messages: [{ role: "user", content: "hello" }],
         summaries: [],
         transcript: [
@@ -1700,9 +1699,10 @@ second
         ],
       });
 
-      const result = resume("1234567890000");
+      const result = fork("saved-session");
 
       assert.strictEqual(result, "Continue");
+      assert.strictEqual(getState().session.sessionId, "forked-session");
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, [
         { role: "user", content: "hello" },
@@ -1716,77 +1716,149 @@ second
         charLength: 0,
       });
       assert.deepStrictEqual(getWrites(), [
-        `${PURPLE}⚗ Resuming session: ${RESET}`,
-        `${GREY}1234567890000${RESET}\n`,
+        `${PURPLE}⚗ Forked session: ${RESET}`,
+        `${GREY}forked-session from saved-session${RESET}\n`,
       ]);
     });
 
-    it("resumes the session at the requested index", () => {
-      addSavedSession(1234567890000, {
+    it("forks the session at the requested index", () => {
+      mockShortId("forked-session");
+      addSavedSession("older-session", 1234567890000, {
         messages: [{ role: "user", content: "older" }],
         summaries: [],
         transcript: [],
       });
-      addSavedSession(1234567899999, {
+      addSavedSession("newer-session", 1234567899999, {
         messages: [{ role: "user", content: "newer" }],
         summaries: [],
         transcript: [],
       });
 
-      const result = resume("0");
+      const result = fork("0");
 
       assert.strictEqual(result, "Continue");
       assert.deepStrictEqual(getState().conversation.messages, [
         { role: "user", content: "newer" },
       ]);
       assert.deepStrictEqual(getWrites(), [
-        `${PURPLE}⚗ Resuming session: ${RESET}`,
-        `${GREY}1234567899999${RESET}\n`,
+        `${PURPLE}⚗ Forked session: ${RESET}`,
+        `${GREY}forked-session from newer-session${RESET}\n`,
       ]);
     });
 
-    it("resumes from the cached list even when a newer session is saved later", () => {
-      addSavedSession(1234567890000, {
+    it("forks from the cached list even when a newer session is saved later", () => {
+      mockShortId("forked-session");
+      addSavedSession("cached-session", 1234567890000, {
         messages: [{ role: "user", content: "cached session" }],
         summaries: [],
         transcript: [],
       });
       insertSessionHistoryMessages({
-        sessionStartDate: 1234567899999,
-        sessionId: "newer-session",
+        sessionId: "later-session",
+        startedAt: 1234567899999,
         messages: [{ role: "user", content: "new session" }],
         transcript: [],
       });
 
-      const result = resume("0");
+      const result = fork("0");
 
       assert.strictEqual(result, "Continue");
       assert.deepStrictEqual(getState().conversation.messages, [
         { role: "user", content: "cached session" },
       ]);
       assert.deepStrictEqual(getWrites(), [
-        `${PURPLE}⚗ Resuming session: ${RESET}`,
-        `${GREY}1234567890000${RESET}\n`,
+        `${PURPLE}⚗ Forked session: ${RESET}`,
+        `${GREY}forked-session from cached-session${RESET}\n`,
       ]);
     });
 
-    it("prints error when no conversation is found", () => {
-      addSavedSessionInfo(9999999999999);
-      const result = resume("1234567890000");
+    it("forks the session a fork just created", () => {
+      mockShortId("first-fork");
+      addSavedSession("saved-session", 1234567890000, {
+        messages: [{ role: "user", content: "hello" }],
+        summaries: [],
+        transcript: [],
+      });
+
+      const first = fork("saved-session");
+      mockShortId("second-fork");
+      const second = fork("first-fork");
+
+      assert.strictEqual(first, "Continue");
+      assert.strictEqual(second, "Continue");
+      assert.strictEqual(getState().session.sessionId, "second-fork");
+      assert.deepStrictEqual(loadSessionHistory("second-fork"), {
+        messages: [{ role: "user", content: "hello" }],
+        summaries: [],
+        transcript: [],
+      });
+      assert.deepStrictEqual(getState().session.savedSessions, [
+        { sessionId: "saved-session", startedAt: 1234567890000 },
+        { sessionId: "first-fork", startedAt: 0 },
+        { sessionId: "second-fork", startedAt: 0 },
+      ]);
+    });
+
+    it("rejects a start date where a session id or index belongs", () => {
+      addSavedSession("saved-session", 1234567890000, {
+        messages: [{ role: "user", content: "hello" }],
+        summaries: [],
+        transcript: [],
+      });
+
+      const result = fork("1234567890000");
+
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ No conversation found with session start date or index: 1234567890000${RESET}\n`,
+        `${RED}‼ No conversation found with session id or index: 1234567890000${RESET}\n`,
+        "\n",
+      ]);
+      assert.strictEqual(getState().session.sessionId, "test-uuid");
+    });
+
+    it("prints an error when the named session is not in the cached list", () => {
+      addSavedSessionInfo("missing-session", 9999999999999);
+
+      const result = fork("saved-session");
+
+      assert.strictEqual(result, null);
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}‼ No conversation found with session id or index: saved-session${RESET}\n`,
         "\n",
       ]);
     });
 
     it("prints an error and returns null when the session has no saved rows", () => {
-      addSavedSessionInfo(1234567890000);
-      const result = resume("1234567890000");
+      addSavedSessionInfo("saved-session", 1234567890000);
+
+      const result = fork("saved-session");
+
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ No conversation found with session start date: 1234567890000${RESET}\n`,
+        `${RED}‼ No conversation found with session id: saved-session${RESET}\n`,
         "\n",
+      ]);
+    });
+  });
+
+  describe("printSessionId", () => {
+    beforeEach(() => {
+      actions.terminal.resetStdout();
+    });
+
+    it("prints the session id", () => {
+      printSessionId();
+
+      assert.deepStrictEqual(getWrites(), [`${GREY}test-uuid${RESET}\n`]);
+    });
+
+    it("prints what the session was forked from", () => {
+      actions.session.setForkedFromSessionId("saved-session");
+
+      printSessionId();
+
+      assert.deepStrictEqual(getWrites(), [
+        `${GREY}test-uuid (forked from saved-session)${RESET}\n`,
       ]);
     });
   });
@@ -1809,7 +1881,7 @@ second
     it("lists session indices and up to five transcript messages", async () => {
       actions.content.setBatAvailable(true);
       const { spawned } = mockPagerSpawn();
-      addSavedSession(1234567890000, {
+      addSavedSession("saved-session", 1234567890000, {
         messages: [],
         summaries: [],
         transcript: [
@@ -1831,7 +1903,7 @@ second
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Saved sessions
 
-- **0**: 1234567890000
+- **0**: saved-session
   - _user_: first
   - _assistant_: second
   - _user_: third
@@ -1845,7 +1917,7 @@ second
     it("filters interrupted messages before limiting transcript entries", async () => {
       actions.content.setBatAvailable(true);
       mockPagerSpawn();
-      addSavedSession(1234567890000, {
+      addSavedSession("saved-session", 1234567890000, {
         messages: [],
         summaries: [],
         transcript: [
@@ -1865,7 +1937,7 @@ second
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Saved sessions
 
-- **0**: 1234567890000
+- **0**: saved-session
   - _user_: first
   - _assistant_: second
   - _user_: third
@@ -1880,7 +1952,7 @@ second
       actions.content.setBatAvailable(true);
       mock.method(processDeps.stdout, "getColumns", () => 20);
       mockPagerSpawn();
-      addSavedSession(1234567890000, {
+      addSavedSession("saved-session", 1234567890000, {
         messages: [],
         summaries: [],
         transcript: [{ timestamp: 0, role: "user", message: "1234567890" }],
@@ -1892,22 +1964,27 @@ second
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Saved sessions
 
-- **0**: 1234567890000
+- **0**: saved-session
   - _user_: 1234567…
 
 `,
       );
     });
 
-    it("pages multiple sessions newest first with resume indices", async () => {
+    it("pages multiple sessions newest first with fork indices", async () => {
       actions.content.setBatAvailable(true);
       const { spawned } = mockPagerSpawn();
-      addSavedSession(1234567890000, {
+      addSavedSession("middle-session", 1234567891000, {
+        messages: [],
+        summaries: [],
+        transcript: [{ timestamp: 0, role: "user", message: "middle session" }],
+      });
+      addSavedSession("older-session", 1234567890000, {
         messages: [],
         summaries: [],
         transcript: [{ timestamp: 0, role: "user", message: "older session" }],
       });
-      addSavedSession(1234567899999, {
+      addSavedSession("newer-session", 1234567899999, {
         messages: [],
         summaries: [],
         transcript: [
@@ -1924,27 +2001,30 @@ second
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Saved sessions
 
-- **0**: 1234567899999
+- **0**: newer-session
   - _assistant_: newer session
 
-- **1**: 1234567890000
+- **1**: middle-session
+  - _user_: middle session
+
+- **2**: older-session
   - _user_: older session
 
 `,
       );
     });
 
-    it("pages only the sessions it cached, so the indices match /resume", async () => {
+    it("pages only the sessions it cached, so the indices match /fork", async () => {
       actions.content.setBatAvailable(true);
       mockPagerSpawn();
-      addSavedSession(1234567890000, {
+      addSavedSession("cached-session", 1234567890000, {
         messages: [],
         summaries: [],
         transcript: [{ timestamp: 0, role: "user", message: "cached" }],
       });
       insertSessionHistoryMessages({
-        sessionStartDate: 1234567899999,
         sessionId: "later-session",
+        startedAt: 1234567899999,
         messages: [],
         transcript: [{ timestamp: 1, role: "user", message: "later" }],
       });
@@ -1953,14 +2033,14 @@ second
 
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `# [lasso] Saved sessions\n\n- **0**: 1234567890000\n  - _user_: cached\n\n`,
+        `# [lasso] Saved sessions\n\n- **0**: cached-session\n  - _user_: cached\n\n`,
       );
     });
 
     it("pages a session that only holds an interrupt entry with no bullets", async () => {
       actions.content.setBatAvailable(true);
       mockPagerSpawn();
-      addSavedSession(1234567890000, {
+      addSavedSession("saved-session", 1234567890000, {
         messages: [],
         summaries: [],
         transcript: [{ timestamp: 0, role: "user", message: interruptContent }],
@@ -1970,7 +2050,7 @@ second
 
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
-        `# [lasso] Saved sessions\n\n- **0**: 1234567890000\n\n`,
+        `# [lasso] Saved sessions\n\n- **0**: saved-session\n\n`,
       );
     });
   });
@@ -2042,7 +2122,7 @@ second
       );
     });
 
-    it("lists the live sessions before the unalive ones", async () => {
+    it("lists the live sessions before the unalive ones, most recently active first", async () => {
       actions.content.setBatAvailable(true);
       mockPagerSpawn();
       addSessionRow({
@@ -2055,21 +2135,21 @@ second
       addSessionRow({
         sessionId: "live-second-uuid",
         cwd: "/live-second",
-        startedAt: 1_000,
+        startedAt: 0,
         lastAliveAt: 69_000,
         parentSessionId: null,
       });
       addSessionRow({
         sessionId: "stale-third-uuid",
         cwd: "/stale-third",
-        startedAt: 2_000,
+        startedAt: 0,
         lastAliveAt: 1_000,
         parentSessionId: null,
       });
       addSessionRow({
         sessionId: "live-fourth-uuid",
         cwd: "/live-fourth",
-        startedAt: 3_000,
+        startedAt: 0,
         lastAliveAt: 69_500,
         parentSessionId: null,
       });
@@ -2081,15 +2161,6 @@ second
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Sessions
 
-- **live-second-uuid**
-  - _task_: none
-  - _read-only_: no
-  - _cwd_: /live-second
-  - _last heartbeat_: Jan 1, 1970, 12:01:09 AM
-  - _alive_: yes
-  - _parent_: none
-  - _undelivered mail_: 0
-
 - **live-fourth-uuid**
   - _task_: none
   - _read-only_: no
@@ -2099,12 +2170,12 @@ second
   - _parent_: none
   - _undelivered mail_: 0
 
-- **stale-first-uuid**
+- **live-second-uuid**
   - _task_: none
   - _read-only_: no
-  - _cwd_: /stale-first
-  - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
-  - _alive_: no
+  - _cwd_: /live-second
+  - _last heartbeat_: Jan 1, 1970, 12:01:09 AM
+  - _alive_: yes
   - _parent_: none
   - _undelivered mail_: 0
 
@@ -2113,6 +2184,15 @@ second
   - _read-only_: no
   - _cwd_: /stale-third
   - _last heartbeat_: Jan 1, 1970, 12:00:01 AM
+  - _alive_: no
+  - _parent_: none
+  - _undelivered mail_: 0
+
+- **stale-first-uuid**
+  - _task_: none
+  - _read-only_: no
+  - _cwd_: /stale-first
+  - _last heartbeat_: Jan 1, 1970, 12:00:00 AM
   - _alive_: no
   - _parent_: none
   - _undelivered mail_: 0
@@ -3613,7 +3693,8 @@ editor input
 - /keymaps
 - /usage
 - /tokens
-- /resume
+- /id
+- /fork
 - /config
 - /reload
 - /initlocal
@@ -3655,7 +3736,8 @@ editor input
 - /keymaps
 - /usage
 - /tokens
-- /resume
+- /id
+- /fork
 - /config
 - /reload
 - /initlocal
@@ -3708,7 +3790,8 @@ editor input
 - /keymaps
 - /usage
 - /tokens
-- /resume
+- /id
+- /fork
 - /config
 - /reload
 - /initlocal
@@ -3798,7 +3881,8 @@ editor input
         ["keymaps", "p"],
         ["usage", "u"],
         ["tokens", "t"],
-        ["resume", "r"],
+        ["fork", "r"],
+        ["id", "i"],
       ] as const) {
         it(`types /${command} into the prompt when its keymap matches`, () => {
           actions.config.setKeymaps({
@@ -4523,7 +4607,8 @@ editor input
 - /keymaps
 - /usage
 - /tokens
-- /resume
+- /id
+- /fork
 - /config
 - /reload
 - /initlocal
@@ -5025,7 +5110,8 @@ log content
 - /keymaps
 - /usage
 - /tokens
-- /resume
+- /id
+- /fork
 - /config
 - /reload
 - /initlocal
@@ -5183,17 +5269,17 @@ log content
         ]);
       });
 
-      it("pages the saved sessions on bare /resume without resuming", async () => {
+      it("pages the saved sessions on bare /fork without forking", async () => {
         actions.content.setBatAvailable(true);
         actions.terminal.resetStdout();
         const { spawned } = mockPagerSpawn();
-        addSavedSession(1234567890000, {
+        addSavedSession("saved-session", 1234567890000, {
           messages: [{ role: "user", content: "hello" }],
           summaries: [],
           transcript: [],
         });
 
-        const result = await resolveSlashCommand("/resume");
+        const result = await resolveSlashCommand("/fork");
 
         assert.strictEqual(result, null);
         assert.deepStrictEqual(spawned, [
@@ -5202,17 +5288,26 @@ log content
         assert.deepStrictEqual(getState().conversation.transcript, []);
       });
 
-      it("handles /resume with a session start date", async () => {
-        addSavedSession(1234567890000, {
+      it("handles /fork with a session id", async () => {
+        mockShortId("forked-session");
+        addSavedSession("saved-session", 1234567890000, {
           messages: [{ role: "user", content: "hello" }],
           summaries: [],
           transcript: [],
         });
-        const result = await resolveSlashCommand("/resume 1234567890000");
+        const result = await resolveSlashCommand("/fork saved-session");
         assert.strictEqual(result, "Continue");
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "Continue" },
         ]);
+      });
+
+      it("prints the session id on /id", async () => {
+        actions.terminal.resetStdout();
+        const writes = mockStdoutWrites();
+        const result = await resolveSlashCommand("/id");
+        assert.strictEqual(result, null);
+        assert.deepStrictEqual(writes(), [`${GREY}test-uuid${RESET}\n`]);
       });
     });
 
@@ -5786,7 +5881,8 @@ Analyze carefully.`,
 - /keymaps
 - /usage
 - /tokens
-- /resume
+- /id
+- /fork
 - /config
 - /reload
 - /initlocal

@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~10,400 lines of source code, ~23,600 lines of tests
+- **Minimal**: ~10,400 lines of source code, ~23,500 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -26,7 +26,7 @@ _A minimal agent harness to rein in your llm_
 - **Modes**: `--mode oneshot` runs one task non-interactively, `--mode listen` answers Mail, and `interactive` is the default
 - **Token usage tracking**: Track spending per model within a configurable time window
 - **Context compaction**: Conversations are compacted near 95% of the context window
-- **Session history**: Transcripts are persisted per session and `/resume` switches the running session to a past one, keeping its id, mail address and history
+- **Session history**: Transcripts are persisted per session, keyed by its id, and `/fork` copies a past conversation into a new session so the original stays as it was. A database written before history was keyed by id is not migrated: run `pnpm reset-state` from a checkout to delete `$XDG_STATE_HOME/lasso`, which leaves your configuration in place
 - **Keymaps**: Customizable shortcuts for executing builtin and custom slash commands
 
 ## Installation
@@ -354,7 +354,8 @@ Slash commands are triggered with `/command` at the prompt.
 | `/reload`       | Reload config, MCP servers and context, diff the result in a pager                                                         |
 | `/initlocal`    | Create `./.lasso/settings.yaml` if it doesn't exist                                                                        |
 | `/initglobal`   | Create `$XDG_CONFIG_HOME/lasso/settings.yaml` if it doesn't exist                                                          |
-| `/resume`       | View past sessions in a pager; resume one by timestamp or zero-based index (newest first) (`/resume <timestamp-or-index>`) |
+| `/fork`         | View past sessions in a pager; fork one by session id or zero-based index (newest first) (`/fork <session-id-or-index>`)  |
+| `/id`           | Print this session's id, and the id it was forked from if it was forked                                                   |
 | `/sessions`     | List live sessions on this machine, marking the one being run, in a pager                                                  |
 | `/processes`    | View the supervised background processes, including subagents, in a pager                                                 |
 | `/subagents`    | View this session's subagents, with their task, access scope, and process state, in a pager                               |

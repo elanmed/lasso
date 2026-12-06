@@ -4,7 +4,6 @@ import {
   deleteExpiredMail,
   deleteExpiredSessionHistory,
   deleteExpiredUsage,
-  deleteSessionHistory,
   deleteSessionRecord,
   insertMail,
   insertSession,
@@ -25,7 +24,6 @@ import {
   updateSessionHeartbeat,
 } from "./storage.ts";
 import {
-  addSessionRow,
   countTableRows,
   mockFailingDatabase,
   mockStdoutWrites,
@@ -104,6 +102,7 @@ describe("storage", () => {
         lastAliveAt: 0,
         pid: 4_242,
         parentSessionId: null,
+        forkedFromSessionId: null,
         prompt: null,
         isReadOnly: false,
       });
@@ -141,6 +140,7 @@ describe("storage", () => {
         lastAliveAt: 0,
         pid: 4_242,
         parentSessionId: null,
+        forkedFromSessionId: null,
         prompt: null,
         isReadOnly: false,
       });
@@ -251,6 +251,7 @@ describe("storage", () => {
         lastAliveAt: 2_000,
         pid: 4_242,
         parentSessionId: "parent-session",
+        forkedFromSessionId: null,
         prompt: "port the parser",
         isReadOnly: true,
       });
@@ -263,6 +264,7 @@ describe("storage", () => {
           lastAliveAt: 2_000,
           pid: 4_242,
           parentSessionId: "parent-session",
+          forkedFromSessionId: null,
           prompt: "port the parser",
           isReadOnly: true,
           unreadMailCount: 0,
@@ -270,7 +272,7 @@ describe("storage", () => {
       ]);
     });
 
-    it("orders sessions by when they started", () => {
+    it("orders sessions by the most recent heartbeat", () => {
       insertSession({
         sessionId: "later-session",
         cwd: "/later",
@@ -278,6 +280,7 @@ describe("storage", () => {
         lastAliveAt: 2_000,
         pid: 4_242,
         parentSessionId: null,
+        forkedFromSessionId: null,
         prompt: null,
         isReadOnly: false,
       });
@@ -288,13 +291,14 @@ describe("storage", () => {
         lastAliveAt: 1_000,
         pid: 4_242,
         parentSessionId: null,
+        forkedFromSessionId: null,
         prompt: null,
         isReadOnly: false,
       });
 
       assert.deepStrictEqual(
         listSessionRecords()?.map((record) => record.sessionId),
-        ["earlier-session", "later-session"],
+        ["later-session", "earlier-session"],
       );
     });
 
@@ -306,6 +310,7 @@ describe("storage", () => {
         lastAliveAt: 1_000,
         pid: 4_242,
         parentSessionId: null,
+        forkedFromSessionId: null,
         prompt: null,
         isReadOnly: false,
       });
@@ -320,6 +325,7 @@ describe("storage", () => {
           lastAliveAt: 20_000,
           pid: 4_242,
           parentSessionId: null,
+          forkedFromSessionId: null,
           prompt: null,
           isReadOnly: false,
           unreadMailCount: 0,
@@ -335,6 +341,7 @@ describe("storage", () => {
         lastAliveAt: 1_000,
         pid: 4_242,
         parentSessionId: null,
+        forkedFromSessionId: null,
         prompt: null,
         isReadOnly: false,
       });
@@ -352,6 +359,7 @@ describe("storage", () => {
         lastAliveAt: 1_000,
         pid: 4_242,
         parentSessionId: null,
+        forkedFromSessionId: null,
         prompt: null,
         isReadOnly: false,
       });
@@ -372,44 +380,6 @@ describe("storage", () => {
         listSessionRecords()?.map((record) => record.unreadMailCount),
         [1],
       );
-    });
-
-    it("migrates a sessions table that predates the task and access scope", () => {
-      const database = setupFakeDatabase();
-      database.exec(`CREATE TABLE sessions (
-        session_id TEXT PRIMARY KEY,
-        cwd TEXT NOT NULL,
-        started_at INTEGER NOT NULL,
-        last_alive_at INTEGER NOT NULL,
-        last_read_id INTEGER NOT NULL DEFAULT 0,
-        pid INTEGER,
-        parent_session_id TEXT
-      )`);
-
-      insertSession({
-        sessionId: "test-uuid",
-        cwd: "/test-cwd",
-        startedAt: 1_000,
-        lastAliveAt: 1_000,
-        pid: 4_242,
-        parentSessionId: null,
-        prompt: "port the parser",
-        isReadOnly: true,
-      });
-
-      assert.deepStrictEqual(listSessionRecords(), [
-        {
-          sessionId: "test-uuid",
-          cwd: "/test-cwd",
-          startedAt: 1_000,
-          lastAliveAt: 1_000,
-          pid: 4_242,
-          parentSessionId: null,
-          prompt: "port the parser",
-          isReadOnly: true,
-          unreadMailCount: 0,
-        },
-      ]);
     });
   });
 
@@ -472,8 +442,8 @@ describe("storage", () => {
   describe("session history", () => {
     it("loads back a message whose content is a tool call array", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "test-uuid",
+        startedAt: 1_000,
         messages: [
           { role: "user", content: "read the file" },
           {
@@ -491,7 +461,7 @@ describe("storage", () => {
         transcript: [],
       });
 
-      assert.deepStrictEqual(loadSessionHistory(1_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [
           { role: "user", content: "read the file" },
           {
@@ -513,15 +483,15 @@ describe("storage", () => {
 
     it("replaces the messages and summaries and keeps the transcript", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "test-uuid",
+        startedAt: 1_000,
         messages: [{ role: "user", content: "old" }],
         transcript: [{ message: "old input", role: "user", timestamp: 1 }],
       });
 
       replaceSessionMessagesAndSummaries({
-        sessionStartDate: 1_000,
         sessionId: "test-uuid",
+        startedAt: 1_000,
         messages: [
           { role: "assistant", content: "summary" },
           { role: "user", content: "new" },
@@ -529,7 +499,7 @@ describe("storage", () => {
         summaries: [{ compacted: "new summary", compactedAt: 2, tokens: 2 }],
       });
 
-      assert.deepStrictEqual(loadSessionHistory(1_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [
           { role: "assistant", content: "summary" },
           { role: "user", content: "new" },
@@ -541,15 +511,15 @@ describe("storage", () => {
 
     it("replaces every list of a session in one write", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "test-uuid",
+        startedAt: 1_000,
         messages: [{ role: "user", content: "old" }],
         transcript: [{ message: "old input", role: "user", timestamp: 1 }],
       });
 
       replaceSessionHistory({
-        sessionStartDate: 1_000,
-        sessionId: "resumed-session",
+        sessionId: "test-uuid",
+        startedAt: 1_000,
         messages: [{ role: "user", content: "restored" }],
         summaries: [
           { compacted: "restored summary", compactedAt: 2, tokens: 3 },
@@ -557,7 +527,7 @@ describe("storage", () => {
         transcript: [{ message: "restored", role: "user", timestamp: 2 }],
       });
 
-      assert.deepStrictEqual(loadSessionHistory(1_000), {
+      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [{ role: "user", content: "restored" }],
         summaries: [
           { compacted: "restored summary", compactedAt: 2, tokens: 3 },
@@ -565,31 +535,31 @@ describe("storage", () => {
         transcript: [{ message: "restored", role: "user", timestamp: 2 }],
       });
       assert.deepStrictEqual(listSavedSessions(), [
-        { sessionStartDate: 1_000, sessionId: "test-uuid" },
+        { sessionId: "test-uuid", startedAt: 1_000 },
       ]);
     });
 
     it("keeps two sessions written alternately apart", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "first",
+        startedAt: 1_000,
         messages: [{ role: "user", content: "one" }],
         transcript: [],
       });
       insertSessionHistoryMessages({
-        sessionStartDate: 2_000,
         sessionId: "second",
+        startedAt: 2_000,
         messages: [{ role: "user", content: "two" }],
         transcript: [],
       });
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "first",
+        startedAt: 1_000,
         messages: [{ role: "assistant", content: "three" }],
         transcript: [],
       });
 
-      assert.deepStrictEqual(loadSessionHistory(1_000), {
+      assert.deepStrictEqual(loadSessionHistory("first"), {
         messages: [
           { role: "user", content: "one" },
           { role: "assistant", content: "three" },
@@ -597,7 +567,7 @@ describe("storage", () => {
         summaries: [],
         transcript: [],
       });
-      assert.deepStrictEqual(loadSessionHistory(2_000), {
+      assert.deepStrictEqual(loadSessionHistory("second"), {
         messages: [{ role: "user", content: "two" }],
         summaries: [],
         transcript: [],
@@ -605,22 +575,22 @@ describe("storage", () => {
     });
 
     it("returns null when the session has no parent row", () => {
-      assert.strictEqual(loadSessionHistory(1_000), null);
+      assert.strictEqual(loadSessionHistory("missing-session"), null);
     });
 
-    it("deletes the parent row and every child row", () => {
+    it("deletes the parent row and every child row when a session expires", () => {
       const database = setupFakeDatabase();
       replaceSessionHistory({
-        sessionStartDate: 1_000,
         sessionId: "test-uuid",
+        startedAt: 1_000,
         messages: [{ role: "user", content: "hi" }],
         summaries: [{ compacted: "summary", compactedAt: 1, tokens: 1 }],
         transcript: [{ message: "hi", role: "user", timestamp: 1 }],
       });
 
-      deleteSessionHistory(1_000);
+      assert.strictEqual(deleteExpiredSessionHistory(2_000), 1);
 
-      assert.strictEqual(loadSessionHistory(1_000), null);
+      assert.strictEqual(loadSessionHistory("test-uuid"), null);
       assert.strictEqual(countTableRows(database, "session_history"), 0);
       assert.strictEqual(countTableRows(database, "session_messages"), 0);
       assert.strictEqual(countTableRows(database, "session_summaries"), 0);
@@ -629,57 +599,57 @@ describe("storage", () => {
 
     it("deletes only the histories older than the cutoff", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "old",
+        startedAt: 1_000,
         messages: [],
         transcript: [{ message: "old", role: "user", timestamp: 1_000 }],
       });
       insertSessionHistoryMessages({
-        sessionStartDate: 2_000,
         sessionId: "new",
+        startedAt: 2_000,
         messages: [],
         transcript: [{ message: "new", role: "user", timestamp: 2_000 }],
       });
 
       assert.strictEqual(deleteExpiredSessionHistory(1_500), 1);
 
-      assert.deepStrictEqual(loadSessionHistory(1_000), null);
+      assert.deepStrictEqual(loadSessionHistory("old"), null);
       assert.deepStrictEqual(listSavedSessions(), [
-        { sessionStartDate: 2_000, sessionId: "new" },
+        { sessionId: "new", startedAt: 2_000 },
       ]);
     });
 
     it("lists the saved sessions newest first", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 2_000,
         sessionId: "two",
+        startedAt: 2_000,
         messages: [],
         transcript: [],
       });
       insertSessionHistoryMessages({
-        sessionStartDate: 3_000,
         sessionId: "three",
+        startedAt: 3_000,
         messages: [],
         transcript: [],
       });
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "one",
+        startedAt: 1_000,
         messages: [],
         transcript: [],
       });
 
       assert.deepStrictEqual(listSavedSessions(), [
-        { sessionStartDate: 3_000, sessionId: "three" },
-        { sessionStartDate: 2_000, sessionId: "two" },
-        { sessionStartDate: 1_000, sessionId: "one" },
+        { sessionId: "three", startedAt: 3_000 },
+        { sessionId: "two", startedAt: 2_000 },
+        { sessionId: "one", startedAt: 1_000 },
       ]);
     });
 
     it("pages five transcript entries per session and skips the interrupt entry", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "one",
+        startedAt: 1_000,
         messages: [],
         transcript: [
           { message: "one", role: "user", timestamp: 1 },
@@ -691,8 +661,8 @@ describe("storage", () => {
         ],
       });
       insertSessionHistoryMessages({
-        sessionStartDate: 2_000,
         sessionId: "two",
+        startedAt: 2_000,
         messages: [],
         transcript: [
           { message: interruptContent, role: "assistant", timestamp: 1 },
@@ -702,13 +672,13 @@ describe("storage", () => {
 
       assert.deepStrictEqual(listSessionHistoriesWithPreviews(), [
         {
-          sessionStartDate: 2_000,
           sessionId: "two",
+          startedAt: 2_000,
           previews: [{ role: "user", message: "hello" }],
         },
         {
-          sessionStartDate: 1_000,
           sessionId: "one",
+          startedAt: 1_000,
           previews: [
             { role: "user", message: "one" },
             { role: "assistant", message: "two" },
@@ -722,8 +692,8 @@ describe("storage", () => {
 
     it("pages a session that only holds an interrupt entry with no previews", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "one",
+        startedAt: 1_000,
         messages: [],
         transcript: [
           { message: interruptContent, role: "assistant", timestamp: 1 },
@@ -731,26 +701,26 @@ describe("storage", () => {
       });
 
       assert.deepStrictEqual(listSessionHistoriesWithPreviews(), [
-        { sessionStartDate: 1_000, sessionId: "one", previews: [] },
+        { sessionId: "one", startedAt: 1_000, previews: [] },
       ]);
     });
 
     it("skips a stored transcript entry it cannot parse", () => {
       const database = setupFakeDatabase();
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "one",
+        startedAt: 1_000,
         messages: [],
         transcript: [{ message: "kept", role: "user", timestamp: 1 }],
       });
       database
         .prepare(
-          "INSERT INTO session_transcript (session_start_date, created_at, role, message) VALUES (?, ?, ?, ?)",
+          "INSERT INTO session_transcript (session_id, created_at, role, message) VALUES (?, ?, ?, ?)",
         )
-        .run(1_000, 2, "system", "bad");
+        .run("one", 2, "system", "bad");
       const getWrites = mockStdoutWrites();
 
-      assert.deepStrictEqual(loadSessionHistory(1_000), {
+      assert.deepStrictEqual(loadSessionHistory("one"), {
         messages: [],
         summaries: [],
         transcript: [{ message: "kept", role: "user", timestamp: 1 }],
@@ -763,19 +733,19 @@ describe("storage", () => {
     it("skips a stored message it cannot parse", () => {
       const database = setupFakeDatabase();
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "one",
+        startedAt: 1_000,
         messages: [{ role: "user", content: "kept" }],
         transcript: [],
       });
       database
         .prepare(
-          "INSERT INTO session_messages (session_start_date, role, message) VALUES (?, ?, ?)",
+          "INSERT INTO session_messages (session_id, role, message) VALUES (?, ?, ?)",
         )
-        .run(1_000, "user", "not json");
+        .run("one", "user", "not json");
       const getWrites = mockStdoutWrites();
 
-      assert.deepStrictEqual(loadSessionHistory(1_000), {
+      assert.deepStrictEqual(loadSessionHistory("one"), {
         messages: [{ role: "user", content: "kept" }],
         summaries: [],
         transcript: [],
@@ -811,7 +781,7 @@ describe("storage", () => {
       mockFailingDatabase();
       const getWrites = mockStdoutWrites();
 
-      assert.strictEqual(loadSessionHistory(1_000), null);
+      assert.strictEqual(loadSessionHistory("test-uuid"), null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to load the session history. Error: database is locked${RESET}\n`,
       ]);
@@ -823,8 +793,8 @@ describe("storage", () => {
 
       assert.strictEqual(
         insertSessionHistoryMessages({
-          sessionStartDate: 1_000,
           sessionId: "test-uuid",
+          startedAt: 1_000,
           messages: [],
           transcript: [],
         }),
@@ -838,178 +808,39 @@ describe("storage", () => {
 
   describe("hasSessionHistory", () => {
     it("is false when the session never wrote its history", () => {
-      assert.strictEqual(hasSessionHistory(1_000), false);
+      assert.strictEqual(hasSessionHistory("test-uuid"), false);
     });
 
     it("is true once the session's history is written", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "test-uuid",
+        startedAt: 1_000,
         messages: [{ role: "user", content: "hello" }],
         transcript: [],
       });
 
-      assert.strictEqual(hasSessionHistory(1_000), true);
+      assert.strictEqual(hasSessionHistory("test-uuid"), true);
     });
 
-    it("is false for a start date that holds no history", () => {
+    it("is false for a session that holds no history", () => {
       insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
         sessionId: "test-uuid",
+        startedAt: 1_000,
         messages: [{ role: "user", content: "hello" }],
         transcript: [],
       });
 
-      assert.strictEqual(hasSessionHistory(2_000), false);
+      assert.strictEqual(hasSessionHistory("missing-session"), false);
     });
 
     it("returns null and prints the error when the database fails", () => {
       const getWrites = mockStdoutWrites();
       mockFailingDatabase();
 
-      assert.strictEqual(hasSessionHistory(1_000), null);
+      assert.strictEqual(hasSessionHistory("test-uuid"), null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}\u203c Failed to check the session history. Error: database is locked${RESET}\n`,
       ]);
-    });
-  });
-
-  describe("session mail cursor", () => {
-    const addMail = (body: string, createdAt: number) => {
-      insertMail({
-        senderSessionId: "sender-session",
-        recipients: ["test-uuid"],
-        body,
-        createdAt,
-      });
-    };
-
-    const addTestSession = () => {
-      addSessionRow({
-        sessionId: "test-uuid",
-        cwd: "/test-cwd",
-        startedAt: 1_000,
-        lastAliveAt: 1_000,
-        parentSessionId: null,
-      });
-    };
-
-    const readAll = () => {
-      const mail = listNewMail("test-uuid");
-      const last = mail?.at(-1);
-      if (last !== undefined) setLastReadMailId("test-uuid", last.id);
-    };
-
-    it("delivers only the letters sent after the cursor when the session begins again", () => {
-      addTestSession();
-      addMail("first", 2_000);
-      readAll();
-      addMail("second", 3_000);
-      deleteSessionRecord("test-uuid");
-
-      addTestSession();
-
-      assert.deepStrictEqual(listNewMail("test-uuid"), [
-        {
-          id: 2,
-          senderSessionId: "sender-session",
-          recipients: ["test-uuid"],
-          body: "second",
-          createdAt: 3_000,
-        },
-      ]);
-    });
-
-    it("keeps the newest cursor when it advances more than once", () => {
-      addTestSession();
-      addMail("first", 2_000);
-      readAll();
-      addMail("second", 3_000);
-      readAll();
-      addMail("third", 4_000);
-      deleteSessionRecord("test-uuid");
-
-      addTestSession();
-
-      assert.deepStrictEqual(listNewMail("test-uuid"), [
-        {
-          id: 3,
-          senderSessionId: "sender-session",
-          recipients: ["test-uuid"],
-          body: "third",
-          createdAt: 4_000,
-        },
-      ]);
-    });
-
-    it("delivers a letter sent while the session was ended", () => {
-      addTestSession();
-      addMail("first", 2_000);
-      readAll();
-      deleteSessionRecord("test-uuid");
-      addMail("during the gap", 3_000);
-
-      addTestSession();
-
-      assert.deepStrictEqual(listNewMail("test-uuid"), [
-        {
-          id: 2,
-          senderSessionId: "sender-session",
-          recipients: ["test-uuid"],
-          body: "during the gap",
-          createdAt: 3_000,
-        },
-      ]);
-    });
-
-    it("delivers every letter to a session that never read mail", () => {
-      addTestSession();
-      deleteSessionRecord("test-uuid");
-      addTestSession();
-      addMail("hello", 2_000);
-
-      assert.deepStrictEqual(listNewMail("test-uuid"), [
-        {
-          id: 1,
-          senderSessionId: "sender-session",
-          recipients: ["test-uuid"],
-          body: "hello",
-          createdAt: 2_000,
-        },
-      ]);
-    });
-
-    it("delivers a letter newer than a cursor whose letters expired", () => {
-      addTestSession();
-      addMail("first", 2_000);
-      readAll();
-      deleteSessionRecord("test-uuid");
-      deleteExpiredMail(2_500);
-      addMail("second", 4_000);
-
-      addTestSession();
-
-      assert.deepStrictEqual(listNewMail("test-uuid"), [
-        {
-          id: 2,
-          senderSessionId: "sender-session",
-          recipients: ["test-uuid"],
-          body: "second",
-          createdAt: 4_000,
-        },
-      ]);
-    });
-
-    it("keeps the cursor across ending and beginning more than once", () => {
-      addTestSession();
-      addMail("first", 2_000);
-      readAll();
-      deleteSessionRecord("test-uuid");
-      addTestSession();
-      deleteSessionRecord("test-uuid");
-      addTestSession();
-
-      assert.deepStrictEqual(listNewMail("test-uuid"), []);
     });
   });
 });

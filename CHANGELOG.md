@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Key session history by the session id instead of the session start date, so one handle addresses a session everywhere — in state, in `lasso.db`, in listings and in command arguments — and the timestamp survives only as `started_at`, which orders lists and keys nothing.
+- Replace `/resume` with `/fork`, which copies an earlier conversation into a new session with an id of its own and leaves the source untouched, so a conversation can be branched and forked again rather than only continued; `/fork` takes a session id or an index, a start date is rejected, forking a live session or the current one is allowed, and the copy is written immediately so the new id is addressable and forkable at once.
+- Add `/id`, which prints this session's id and the id it was forked from, and record that fork source in `sessions.forked_from_session_id` beside the subagent lineage `parent_session_id`.
+- Order `/sessions` by the most recent heartbeat with live sessions first, and bare `/fork` newest session first, showing session ids in place of start dates.
+- Drop the durable mail cursor in `session_mail_cursors` and the `migrateSessionColumns` schema shim: a fork mints a new session id instead of re-adopting an old one, so no session ever begins twice, and the only database that ever needed the shim is the one `pnpm reset-state` deletes.
+- Add `pnpm reset-state`, which deletes `$XDG_STATE_HOME/lasso` — the database with its journals, the fetched webpages and the debug logs — printing each path it removes. **A database written by an earlier version is not migrated**, so run it once after upgrading; configuration in `$XDG_CONFIG_HOME/lasso` and `.lasso/` is untouched.
+
 - Give the `bat` pager of a view opened at its end the `-R` flag, so `less +G` no longer shows bat's colours as literal `ESC[` codes; bat itself pages with `less -R -K`, and `--pager` replaces that verbatim.
 
 ## v0.23.0 - 2026-12-06

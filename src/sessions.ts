@@ -9,10 +9,7 @@ import {
   updateSessionHeartbeat,
   type SessionRecord,
 } from "./storage.ts";
-import {
-  printSessionStartDate,
-  streamingSupportedWithSpacing,
-} from "./printing.ts";
+import { printForkHint, streamingSupportedWithSpacing } from "./printing.ts";
 import { stopAllProcesses } from "./supervisor.ts";
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
@@ -42,10 +39,11 @@ export function registerSession(sessionId: string) {
   return insertSession({
     sessionId,
     cwd: processDeps.cwd(),
-    startedAt: getState().session.sessionStartDate,
+    startedAt: getState().session.startedAt,
     lastAliveAt: Date.now(),
     pid: process.pid,
     parentSessionId: getParentSessionId(),
+    forkedFromSessionId: getState().session.forkedFromSessionId,
     prompt: getSessionPrompt(),
     isReadOnly: getState().terminal.isReadOnly,
   });
@@ -58,13 +56,16 @@ export function startSession(sessionId: string) {
 
 export function beginSession({
   sessionId,
-  sessionStartDate,
+  startedAt,
+  forkedFromSessionId,
 }: {
   sessionId: string;
-  sessionStartDate: number;
+  startedAt: number;
+  forkedFromSessionId: string | null;
 }) {
   actions.session.setSessionId(sessionId);
-  actions.session.setSessionStartDate(sessionStartDate);
+  actions.session.setStartedAt(startedAt);
+  actions.session.setForkedFromSessionId(forkedFromSessionId);
   actions.session.setHasEnded(false);
   actions.session.setSavedSessions(listSavedSessions() ?? []);
   actions.usage.setModelUsageForSession({});
@@ -79,14 +80,6 @@ export function listSessions(): SessionSummary[] | null {
   const currentSessionId = getState().session.sessionId;
   return records.map((record) =>
     toSessionSummary(record, now, currentSessionId),
-  );
-}
-
-export function isSessionAlive(sessionId: string) {
-  const sessions = listSessions();
-  if (sessions === null) return false;
-  return sessions.some(
-    (session) => session.sessionId === sessionId && session.isAlive,
   );
 }
 
@@ -124,8 +117,7 @@ export function startSessionHeartbeat(sessionId: string) {
 }
 
 export function endSession({ isTyped }: { isTyped: boolean }) {
-  const { sessionId, sessionStartDate, hasEnded, heartbeatTimeout } =
-    getState().session;
+  const { sessionId, hasEnded, heartbeatTimeout } = getState().session;
   if (hasEnded) return;
   actions.session.setHasEnded(true);
 
@@ -136,7 +128,7 @@ export function endSession({ isTyped }: { isTyped: boolean }) {
   deleteSessionRecord(sessionId);
   stopAllProcesses();
 
-  if (hasSessionHistory(sessionStartDate) === true) {
-    streamingSupportedWithSpacing(isTyped, () => printSessionStartDate());
+  if (hasSessionHistory(sessionId) === true) {
+    streamingSupportedWithSpacing(isTyped, () => printForkHint());
   }
 }

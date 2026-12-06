@@ -13,7 +13,7 @@ The software around an **Agent** that connects it to the user and supplies instr
 ## Sessions and conversation history
 
 **Session**:
-The identity that owns a **Conversation**, a **Transcript**, a session ID, a start date and a **Mail** address, and holds one row in the **Session registry**. A process hosts one **Session** at a time and switches to another on `/new` or **Resume**, so a **Session** outlives the process that started it and is not the same thing as a run of Lasso.
+The identity that owns a **Conversation**, a **Transcript**, a session ID and a **Mail** address, and holds one row in the **Session registry**. A session ID is the **Session**'s only handle: state, storage, listings and command arguments all name it that way, and when it began is a timestamp that orders lists and keys nothing. A process hosts one **Session** at a time and switches to another on `/new` or **Fork**, so a **Session** outlives the process that started it and is not the same thing as a run of Lasso.
 _Avoid_: Process, instance, run
 
 **Session registry**:
@@ -23,9 +23,9 @@ _Avoid_: Process table, session store
 **Headless session**:
 A **Session** that runs one task and exits rather than waiting for input: the task arrives on stdin and only the answer is written to stdout.
 
-**Resume**:
-Switching the process to an earlier **Session**, so its **Conversation**, **Transcript** and summaries become the live ones and its session ID becomes the process's **Mail** address; nothing is copied, so that **Session** keeps one history. Contrast `/new`, which switches to a **Session** that has none.
-_Avoid_: Restore, reopen, load
+**Fork**:
+Copying an earlier **Session**'s **Conversation**, **Transcript** and summaries into a new **Session** with a session ID of its own, so the source keeps one history and the copy continues on its own; the copy is written before `/fork` returns, so the new id addresses a conversation from the moment it is printed. Contrast `/new`, which starts a **Session** that copies nothing.
+_Avoid_: Resume, restore, reopen, load
 
 **Conversation**:
 The active model-facing message history for a **Session**, including tool calls and results; older messages may be compacted into summaries.

@@ -281,7 +281,7 @@ export function debugLog(content: string) {
 export async function initStateFromFs() {
   syncInitialModelUsageForLimitWindow();
   const oneDay = 1_000 * 60 * 60 * 24;
-  deleteExpiredSessionHistory(getState().session.sessionStartDate - oneDay);
+  deleteExpiredSessionHistory(getState().session.startedAt - oneDay);
   actions.session.setSavedSessions(listSavedSessions() ?? []);
 
   const contextEntries = await getContextEntries();

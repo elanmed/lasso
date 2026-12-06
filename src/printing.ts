@@ -234,10 +234,8 @@ export function stopLoadingState() {
   actions.terminal.resetLoadingStateFrameIdx();
 }
 
-export function printSessionStartDate() {
-  print.info(
-    `Resume this session with /resume ${String(getState().session.sessionStartDate)}`,
-  );
+export function printForkHint() {
+  print.info(`Fork this session with /fork ${getState().session.sessionId}`);
 }
 
 interface FencePrintOpts {

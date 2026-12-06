@@ -2079,8 +2079,8 @@ hello
       assert.equal(getState().content.skillsStr, "");
     });
 
-    it("preserves the initialized sessionStartDate", async () => {
-      const sessionStartDate = getState().session.sessionStartDate;
+    it("preserves the initialized session start", async () => {
+      const startedAt = getState().session.startedAt;
       testFs._files.set(
         getGlobalConfigPath(),
         JSON.stringify({
@@ -2089,7 +2089,7 @@ hello
       );
 
       await initState();
-      assert.strictEqual(getState().session.sessionStartDate, sessionStartDate);
+      assert.strictEqual(getState().session.startedAt, startedAt);
     });
 
     it("sets debug log path", async () => {
