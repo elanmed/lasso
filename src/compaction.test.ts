@@ -329,7 +329,10 @@ describe("compaction", () => {
       });
 
       it("includes mcp tools in the tokens after compaction", async () => {
-        actions.mcp.setClientsAndTools({}, { mcp_tool: makeMcpTool() });
+        actions.mcp.setClientsAndToolSets(
+          {},
+          { first: { mcp_tool: makeMcpTool() } },
+        );
         actions.conversation.setMessages([
           { role: "user", content: "hi" },
           { role: "user", content: "current question" },
@@ -349,7 +352,7 @@ describe("compaction", () => {
           abortSignal: new AbortController().signal,
         });
         const withMcpTools = strToApproxTokens(
-          stringify({ ...harnessTools, ...getState().mcp.tools }, { space: 0 }),
+          stringify({ ...harnessTools, mcp_tool: makeMcpTool() }, { space: 0 }),
         );
         const withoutMcpTools = strToApproxTokens(
           stringify(harnessTools, { space: 0 }),

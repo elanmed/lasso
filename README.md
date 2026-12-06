@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~10,200 lines of source code, ~22,700 lines of tests
+- **Minimal**: ~10,300 lines of source code, ~22,800 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -351,7 +351,7 @@ Slash commands are triggered with `/command` at the prompt.
 | `/usage`        | Show current session usage                                                                                                 |
 | `/tokens`       | Show current token count by area                                                                                           |
 | `/config`       | View global, local, and applied config in a pager                                                                          |
-| `/reload`       | Reload config and context, diff the result in a pager                                                                      |
+| `/reload`       | Reload config, MCP servers and context, diff the result in a pager                                                         |
 | `/initlocal`    | Create `./.lasso/settings.yaml` if it doesn't exist                                                                        |
 | `/initglobal`   | Create `$XDG_CONFIG_HOME/lasso/settings.yaml` if it doesn't exist                                                          |
 | `/resume`       | View past sessions in a pager; resume one by timestamp or zero-based index (newest first) (`/resume <timestamp-or-index>`) |

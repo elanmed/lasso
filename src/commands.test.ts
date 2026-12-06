@@ -72,6 +72,9 @@ import {
   mockSpawnSync,
   mockPagerSpawn,
   mockReloadDiffs,
+  mockReloadSnapshots,
+  mockMcpClients,
+  makeFakeMcpToolSet,
   addSavedSession,
   addSessionRow,
   mockBackgroundSpawn,
@@ -3330,7 +3333,7 @@ editor input
     it("opens harness and mcp tools in a pager", async () => {
       const { spawned } = mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
-      actions.mcp.setClientsAndTools(
+      actions.mcp.setClientsAndToolSets(
         {
           first: makeFakeMcpClient({
             tools: () =>
@@ -3379,7 +3382,7 @@ editor input
       const getWrites = mockStdoutWrites();
       mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
-      actions.mcp.setClientsAndTools(
+      actions.mcp.setClientsAndToolSets(
         {
           first: makeFakeMcpClient({
             tools: () => Promise.reject(new Error("tools failed")),
@@ -5416,40 +5419,30 @@ description: A test skill
           "custom command content",
         );
 
-        const snapshots = new Map<string, string>();
-        mockReloadDiffs(
-          {
-            global: "diff",
-            local: "diff",
-            applied: "diff",
-            context: "diff",
-            skills: "diff",
-            commands: "diff",
-          },
-          {
-            onDiff: (prefix) => {
-              snapshots.set(
-                prefix,
-                testFs._files.get(`/tmp/lasso-${prefix}-after-test-uuid.txt`) ??
-                  "",
-              );
-            },
-          },
-        );
+        const { snapshots, getSnapshot } = mockReloadSnapshots({
+          global: "diff",
+          local: "diff",
+          applied: "diff",
+          context: "diff",
+          skills: "diff",
+          commands: "diff",
+        });
 
         testProcessEnv._set("LASSO_PAGER", "cat __FILE__");
-
-        const getSnapshot = (name: string) => {
-          const snapshot = snapshots.get(name);
-          assert(snapshot !== undefined);
-          return snapshot;
-        };
 
         const result = await resolveSlashCommand("/reload");
         assert.strictEqual(result, null);
         assert.deepStrictEqual(
           [...snapshots.keys()],
-          ["global", "local", "applied", "context", "skills", "commands"],
+          [
+            "global",
+            "local",
+            "applied",
+            "mcp",
+            "context",
+            "skills",
+            "commands",
+          ],
         );
         assert.strictEqual(
           getSnapshot("applied"),
@@ -5476,6 +5469,63 @@ hello
           getSnapshot("local"),
           `\`\`\`yaml
 {}
+\`\`\``,
+        );
+      });
+
+      it("snapshots the mcp servers and the tools they supply", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            model: "gpt-4",
+            mcps: { first: { type: "http", url: "not-a-url" } },
+          }),
+        );
+        mockMcpClients(
+          makeFakeMcpClient({
+            tools: () =>
+              Promise.resolve(
+                makeFakeMcpToolSet({
+                  zulu_tool: {
+                    description: "does the last thing",
+                    inputSchema: { type: "object" },
+                  },
+                  alpha_tool: {
+                    description: "does the first thing",
+                    inputSchema: { type: "object" },
+                  },
+                }),
+              ),
+          }),
+        );
+        const { getSnapshot } = mockReloadSnapshots({ mcp: "diff" });
+        testProcessEnv._set("LASSO_PAGER", "cat __FILE__");
+
+        const result = await resolveSlashCommand("/reload");
+
+        assert.strictEqual(result, null);
+        assert.strictEqual(
+          getSnapshot("mcp"),
+          `### first
+
+#### alpha_tool
+\`\`\`json
+{
+  "description": "does the first thing",
+  "inputSchema": {
+    "type": "object"
+  }
+}
+\`\`\`
+
+#### zulu_tool
+\`\`\`json
+{
+  "description": "does the last thing",
+  "inputSchema": {
+    "type": "object"
+  }
+}
 \`\`\``,
         );
       });

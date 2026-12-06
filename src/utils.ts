@@ -194,6 +194,20 @@ export function stringify(
   return getMessageFromError(stringifyResult.error);
 }
 
+export function stringifyFencedBlocks(
+  record: Record<string, unknown>,
+  headingLevel: number,
+) {
+  const headingPrefix = "#".repeat(headingLevel);
+  return Object.keys(record)
+    .toSorted()
+    .map(
+      (key) =>
+        `${headingPrefix} ${key}\n${markdownFence("json", stringify(record[key], { space: 2 }))}`,
+    )
+    .join("\n\n");
+}
+
 export function isExisty<T>(val: T): val is NonNullable<T> {
   return val !== undefined && val !== null;
 }

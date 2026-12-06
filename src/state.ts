@@ -45,11 +45,13 @@ export interface SlashCommand {
 
 export type MCPToolSet = Awaited<ReturnType<MCPClient["tools"]>>;
 
+export type MCPToolSets = Record<string, MCPToolSet>;
+
 export type MCPClients = Record<string, MCPClient>;
 
 export interface McpState {
   clients: MCPClients;
-  tools: MCPToolSet;
+  toolSets: MCPToolSets;
   close: () => Promise<McpCloseError[]>;
 }
 
@@ -240,7 +242,7 @@ const createInitialState = (): State => ({
   },
   mcp: {
     clients: {},
-    tools: {},
+    toolSets: {},
     close: () => Promise.resolve([]),
   },
   abortControllers: {
@@ -510,9 +512,9 @@ export const actions = {
     },
   },
   mcp: {
-    setClientsAndTools(clients: MCPClients, tools: MCPToolSet) {
+    setClientsAndToolSets(clients: MCPClients, toolSets: MCPToolSets) {
       state.mcp.clients = clients;
-      state.mcp.tools = tools;
+      state.mcp.toolSets = toolSets;
       state.mcp.close = async () => {
         const closeResults = await Promise.all(
           Object.entries(clients).map(async ([clientName, client]) => {

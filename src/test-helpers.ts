@@ -45,7 +45,12 @@ import {
   type EndedProcess,
   type RunInBackgroundOptions,
 } from "./supervisor.ts";
-import { actions, getState, type MCPToolSet } from "./state.ts";
+import {
+  actions,
+  getState,
+  type MCPToolSet,
+  type MCPToolSets,
+} from "./state.ts";
 import {
   type Key,
   type Mcp,
@@ -919,6 +924,27 @@ export function mockReloadDiffs(
   });
 }
 
+export function mockReloadSnapshots(diffs: Record<string, string>) {
+  const snapshots = new Map<string, string>();
+  mockReloadDiffs(diffs, {
+    onDiff: (prefix) => {
+      snapshots.set(
+        prefix,
+        testFs._files.get(`/tmp/lasso-${prefix}-after-test-uuid.txt`) ?? "",
+      );
+    },
+  });
+
+  return {
+    snapshots,
+    getSnapshot: (prefix: string) => {
+      const snapshot = snapshots.get(prefix);
+      assert(snapshot !== undefined);
+      return snapshot;
+    },
+  };
+}
+
 export function mockExecRecordingOptions() {
   const optionsCalls: unknown[] = [];
   mock.method(childProcessDeps, "exec", (_cmd: string, options: unknown) => {
@@ -1529,14 +1555,14 @@ export function makeFakeMcpClient({
 
 export function setMcpClients({
   clients,
-  tools = {},
+  toolSets = {},
 }: {
   clients: Record<string, unknown>;
-  tools?: Record<string, unknown>;
+  toolSets?: Record<string, unknown>;
 }) {
-  actions.mcp.setClientsAndTools(
+  actions.mcp.setClientsAndToolSets(
     clients as Record<string, MCPClient>,
-    tools as MCPToolSet,
+    toolSets as MCPToolSets,
   );
 }
 

@@ -101,7 +101,7 @@ describe("state", () => {
         usageLimit: undefined,
       });
       assert.deepStrictEqual(getState().mcp.clients, {});
-      assert.deepStrictEqual(getState().mcp.tools, {});
+      assert.deepStrictEqual(getState().mcp.toolSets, {});
       assert.deepStrictEqual(getState().abortControllers, {
         question: null,
         apiStream: null,
@@ -422,7 +422,7 @@ describe("state", () => {
       const secondClient = makeFakeMcpClient({
         close: () => Promise.reject(secondError),
       });
-      actions.mcp.setClientsAndTools(
+      actions.mcp.setClientsAndToolSets(
         { first: firstClient, second: secondClient },
         {},
       );
@@ -440,7 +440,7 @@ describe("state", () => {
       const closeSecond = mock.fn(() => undefined);
       const firstClient = makeFakeMcpClient({ close: closeFirst });
       const secondClient = makeFakeMcpClient({ close: closeSecond });
-      actions.mcp.setClientsAndTools(
+      actions.mcp.setClientsAndToolSets(
         { first: firstClient, second: secondClient },
         {},
       );
@@ -450,7 +450,7 @@ describe("state", () => {
       assert.equal(closeFirst.mock.callCount(), 1);
       assert.equal(closeSecond.mock.callCount(), 1);
       assert.deepStrictEqual(getState().mcp.clients, {});
-      assert.deepStrictEqual(getState().mcp.tools, {});
+      assert.deepStrictEqual(getState().mcp.toolSets, {});
     });
   });
 

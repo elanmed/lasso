@@ -4,7 +4,7 @@ import TurndownService from "turndown";
 import { type FilePart, tool } from "ai";
 import { z } from "zod";
 import { childProcessDeps, fsDeps } from "./deps.ts";
-import { actions, getState } from "./state.ts";
+import { actions, getState, type MCPToolSet } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import {
   getMessageFromError,
@@ -1078,9 +1078,17 @@ export async function settleToolCall(
   );
 }
 
+function getMcpTools() {
+  const tools: MCPToolSet = {};
+  for (const toolSet of Object.values(getState().mcp.toolSets)) {
+    Object.assign(tools, toolSet);
+  }
+  return tools;
+}
+
 export function getBaseAgentTools() {
   const tools = getState().terminal.isReadOnly ? baseAgentTools : harnessTools;
-  return { ...tools, ...getState().mcp.tools };
+  return { ...tools, ...getMcpTools() };
 }
 
 export function stringifyTools() {

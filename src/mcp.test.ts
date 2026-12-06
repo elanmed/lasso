@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import { initMcpState, printMcps } from "./mcp.ts";
+import { getMcpStr, initMcpState, printMcps } from "./mcp.ts";
 import { actions, getState } from "./state.ts";
 import {
   setupTestContext,
@@ -25,16 +25,71 @@ describe("mcp", () => {
     setupTestContext();
   });
 
-  it("sets clients and tools", () => {
+  it("sets clients and tool sets", () => {
     const firstClient = makeFakeMcpClient();
     const secondClient = makeFakeMcpClient();
     const clients = { first: firstClient, second: secondClient };
-    const tools = makeFakeMcpToolSet({});
+    const toolSets = makeFakeMcpToolSet({});
 
-    setMcpClients({ clients, tools });
+    setMcpClients({ clients, toolSets });
 
     assert.strictEqual(getState().mcp.clients, clients);
-    assert.strictEqual(getState().mcp.tools, tools);
+    assert.strictEqual(getState().mcp.toolSets, toolSets);
+  });
+
+  describe("getMcpStr", () => {
+    it("renders every server with its tools in name order", () => {
+      setMcpClients({
+        clients: { zulu: makeFakeMcpClient(), alpha: makeFakeMcpClient() },
+        toolSets: {
+          zulu: makeFakeMcpToolSet({
+            zulu_tool: {
+              description: "does the last thing",
+              inputSchema: { type: "object" },
+            },
+          }),
+          alpha: makeFakeMcpToolSet({
+            alpha_tool: {
+              description: "does the first thing",
+              inputSchema: { type: "object" },
+            },
+          }),
+        },
+      });
+
+      assert.strictEqual(
+        getMcpStr(),
+        `### alpha
+
+#### alpha_tool
+\`\`\`json
+{
+  "description": "does the first thing",
+  "inputSchema": {
+    "type": "object"
+  }
+}
+\`\`\`
+
+### zulu
+
+#### zulu_tool
+\`\`\`json
+{
+  "description": "does the last thing",
+  "inputSchema": {
+    "type": "object"
+  }
+}
+\`\`\``,
+      );
+    });
+
+    it("renders a server whose tools did not load as a bare heading", () => {
+      setMcpClients({ clients: { first: makeFakeMcpClient() } });
+
+      assert.strictEqual(getMcpStr(), "### first");
+    });
   });
 
   describe("initMcpState", () => {
@@ -50,7 +105,7 @@ describe("mcp", () => {
       assert.equal(closeFirst.mock.callCount(), 1);
       assert.equal(closeSecond.mock.callCount(), 1);
       assert.deepStrictEqual(getState().mcp.clients, {});
-      assert.deepStrictEqual(getState().mcp.tools, {});
+      assert.deepStrictEqual(getState().mcp.toolSets, {});
     });
 
     it("ignores MCP clients that fail during initialization", async () => {
@@ -60,7 +115,7 @@ describe("mcp", () => {
       await initMcpState();
 
       assert.deepStrictEqual(getState().mcp.clients, {});
-      assert.deepStrictEqual(getState().mcp.tools, {});
+      assert.deepStrictEqual(getState().mcp.toolSets, {});
     });
 
     it("ignores stdio MCP clients that fail during initialization", async () => {
@@ -72,7 +127,7 @@ describe("mcp", () => {
       await initMcpState();
 
       assert.deepStrictEqual(getState().mcp.clients, {});
-      assert.deepStrictEqual(getState().mcp.tools, {});
+      assert.deepStrictEqual(getState().mcp.toolSets, {});
       assert.deepStrictEqual(getState().content.configWarningMessages, [
         "Failed to start the first mcp server, ignoring. Error: connection refused",
       ]);
@@ -85,7 +140,7 @@ describe("mcp", () => {
       });
       mockMcpClients(firstClient);
       setMcps("first");
-      actions.mcp.setClientsAndTools({ first: firstClient }, {});
+      actions.mcp.setClientsAndToolSets({ first: firstClient }, {});
 
       await initMcpState();
 
@@ -111,7 +166,7 @@ describe("mcp", () => {
         first: firstClient,
         second: secondClient,
       });
-      assert.deepStrictEqual(getState().mcp.tools, {});
+      assert.deepStrictEqual(getState().mcp.toolSets, { second: {} });
       await getState().mcp.close();
       assert.equal(closeFirst.mock.callCount(), 1);
       assert.equal(closeSecond.mock.callCount(), 1);
@@ -132,8 +187,8 @@ describe("mcp", () => {
 
       await initMcpState();
 
-      assert.deepStrictEqual(getState().mcp.tools, {
-        greet: { description: "says hello" },
+      assert.deepStrictEqual(getState().mcp.toolSets, {
+        second: { greet: { description: "says hello" } },
       });
     });
   });

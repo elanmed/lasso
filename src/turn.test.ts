@@ -253,7 +253,7 @@ describe("turn", () => {
 
       it("passes harness and MCP tools to generateText", async () => {
         const mcpTool = makeMcpTool();
-        actions.mcp.setClientsAndTools({}, { mcp_tool: mcpTool });
+        actions.mcp.setClientsAndToolSets({}, { first: { mcp_tool: mcpTool } });
         let capturedOptions: Record<string, unknown> | undefined;
         mockGenerateText(async (options: Record<string, unknown>) => {
           capturedOptions = options;

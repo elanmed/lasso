@@ -1613,7 +1613,10 @@ three`,
 
   describe("stringifyTools", () => {
     it("returns the harness and mcp tools as compact json", () => {
-      actions.mcp.setClientsAndTools({}, { mcp_tool: makeMcpTool() });
+      actions.mcp.setClientsAndToolSets(
+        {},
+        { first: { mcp_tool: makeMcpTool() } },
+      );
 
       assert.strictEqual(
         stringifyTools(),

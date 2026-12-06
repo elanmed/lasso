@@ -22,9 +22,11 @@ The raw `global` and `local` slices stay alongside `applied` even though all thr
 
 ## The `mcp` slice
 
-One `mcp` slice, not two. A separate `tools` slice would be a re-serialisation of the same field: `getBaseAgentTools()` is the builtin tools spread over `state.mcp.tools`, and reload can only move the second half — the builtin set changes with `isReadOnly`, which reload never flips. A tool appearing and its server changing are one edit to `config.mcps`, so reporting them as two sections would make the reader diff twice to answer once.
+One `mcp` slice, not two. A separate `tools` slice would be a re-serialisation of the same field: `getBaseAgentTools()` is the builtin tools spread over the MCP tool sets, and reload can only move the second half — the builtin set changes with `isReadOnly`, which reload never flips. A tool appearing and its server changing are one edit to `config.mcps`, so reporting them as two sections would make the reader diff twice to answer once.
 
-A server that fails to start is absent from the slice, because it is absent from the state. Its reason is not in the diff (see [Failures stay out of the pager](#failures-stay-out-of-the-pager)).
+Servers are keyed by their config name, which is also their heading. The name and version a server reports at handshake are left out for the same reason `title` is: an upgrade that changes nothing the model reads would still rewrite the page.
+
+A server that connects but whose tool import fails keeps its heading and shows no tools, because it is a server the model knows about that supplies nothing. A server that fails to start is absent from the slice, because it is absent from the state. Its reason is not in the diff (see [Failures stay out of the pager](#failures-stay-out-of-the-pager)).
 
 Each tool is projected to the fields the model actually receives:
 

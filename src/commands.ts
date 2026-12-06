@@ -88,7 +88,7 @@ import {
   formatTokenRangeAside,
 } from "./tokens.ts";
 import { interruptContent, isSameKey, type Key } from "./schemas.ts";
-import { printMcps } from "./mcp.ts";
+import { getMcpStr, printMcps } from "./mcp.ts";
 import { readSessionMail } from "./mail.ts";
 
 export const contextFileSkillNamePrefix = "__lasso-context-for";
@@ -1475,12 +1475,11 @@ export function getStrFromAssistantContent(content: AssistantContent) {
     .join("\n");
 }
 
-// TODO: mcp clients?
-// TODO: tools?
 const reloadTempFilePrefixes = [
   "global",
   "local",
   "applied",
+  "mcp",
   "context",
   "skills",
   "commands",
@@ -1494,6 +1493,7 @@ const getReloadTempFileDiffTitle = (): Record<
   global: `Global config from path: ${getGlobalConfigPath()}`,
   local: `Local config from path: ${getLocalConfigPath()}`,
   applied: "Applied config:",
+  mcp: "MCP servers and tools:",
   commands: "Custom slash commands:",
   context: "Agent context:",
   skills: "Agent skills:",
@@ -1503,6 +1503,7 @@ const getReloadTempFileStr = (): Record<ReloadTempFilePrefixes, string> => ({
   global: markdownFence("yaml", getState().content.globalConfigStr),
   local: markdownFence("yaml", getState().content.localConfigStr),
   applied: markdownFence("json", stringify(getState().config, { space: 2 })),
+  mcp: getMcpStr(),
   context: getState().content.contextStr,
   commands: getCustomSlashCommandsStr(),
   skills: getState().content.skillsStr,

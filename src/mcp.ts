@@ -1,11 +1,17 @@
 import { type MCPClient } from "@ai-sdk/mcp";
 import { Experimental_StdioMCPTransport as StdioClientTransport } from "@ai-sdk/mcp/mcp-stdio";
-import { tryCatchAsync, getMessageFromError, type Option } from "./utils.ts";
+import {
+  tryCatchAsync,
+  getMessageFromError,
+  stringifyFencedBlocks,
+  type Option,
+} from "./utils.ts";
 import {
   actions,
   getState,
   type MCPClients,
   type MCPToolSet,
+  type MCPToolSets,
 } from "./state.ts";
 import { mcpDeps } from "./deps.ts";
 import { type Mcp } from "./schemas.ts";
@@ -85,24 +91,49 @@ export async function initMcpState() {
     );
   }
   const clients = await getMcpClients();
-  const toolSetsPromise = Promise.all(
+  const toolSetEntries = await Promise.all(
     Object.entries(clients).map(async ([name, client]) => {
-      const toolsPromise = await tryCatchAsync(client.tools());
-      if (toolsPromise.ok) {
-        return toolsPromise.value;
-      } else {
+      const toolsResult = await tryCatchAsync(client.tools());
+      if (!toolsResult.ok) {
         actions.content.appendConfigWarningMessage(
-          `Failed to import the tools for the \`${name}\` mcp server, ignoring. Error: ${getMessageFromError(toolsPromise.error, { forceSingleLine: true })}`,
+          `Failed to import the tools for the \`${name}\` mcp server, ignoring. Error: ${getMessageFromError(toolsResult.error, { forceSingleLine: true })}`,
         );
         return null;
       }
+      return { name, toolSet: toolsResult.value };
     }),
   );
-  const toolSetsResult = (await toolSetsPromise).filter(
-    (toolSet) => toolSet !== null,
+  const toolSets: MCPToolSets = {};
+  for (const entry of toolSetEntries) {
+    if (entry !== null) toolSets[entry.name] = entry.toolSet;
+  }
+  actions.mcp.setClientsAndToolSets(clients, toolSets);
+}
+
+function getModelVisibleToolFields(toolSet: MCPToolSet) {
+  return Object.fromEntries(
+    Object.entries(toolSet).map(([name, tool]) => [
+      name,
+      { description: tool.description, inputSchema: tool.inputSchema },
+    ]),
   );
-  const tools = Object.assign({}, ...toolSetsResult) as MCPToolSet;
-  actions.mcp.setClientsAndTools(clients, tools);
+}
+
+export function getMcpStr() {
+  const { clients, toolSets } = getState().mcp;
+
+  return Object.keys(clients)
+    .toSorted()
+    .map((clientName) => {
+      const heading = `### ${clientName}`;
+      const toolsStr = stringifyFencedBlocks(
+        getModelVisibleToolFields(toolSets[clientName] ?? {}),
+        4,
+      );
+      if (toolsStr.length === 0) return heading;
+      return `${heading}\n\n${toolsStr}`;
+    })
+    .join("\n\n");
 }
 
 export function printMcps() {

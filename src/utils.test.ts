@@ -22,6 +22,7 @@ import {
   writeDebugLog,
   gitGlobWithFallback,
   formatCount,
+  stringifyFencedBlocks,
 } from "./utils.ts";
 import {
   testProcessEnv,
@@ -810,5 +811,30 @@ describe("formatCount", () => {
   it("uses the plural word for other counts", () => {
     assert.strictEqual(formatCount("message", "messages", 2), "2 messages");
     assert.strictEqual(formatCount("message", "messages", 0), "0 messages");
+  });
+});
+
+describe("stringifyFencedBlocks", () => {
+  it("renders each entry under its own sorted heading", () => {
+    assert.strictEqual(
+      stringifyFencedBlocks({ b: { y: 2 }, a: { x: 1 } }, 4),
+      `#### a
+\`\`\`json
+{
+  "x": 1
+}
+\`\`\`
+
+#### b
+\`\`\`json
+{
+  "y": 2
+}
+\`\`\``,
+    );
+  });
+
+  it("returns an empty string for an empty record", () => {
+    assert.strictEqual(stringifyFencedBlocks({}, 4), "");
   });
 });

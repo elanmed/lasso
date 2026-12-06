@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Diff each MCP server and the tools it supplies in the `/reload` pager, one fenced block per tool, alongside the config and context it already diffed.
 - Store each session's conversation, summaries and transcript as rows in `lasso.db` instead of one `session-<startDate>.json` file, so a step writes only its new rows; `session-*.json` files from an earlier version are no longer listed or resumed.
 
 ## v0.22.0 - 2026-12-05
