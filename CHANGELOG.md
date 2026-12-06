@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Give the `bat` pager of a view opened at its end the `-R` flag, so `less +G` no longer shows bat's colours as literal `ESC[` codes; bat itself pages with `less -R -K`, and `--pager` replaces that verbatim.
+
 ## v0.23.0 - 2026-12-06
 
 - Replace `/clear` with `/new`, which ends this session and starts a new one; the session it leaves keeps its history and mail and stays resumable with `/resume`.

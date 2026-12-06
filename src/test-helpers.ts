@@ -1340,7 +1340,7 @@ export function batPagerCmd(
     contentType === "diff"
       ? baseBatFlags()
       : baseBatFlags().concat(markdownBatFlags);
-  const pagerOverride = anchor === "end" ? ` --pager "less +G"` : "";
+  const pagerOverride = anchor === "end" ? ` --pager "less -R +G"` : "";
   return `bat ${batFlags.join(" ")} --paging=always${pagerOverride} ${shellQuote(tempFile)}`;
 }
 
