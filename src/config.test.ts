@@ -661,7 +661,7 @@ describe("config", () => {
             keymaps: {
               edit: { name: "v", ctrl: false, meta: false, shift: false },
               history: { name: "o", ctrl: false, meta: false, shift: false },
-              clear: { name: "j", ctrl: false, meta: false, shift: false },
+              new: { name: "j", ctrl: false, meta: false, shift: false },
             },
           }),
         );
@@ -672,7 +672,7 @@ describe("config", () => {
             keymaps: {
               edit: { name: "e", ctrl: true, meta: false, shift: false },
               history: { name: "l", ctrl: true, meta: false, shift: false },
-              clear: { name: "k", ctrl: true, meta: false, shift: false },
+              new: { name: "k", ctrl: true, meta: false, shift: false },
               skills: { name: "s", ctrl: true, meta: false, shift: false },
             },
           }),
@@ -692,7 +692,7 @@ describe("config", () => {
           meta: false,
           shift: false,
         });
-        assert.deepEqual(getState().config.keymaps["clear"], {
+        assert.deepEqual(getState().config.keymaps["new"], {
           name: "k",
           ctrl: true,
           meta: false,
@@ -726,7 +726,7 @@ describe("config", () => {
           shift: false,
         });
         assert.strictEqual(getState().config.keymaps["history"], undefined);
-        assert.strictEqual(getState().config.keymaps["clear"], undefined);
+        assert.strictEqual(getState().config.keymaps["new"], undefined);
       });
 
       it("rejects keymap bindings shared with the default config", async () => {
@@ -735,7 +735,7 @@ describe("config", () => {
           JSON.stringify({
             ...testConfig,
             keymaps: {
-              clear: { name: "g", ctrl: true },
+              new: { name: "g", ctrl: true },
             },
           }),
         );
@@ -747,7 +747,7 @@ describe("config", () => {
         assert.strictEqual(messages.length, 1);
         assert.match(
           first(messages),
-          /`keymaps` must be unique: `edit` and `clear` are both bound to/,
+          /`keymaps` must be unique: `edit` and `new` are both bound to/,
         );
       });
 
@@ -757,7 +757,7 @@ describe("config", () => {
           JSON.stringify({
             ...testConfig,
             keymaps: {
-              clear: { name: "x", ctrl: true },
+              new: { name: "x", ctrl: true },
               history: { name: "x", ctrl: true },
             },
           }),
@@ -771,7 +771,7 @@ describe("config", () => {
         assert.strictEqual(keymapMessages.length, 1);
         assert.match(
           first(keymapMessages),
-          /`keymaps` must be unique: `clear` and `history` are both bound to/,
+          /`keymaps` must be unique: `new` and `history` are both bound to/,
         );
       });
     });
@@ -1611,7 +1611,7 @@ describe("config", () => {
                   meta: false,
                   shift: false,
                 },
-                clear: { name: "j", ctrl: false, meta: false, shift: false },
+                new: { name: "j", ctrl: false, meta: false, shift: false },
               },
             }),
           );
@@ -1630,7 +1630,7 @@ describe("config", () => {
             meta: false,
             shift: false,
           });
-          assert.deepEqual(getState().config.keymaps["clear"], {
+          assert.deepEqual(getState().config.keymaps["new"], {
             name: "j",
             ctrl: false,
             meta: false,

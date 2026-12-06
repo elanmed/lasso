@@ -1,7 +1,6 @@
 import type { ModelMessage, ModelSummary, TranscriptEntry } from "./schemas.ts";
 import { actions, getState } from "./state.ts";
 import {
-  deleteSessionHistory,
   insertSessionHistoryMessages,
   replaceSessionHistory,
   replaceSessionMessagesAndSummaries,
@@ -78,16 +77,6 @@ export function compactConversation({
   actions.conversation.setMessages(messages);
   actions.conversation.setSummaries(summaries);
   if (isOk) actions.conversation.setHasPersistedHistory(true);
-  return isOk;
-}
-
-export function resetConversation(): boolean {
-  const isOk = deleteSessionHistory(getState().session.sessionStartDate);
-
-  actions.conversation.setMessages([]);
-  actions.conversation.setSummaries([]);
-  actions.conversation.setTranscript([]);
-  actions.conversation.setHasPersistedHistory(false);
   return isOk;
 }
 

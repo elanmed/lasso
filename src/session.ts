@@ -9,9 +9,9 @@ import { actions, getState } from "./state.ts";
 import { fsDeps } from "./deps.ts";
 import { getWebpagesDir } from "./paths.ts";
 import { print, errorWithSpacing } from "./printing.ts";
-import { listSavedSessions, loadSessionHistory } from "./storage.ts";
+import { loadSessionHistory } from "./storage.ts";
 import { beginConversation, restoreConversation } from "./conversation.ts";
-import { endSession, isSessionAlive, startSession } from "./sessions.ts";
+import { beginSession, endSession, isSessionAlive } from "./sessions.ts";
 
 export function switchToSession({
   sessionStartDate,
@@ -27,6 +27,13 @@ export function switchToSession({
     return false;
   }
 
+  if (isSessionAlive(sessionId)) {
+    print.error(
+      `Session ${String(sessionStartDate)} is running as ${sessionId}`,
+    );
+    return false;
+  }
+
   const history = loadSessionHistory(sessionStartDate);
   if (history === null) {
     errorWithSpacing(() => {
@@ -37,35 +44,17 @@ export function switchToSession({
     return false;
   }
 
-  if (isSessionAlive(sessionId)) {
-    print.error(
-      `Session ${String(sessionStartDate)} is running as ${sessionId}`,
-    );
-    return false;
-  }
-
   endSession({ isTyped });
-  actions.session.setSessionId(sessionId);
-  actions.session.setSessionStartDate(sessionStartDate);
-  actions.session.setHasEnded(false);
-  actions.session.setHeartbeatTimeout(null);
-  actions.session.setSavedSessions(listSavedSessions() ?? []);
+  beginSession({ sessionId, sessionStartDate });
   restoreConversation(history);
   actions.usage.setRequestInputTokensStale(true);
-  startSession();
   return true;
 }
 
 export function startNewSession({ isTyped }: { isTyped: boolean }) {
   endSession({ isTyped });
-
-  actions.session.setSessionId(getShortId());
-  actions.session.setSessionStartDate(Date.now());
-  actions.session.setHasEnded(false);
-  actions.session.setHeartbeatTimeout(null);
-  actions.session.setSavedSessions(listSavedSessions() ?? []);
+  beginSession({ sessionId: getShortId(), sessionStartDate: Date.now() });
   beginConversation();
-  startSession();
 }
 
 export async function deleteExpiredWebpageFiles() {

@@ -99,6 +99,7 @@ import {
   insertMail,
   insertSessionHistoryMessages,
   listNewMail,
+  replaceSessionHistory,
   setLastReadMailId,
 } from "./storage.ts";
 import { fsDeps, aiDeps, processDeps } from "./deps.ts";
@@ -1545,6 +1546,46 @@ second
         `${PURPLE}⚗ Started a new session: ${RESET}`,
         `${GREY}test-uuid${RESET}\n`,
       ]);
+    });
+
+    it("prints the resume hint for the session it leaves when that session has history", () => {
+      replaceSessionHistory({
+        sessionStartDate: 0,
+        sessionId: "test-uuid",
+        messages: [{ role: "user", content: "hello" }],
+        summaries: [],
+        transcript: [],
+      });
+
+      newCommand();
+
+      assert.deepStrictEqual(getWrites(), [
+        `${BLUE}Resume this session with /resume 0${RESET}\n`,
+        "\n",
+        `${PURPLE}⚗ Started a new session: ${RESET}`,
+        `${GREY}test-uuid${RESET}\n`,
+      ]);
+    });
+
+    it("reports no chat history after the switch", async () => {
+      const getWrites = mockStdoutWrites();
+
+      newCommand();
+      await resolveSlashCommand("/history");
+
+      assert.deepStrictEqual(getWrites(), [
+        `${PURPLE}⚗ Started a new session: ${RESET}`,
+        `${GREY}test-uuid${RESET}\n`,
+        `${YELLOW}▲ No chat history${RESET}\n`,
+        "\n",
+      ]);
+    });
+
+    it("no longer resolves /clear as a command", () => {
+      assert.strictEqual(
+        shouldResolveSlashCommand("/clear", { forceKnownCommand: true }),
+        false,
+      );
     });
   });
 

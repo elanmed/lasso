@@ -55,6 +55,7 @@ import {
   type Key,
   type Mcp,
   type ModelMessage as SchemasModelMessage,
+  type TranscriptEntry,
   type SdkProvider,
 } from "./schemas.ts";
 import { splitMessagesToCompact } from "./compaction.ts";
@@ -276,6 +277,26 @@ function makeFakeCwd() {
 export const testFs = makeFakeFsDeps();
 export const testProcessEnv = makeFakeProcessEnv();
 const testCwd = makeFakeCwd();
+
+export function addStoredSession({
+  sessionStartDate,
+  sessionId,
+  messages,
+  transcript,
+}: {
+  sessionStartDate: number;
+  sessionId: string;
+  messages: ModelMessage[];
+  transcript: TranscriptEntry[];
+}) {
+  return replaceSessionHistory({
+    sessionStartDate,
+    sessionId,
+    messages,
+    summaries: [],
+    transcript,
+  });
+}
 
 export function addSavedSessionRows(
   sessionStartDate: number,

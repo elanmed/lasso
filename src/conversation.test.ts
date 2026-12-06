@@ -6,7 +6,6 @@ import {
   compactConversation,
   getUnsummarizedMessages,
   projectSummaries,
-  resetConversation,
   restoreConversation,
 } from "./conversation.ts";
 import { actions, getState } from "./state.ts";
@@ -215,38 +214,6 @@ describe("conversation", () => {
         messages: [{ role: "user", content: "new" }],
         summaries: [{ compacted: "summary", compactedAt: 5, tokens: 2 }],
         transcript: [],
-      });
-    });
-  });
-
-  describe("resetConversation", () => {
-    it("deletes this session's rows and leaves another session's rows", () => {
-      insertSessionHistoryMessages({
-        sessionStartDate: 1_000,
-        sessionId: "other-session",
-        messages: [{ role: "user", content: "other" }],
-        transcript: [],
-      });
-      appendConversation({
-        messages: [{ role: "user", content: "mine" }],
-        transcript: [{ message: "mine", role: "user", timestamp: 1 }],
-      });
-
-      const ok = resetConversation();
-
-      assert.strictEqual(ok, true);
-      assert.strictEqual(loadSessionHistory(1_234_567_890_000), null);
-      assert.deepStrictEqual(loadSessionHistory(1_000), {
-        messages: [{ role: "user", content: "other" }],
-        summaries: [],
-        transcript: [],
-      });
-      assert.deepStrictEqual(getState().conversation, {
-        messages: [],
-        summaries: [],
-        transcript: [],
-        toolEditDiffs: [],
-        hasPersistedHistory: false,
       });
     });
   });

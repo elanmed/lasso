@@ -10,8 +10,10 @@ import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import {
   addSessionRow,
+  addStoredSession,
   mockBackgroundSpawn,
   mockProcessKill,
+  mockSetInterval,
   mockShortId,
   setupTestContext,
   startBackgroundProcess,
@@ -26,7 +28,6 @@ import {
   listNewMail,
   listSavedSessions,
   loadSessionHistory,
-  replaceSessionHistory,
   replaceSessionMessagesAndSummaries,
 } from "./storage.ts";
 import { listProcesses } from "./supervisor.ts";
@@ -44,11 +45,10 @@ describe("switchToSession", () => {
 
   it("loads messages, summaries and transcript into state and returns true", () => {
     actions.conversation.setMessages([{ role: "user", content: "old" }]);
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 1_000,
       sessionId: "saved-session",
       messages: [{ role: "user", content: "hello" }],
-      summaries: [],
       transcript: [{ timestamp: 0, role: "user", message: "hello" }],
     });
     replaceSessionMessagesAndSummaries({
@@ -112,20 +112,30 @@ describe("switchToSession identity", () => {
   it("leaves the process in the session it resumed", () => {
     mockShortId("arriving-session-id");
     const arrivingSessionId = getState().session.sessionId;
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 42_000,
       sessionId: arrivingSessionId,
       messages: [{ role: "user", content: "mine" }],
-      summaries: [],
       transcript: [{ timestamp: 1, role: "user", message: "mine" }],
     });
     registerSession(arrivingSessionId);
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 1_000,
       sessionId: "saved-session",
       messages: [{ role: "user", content: "hello" }],
-      summaries: [],
       transcript: [{ timestamp: 0, role: "user", message: "hello" }],
+    });
+
+    actions.usage.setModelUsageForSession({
+      "main-model": [
+        {
+          date: 1_000,
+          inputTokens: 10,
+          outputTokens: 20,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+        },
+      ],
     });
 
     const result = switchToSession({
@@ -135,6 +145,7 @@ describe("switchToSession identity", () => {
     });
 
     assert.strictEqual(result, true);
+    assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
     assert.strictEqual(getState().session.sessionId, "saved-session");
     assert.strictEqual(getState().session.sessionStartDate, 1_000);
     assert.deepStrictEqual(listSessions(), [
@@ -153,19 +164,17 @@ describe("switchToSession identity", () => {
 
   it("writes the resumed conversation in one place after the next message", () => {
     const arrivingSessionId = getState().session.sessionId;
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 42_000,
       sessionId: arrivingSessionId,
       messages: [{ role: "user", content: "mine" }],
-      summaries: [],
       transcript: [{ timestamp: 1, role: "user", message: "mine" }],
     });
     registerSession(arrivingSessionId);
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 1_000,
       sessionId: "saved-session",
       messages: [{ role: "user", content: "hello" }],
-      summaries: [],
       transcript: [{ timestamp: 0, role: "user", message: "hello" }],
     });
 
@@ -203,7 +212,6 @@ describe("switchToSession identity", () => {
 
   it("refuses a session that is live in another process", () => {
     const arrivingSessionId = getState().session.sessionId;
-    mock.method(Date, "now", () => 42_000);
     addSessionRow({
       sessionId: "other-process-session",
       cwd: "/other",
@@ -211,11 +219,10 @@ describe("switchToSession identity", () => {
       lastAliveAt: 42_000,
       parentSessionId: null,
     });
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 1_000,
       sessionId: "other-process-session",
       messages: [{ role: "user", content: "hello" }],
-      summaries: [],
       transcript: [],
     });
     const getWrites = mockStdoutWrites();
@@ -236,11 +243,10 @@ describe("switchToSession identity", () => {
   it("refuses the session it is already in", () => {
     const arrivingSessionId = getState().session.sessionId;
     registerSession(arrivingSessionId);
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 42_000,
       sessionId: arrivingSessionId,
       messages: [{ role: "user", content: "mine" }],
-      summaries: [],
       transcript: [],
     });
     const getWrites = mockStdoutWrites();
@@ -260,11 +266,10 @@ describe("switchToSession identity", () => {
   it("keeps the queued messages", () => {
     const arrivingSessionId = getState().session.sessionId;
     registerSession(arrivingSessionId);
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 1_000,
       sessionId: "saved-session",
       messages: [{ role: "user", content: "hello" }],
-      summaries: [],
       transcript: [],
     });
     actions.terminal.setEditorInputValue("second message\n");
@@ -287,11 +292,10 @@ describe("switchToSession identity", () => {
     const signals = mockProcessKill();
     registerSession(arrivingSessionId);
     startBackgroundProcess("sleep 10");
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 1_000,
       sessionId: "saved-session",
       messages: [{ role: "user", content: "hello" }],
-      summaries: [],
       transcript: [],
     });
 
@@ -311,11 +315,10 @@ describe("switchToSession identity", () => {
   it("delivers the mail addressed to the session it resumed", () => {
     const arrivingSessionId = getState().session.sessionId;
     registerSession(arrivingSessionId);
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 1_000,
       sessionId: "saved-session",
       messages: [{ role: "user", content: "hello" }],
-      summaries: [],
       transcript: [],
     });
     insertMail({
@@ -405,11 +408,10 @@ describe("startNewSession", () => {
       { message: "hello", role: "user", timestamp: 1 },
     ]);
     actions.conversation.setHasPersistedHistory(true);
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 42_000,
       sessionId: previousSessionId,
       messages: [{ role: "user", content: "hello" }],
-      summaries: [],
       transcript: [{ message: "hello", role: "user", timestamp: 1 }],
     });
     registerSession(previousSessionId);
@@ -429,13 +431,39 @@ describe("startNewSession", () => {
     });
   });
 
+  it("restarts the heartbeat under the new session", () => {
+    const callbacks = mockSetInterval();
+    registerSession(getState().session.sessionId);
+    mockShortId("new-session-id");
+    mock.method(Date, "now", () => 99_000);
+
+    startNewSession({ isTyped: false });
+
+    const heartbeatCallback = callbacks.at(-1);
+    if (heartbeatCallback === undefined) throw new Error("no heartbeat");
+    mock.method(Date, "now", () => 130_000);
+    heartbeatCallback();
+
+    assert.deepStrictEqual(listSessions(), [
+      {
+        sessionId: "new-session-id",
+        cwd: "/test-cwd",
+        parentSessionId: null,
+        lastAliveAt: 130_000,
+        isAlive: true,
+        prompt: null,
+        isReadOnly: false,
+        unreadMailCount: 0,
+      },
+    ]);
+  });
+
   it("leaves the session it ended registered nowhere and its history intact", () => {
     const previousSessionId = getState().session.sessionId;
-    replaceSessionHistory({
+    addStoredSession({
       sessionStartDate: 42_000,
       sessionId: previousSessionId,
       messages: [{ role: "user", content: "hello" }],
-      summaries: [],
       transcript: [{ message: "hello", role: "user", timestamp: 1 }],
     });
     registerSession(previousSessionId);

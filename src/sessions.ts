@@ -4,6 +4,7 @@ import {
   deleteSessionRecord,
   hasSessionHistory,
   insertSession,
+  listSavedSessions,
   listSessionRecords,
   updateSessionHeartbeat,
   type SessionRecord,
@@ -49,10 +50,24 @@ export function registerSession(sessionId: string) {
   });
 }
 
-export function startSession() {
-  const { sessionId } = getState().session;
+export function startSession(sessionId: string) {
   registerSession(sessionId);
   startSessionHeartbeat(sessionId);
+}
+
+export function beginSession({
+  sessionId,
+  sessionStartDate,
+}: {
+  sessionId: string;
+  sessionStartDate: number;
+}) {
+  actions.session.setSessionId(sessionId);
+  actions.session.setSessionStartDate(sessionStartDate);
+  actions.session.setHasEnded(false);
+  actions.session.setSavedSessions(listSavedSessions() ?? []);
+  actions.usage.setModelUsageForSession({});
+  startSession(sessionId);
 }
 
 export function listSessions(): SessionSummary[] | null {
