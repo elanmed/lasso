@@ -1,6 +1,6 @@
 # Session history lives in the database
 
-> Superseded in part by [ADR-0017](./0017-a-session-is-keyed-by-its-id.md): the parent row is keyed by the session id, not the session start date.
+> Superseded in part by [ADR-0017](./0017-a-session-is-keyed-by-its-id.md): the parent row is keyed by the session id, not the session start date, and `hasPersistedHistory` is gone with `/resume`, so every write appends.
 
 A **Session**'s **Conversation** and **Transcript** were one JSON file per session, rewritten in full on every step. A long conversation meant a megabyte written per step, a crash mid-write could truncate the whole session, and `/resume` parsed every file on disk to build its previews, so listing cost the size of the history. `lasso.db` already held **Mail**, usage and the **Session registry**, with WAL, a busy timeout and one pruning pass at startup; the session file was a second storage path with a second retention rule.
 

@@ -2,7 +2,6 @@ import type { ModelMessage, ModelSummary, TranscriptEntry } from "./schemas.ts";
 import { actions, getState } from "./state.ts";
 import {
   insertSessionHistoryMessages,
-  replaceSessionHistory,
   replaceSessionMessagesAndSummaries,
   type SessionHistory,
 } from "./storage.ts";
@@ -38,24 +37,15 @@ export function appendConversation({
   const allMessages = [...conversation.messages, ...messages];
   const allTranscript = [...conversation.transcript, ...transcript];
 
-  const isOk = conversation.hasPersistedHistory
-    ? insertSessionHistoryMessages({
-        sessionId,
-        startedAt,
-        messages,
-        transcript,
-      })
-    : replaceSessionHistory({
-        sessionId,
-        startedAt,
-        messages: allMessages,
-        summaries: conversation.summaries,
-        transcript: allTranscript,
-      });
+  const isOk = insertSessionHistoryMessages({
+    sessionId,
+    startedAt,
+    messages,
+    transcript,
+  });
 
   actions.conversation.setMessages(allMessages);
   actions.conversation.setTranscript(allTranscript);
-  if (isOk) actions.conversation.setHasPersistedHistory(true);
   return isOk;
 }
 
@@ -76,7 +66,6 @@ export function compactConversation({
 
   actions.conversation.setMessages(messages);
   actions.conversation.setSummaries(summaries);
-  if (isOk) actions.conversation.setHasPersistedHistory(true);
   return isOk;
 }
 
@@ -84,7 +73,6 @@ export function beginConversation() {
   actions.conversation.setMessages([]);
   actions.conversation.setSummaries([]);
   actions.conversation.setTranscript([]);
-  actions.conversation.setHasPersistedHistory(false);
 }
 
 export function restoreConversation({
@@ -95,5 +83,4 @@ export function restoreConversation({
   actions.conversation.setMessages(messages);
   actions.conversation.setSummaries(summaries);
   actions.conversation.setTranscript(transcript);
-  actions.conversation.setHasPersistedHistory(false);
 }

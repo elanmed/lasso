@@ -423,7 +423,6 @@ describe("startNewSession", () => {
     actions.conversation.setTranscript([
       { message: "hello", role: "user", timestamp: 1 },
     ]);
-    actions.conversation.setHasPersistedHistory(true);
     addStoredSession({
       sessionId: previousSessionId,
       startedAt: 42_000,
@@ -443,7 +442,6 @@ describe("startNewSession", () => {
       summaries: [],
       transcript: [],
       toolEditDiffs: [],
-      hasPersistedHistory: false,
     });
   });
 

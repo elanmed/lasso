@@ -35,7 +35,6 @@ describe("state", () => {
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.transcript, []);
       assert.deepStrictEqual(getState().conversation.toolEditDiffs, []);
-      assert.strictEqual(getState().conversation.hasPersistedHistory, false);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
         value: 0,
         stale: true,
@@ -201,12 +200,6 @@ describe("state", () => {
       assert.deepStrictEqual(getState().session.savedSessions, [
         { sessionId: "saved-session", startedAt: 123 },
       ]);
-    });
-
-    it("set-has-persisted-history", () => {
-      assert.strictEqual(getState().conversation.hasPersistedHistory, false);
-      actions.conversation.setHasPersistedHistory(true);
-      assert.strictEqual(getState().conversation.hasPersistedHistory, true);
     });
 
     it("set-conversation-messages", () => {

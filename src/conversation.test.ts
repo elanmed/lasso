@@ -81,7 +81,6 @@ describe("conversation", () => {
         summaries: [],
         transcript: [{ message: "reply", role: "assistant", timestamp: 7 }],
         toolEditDiffs: [],
-        hasPersistedHistory: true,
       });
       assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [
@@ -116,64 +115,6 @@ describe("conversation", () => {
         ],
       });
     });
-
-    it("replaces this session's rows when the first append follows a resume", () => {
-      appendConversation({
-        messages: [{ role: "user", content: "abandoned" }],
-        transcript: [{ message: "abandoned", role: "user", timestamp: 1 }],
-      });
-
-      restoreConversation({
-        messages: [{ role: "user", content: "restored" }],
-        summaries: [],
-        transcript: [{ message: "restored", role: "user", timestamp: 2 }],
-      });
-      appendConversation({
-        messages: [{ role: "assistant", content: "reply" }],
-        transcript: [{ message: "reply", role: "assistant", timestamp: 3 }],
-      });
-
-      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
-        messages: [
-          { role: "user", content: "restored" },
-          { role: "assistant", content: "reply" },
-        ],
-        summaries: [],
-        transcript: [
-          { message: "restored", role: "user", timestamp: 2 },
-          { message: "reply", role: "assistant", timestamp: 3 },
-        ],
-      });
-    });
-
-    it("writes the restored rows with the first append after a resume", () => {
-      restoreConversation({
-        messages: [{ role: "user", content: "restored" }],
-        summaries: [
-          { compacted: "restored summary", compactedAt: 1, tokens: 2 },
-        ],
-        transcript: [{ message: "restored", role: "user", timestamp: 1 }],
-      });
-
-      appendConversation({
-        messages: [{ role: "assistant", content: "reply" }],
-        transcript: [{ message: "reply", role: "assistant", timestamp: 2 }],
-      });
-
-      assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
-        messages: [
-          { role: "user", content: "restored" },
-          { role: "assistant", content: "reply" },
-        ],
-        summaries: [
-          { compacted: "restored summary", compactedAt: 1, tokens: 2 },
-        ],
-        transcript: [
-          { message: "restored", role: "user", timestamp: 1 },
-          { message: "reply", role: "assistant", timestamp: 2 },
-        ],
-      });
-    });
   });
 
   describe("compactConversation", () => {
@@ -200,7 +141,6 @@ describe("conversation", () => {
         summaries: [{ compacted: "summary", compactedAt: 5, tokens: 2 }],
         transcript: [{ message: "old input", role: "user", timestamp: 1 }],
       });
-      assert.strictEqual(getState().conversation.hasPersistedHistory, true);
     });
 
     it("creates the session rows when nothing was appended yet", () => {
@@ -230,7 +170,6 @@ describe("conversation", () => {
       actions.conversation.setTranscript([
         { message: "hello", role: "user", timestamp: 1 },
       ]);
-      actions.conversation.setHasPersistedHistory(true);
 
       beginConversation();
 
@@ -239,7 +178,6 @@ describe("conversation", () => {
         summaries: [],
         transcript: [],
         toolEditDiffs: [],
-        hasPersistedHistory: false,
       });
       assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [{ role: "user", content: "hello" }],
@@ -262,7 +200,6 @@ describe("conversation", () => {
         summaries: [{ compacted: "summary", compactedAt: 0, tokens: 1 }],
         transcript: [{ message: "hi", role: "user", timestamp: 1 }],
         toolEditDiffs: [],
-        hasPersistedHistory: false,
       });
       assert.strictEqual(loadSessionHistory("test-uuid"), null);
     });
@@ -304,7 +241,6 @@ describe("conversation", () => {
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to save the session history. Error: database is locked${RESET}\n`,
       ]);
-      assert.strictEqual(getState().conversation.hasPersistedHistory, false);
     });
   });
 });

@@ -132,7 +132,6 @@ interface ConversationState {
   summaries: ModelSummary[];
   transcript: TranscriptEntry[];
   toolEditDiffs: ToolEditDiff[];
-  hasPersistedHistory: boolean;
 }
 
 interface AbortControllersState {
@@ -174,7 +173,6 @@ const createInitialState = (): State => ({
     summaries: [],
     transcript: [],
     toolEditDiffs: [],
-    hasPersistedHistory: false,
   },
   usage: {
     requestInputTokens: {
@@ -308,9 +306,6 @@ export const actions = {
     },
     setTranscript(transcript: TranscriptEntry[]) {
       state.conversation.transcript = transcript;
-    },
-    setHasPersistedHistory(hasPersistedHistory: boolean) {
-      state.conversation.hasPersistedHistory = hasPersistedHistory;
     },
     appendToolEditDiff(diff: ToolEditDiff) {
       state.conversation.toolEditDiffs.push(diff);

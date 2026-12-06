@@ -43,7 +43,7 @@ export function forkSession({
   endSession({ isTyped });
   const sessionId = getShortId();
   const startedAt = Date.now();
-  const isPersisted = replaceSessionHistory({
+  replaceSessionHistory({
     sessionId,
     startedAt,
     messages: history.messages,
@@ -52,7 +52,6 @@ export function forkSession({
   });
   beginSession({ sessionId, startedAt, forkedFromSessionId: sourceSessionId });
   restoreConversation(history);
-  if (isPersisted) actions.conversation.setHasPersistedHistory(true);
   actions.usage.setRequestInputTokensStale(true);
   return true;
 }
