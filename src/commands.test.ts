@@ -5564,7 +5564,7 @@ hello
           getSnapshot("mcp"),
           `### first
 
-#### alpha_tool
+#### alpha_tool__first
 \`\`\`json
 {
   "description": "does the first thing",
@@ -5574,7 +5574,7 @@ hello
 }
 \`\`\`
 
-#### zulu_tool
+#### zulu_tool__first
 \`\`\`json
 {
   "description": "does the last thing",

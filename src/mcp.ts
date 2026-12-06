@@ -105,9 +105,20 @@ export async function initMcpState() {
   );
   const toolSets: MCPToolSets = {};
   for (const entry of toolSetEntries) {
-    if (entry !== null) toolSets[entry.name] = entry.toolSet;
+    if (entry !== null) {
+      toolSets[entry.name] = suffixToolNames(entry.name, entry.toolSet);
+    }
   }
   actions.mcp.setClientsAndToolSets(clients, toolSets);
+}
+
+function suffixToolNames(serverName: string, toolSet: MCPToolSet): MCPToolSet {
+  return Object.fromEntries(
+    Object.entries(toolSet).map(([toolName, tool]) => [
+      `${toolName}__${serverName}`,
+      tool,
+    ]),
+  );
 }
 
 function getModelVisibleToolFields(toolSet: MCPToolSet) {

@@ -5,6 +5,7 @@
 - Replace `/clear` with `/new`, which ends this session and starts a new one; the session it leaves keeps its history and mail and stays resumable with `/resume`.
 - Make `/resume` switch the running process to the stored session instead of copying its history into the current one, so a resumed conversation keeps its session id, its mail address and one set of rows, and refuses a session already running in another process or the one you are in.
 - Keep how much of its mail a session has read across the end of its process, so a session that comes back does not re-receive and re-answer the letters it already handled.
+- Name every MCP tool `<tool>__<server>` so two servers supplying the same tool, or a server supplying a builtin name, no longer collide, and print each MCP tool call under that name instead of a labelled prefix.
 - Diff each MCP server and the tools it supplies in the `/reload` pager, one fenced block per tool, alongside the config and context it already diffed.
 - Store each session's conversation, summaries and transcript as rows in `lasso.db` instead of one `session-<startDate>.json` file, so a step writes only its new rows; `session-*.json` files from an earlier version are no longer listed or resumed.
 

@@ -1,7 +1,7 @@
 # Suffix every MCP tool's name with its server
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -30,3 +30,7 @@ Every MCP tool the model can call is named `${toolName}__${serverKey}`, so no tw
 - `src/state.ts` — `toolOwners` removed
 - `src/tools.ts` — `presentToolCall`'s fallback branch
 - `src/mcp.test.ts`, `src/state.test.ts`, `src/tools.test.ts`
+
+## Comments
+
+2026-12-08 — Implemented. `initMcpState` renames each tool to `${toolName}__${serverName}` through a `suffixToolNames` helper as it collects the sets, so `state.mcp.toolSets` holds the model-visible names. `McpState.toolOwners` is gone, along with its `{}` and the counting loop in `setClientsAndToolSets`, and `presentToolCall`'s non-builtin branch prints the tool name alone. Tests: two servers exposing `search` arrive as `search__first` and `search__second`, a server exposing `bash` arrives as `bash__server`, the printed MCP call is `${BLUE}⚙ ${BOLD}mcp_tool__context7${BOLD_RESET}: ...`, and `stringifyTools` carries the suffixed key; the `toolOwners` case left `state.test.ts`. The `/reload` snapshot case in `commands.test.ts` and the surviving-tools case in `mcp.test.ts` gained the suffix in their expectations. Counts unchanged at ~10,400 source and ~23,500 tests.

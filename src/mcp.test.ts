@@ -172,6 +172,41 @@ describe("mcp", () => {
       assert.equal(closeSecond.mock.callCount(), 1);
     });
 
+    it("suffixes every tool name with its server", async () => {
+      const firstClient = makeFakeMcpClient({
+        tools: () =>
+          Promise.resolve(makeFakeMcpToolSet({ search: "searches first" })),
+      });
+      const secondClient = makeFakeMcpClient({
+        tools: () =>
+          Promise.resolve(makeFakeMcpToolSet({ search: "searches second" })),
+      });
+      mockMcpClients(firstClient, secondClient);
+      setMcps("first", "second");
+
+      await initMcpState();
+
+      assert.deepStrictEqual(getState().mcp.toolSets, {
+        first: { search__first: "searches first" },
+        second: { search__second: "searches second" },
+      });
+    });
+
+    it("suffixes a tool that shadows a builtin tool name", async () => {
+      const client = makeFakeMcpClient({
+        tools: () =>
+          Promise.resolve(makeFakeMcpToolSet({ bash: "runs shell" })),
+      });
+      mockMcpClients(client);
+      setMcps("server");
+
+      await initMcpState();
+
+      assert.deepStrictEqual(getState().mcp.toolSets, {
+        server: { bash__server: "runs shell" },
+      });
+    });
+
     it("keeps the tools of clients whose tools() call succeeds", async () => {
       const tools = makeFakeMcpToolSet({
         greet: { description: "says hello" },
@@ -188,7 +223,7 @@ describe("mcp", () => {
       await initMcpState();
 
       assert.deepStrictEqual(getState().mcp.toolSets, {
-        second: { greet: { description: "says hello" } },
+        second: { greet__second: { description: "says hello" } },
       });
     });
   });

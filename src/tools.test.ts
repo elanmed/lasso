@@ -1615,12 +1615,15 @@ three`,
     it("returns the harness and mcp tools as compact json", () => {
       actions.mcp.setClientsAndToolSets(
         {},
-        { first: { mcp_tool: makeMcpTool() } },
+        { first: { mcp_tool__first: makeMcpTool() } },
       );
 
       assert.strictEqual(
         stringifyTools(),
-        stringify({ ...harnessTools, mcp_tool: makeMcpTool() }, { space: 0 }),
+        stringify(
+          { ...harnessTools, mcp_tool__first: makeMcpTool() },
+          { space: 0 },
+        ),
       );
     });
   });
@@ -1764,41 +1767,24 @@ describe("presentToolCall", () => {
     setupTestContext();
   });
 
-  it("prints the mcp server's name for its tool calls", async () => {
+  it("prints an mcp tool call under its suffixed name", async () => {
     const getWrites = mockStdoutWrites();
     setMcpClients({
       clients: {},
-      toolSets: { context7: { mcp_tool: makeMcpTool() } },
+      toolSets: { context7: { mcp_tool__context7: makeMcpTool() } },
     });
 
     await presentToolCall(
       {
         toolCallId: "call-9",
-        toolName: "mcp_tool",
+        toolName: "mcp_tool__context7",
         input: { a: 1 },
       },
       { toolCallDiffer: createToolCallDiffer() },
     );
 
     assert.deepStrictEqual(getWrites(), [
-      `${BLUE}⚙ ${BOLD}[context7] mcp_tool${BOLD_RESET}: ${RESET}${GREY}{"a":1}${RESET}\n`,
-    ]);
-  });
-
-  it("prints the unknown-mcp prefix for a tool no server owns", async () => {
-    const getWrites = mockStdoutWrites();
-
-    await presentToolCall(
-      {
-        toolCallId: "call-9",
-        toolName: "mcp_tool",
-        input: { a: 1 },
-      },
-      { toolCallDiffer: createToolCallDiffer() },
-    );
-
-    assert.deepStrictEqual(getWrites(), [
-      `${BLUE}⚙ ${BOLD}[unknown-mcp] mcp_tool${BOLD_RESET}: ${RESET}${GREY}{"a":1}${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}mcp_tool__context7${BOLD_RESET}: ${RESET}${GREY}{"a":1}${RESET}\n`,
     ]);
   });
 

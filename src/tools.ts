@@ -1048,11 +1048,7 @@ export async function presentToolCall(
   context: ToolCallContext,
 ) {
   if (!isBuiltinToolName(toolCall.toolName)) {
-    const serverName = getState().mcp.toolOwners[toolCall.toolName];
-    toolPrint(
-      `[${serverName ?? "unknown-mcp"}] ${toolCall.toolName}`,
-      stringify(toolCall.input, { space: 0 }),
-    );
+    toolPrint(toolCall.toolName, stringify(toolCall.input, { space: 0 }));
     return;
   }
 
