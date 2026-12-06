@@ -304,10 +304,4 @@ export const TranscriptEntrySchema = z.strictObject({
 
 export type TranscriptEntry = z.infer<typeof TranscriptEntrySchema>;
 
-export const SessionFileSchema = z.object({
-  messages: z.array(ModelMessageSchema),
-  summaries: z.array(ModelSummarySchema),
-  transcript: z.array(TranscriptEntrySchema),
-});
-
-export type SessionFile = z.infer<typeof SessionFileSchema>;
+export const interruptContent = "[Interrupted before a response was generated]";

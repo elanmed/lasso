@@ -1,4 +1,4 @@
-import { describe, it, beforeEach, mock } from "node:test";
+import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import {
   appendConversation,
@@ -10,23 +10,22 @@ import {
 } from "./conversation.ts";
 import { actions, getState } from "./state.ts";
 import {
-  makeErrnoError,
+  mockFailingDatabase,
   mockStdoutWrites,
-  RESET,
-  RED,
   setupTestContext,
-  testFs,
+  RED,
+  RESET,
 } from "./test-helpers.ts";
-import { fsDeps } from "./deps.ts";
-
-const sessionDir = "/fake-home/.local/state/lasso/sessions";
-const sessionFilePath = `${sessionDir}/session-1234567890000.json`;
+import { insertSessionHistoryMessages, loadSessionHistory } from "./storage.ts";
 
 describe("conversation", () => {
   beforeEach(() => {
     mock.restoreAll();
     setupTestContext({ now: 1_234_567_890_000 });
-    actions.session.setFilePath(sessionFilePath);
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
   });
 
   describe("getUnsummarizedMessages", () => {
@@ -64,15 +63,12 @@ describe("conversation", () => {
   });
 
   describe("appendConversation", () => {
-    it("appends messages and transcript entries and writes the session file", async () => {
-      testFs._dirs.add(sessionDir);
-      actions.conversation.setMessages([{ role: "user", content: "hi" }]);
-      actions.conversation.setSummaries([
-        { compacted: "summary", compactedAt: 0, tokens: 1 },
-      ]);
-
-      const ok = await appendConversation({
-        messages: [{ role: "assistant", content: "reply" }],
+    it("appends messages and transcript entries as rows", () => {
+      const ok = appendConversation({
+        messages: [
+          { role: "user", content: "hi" },
+          { role: "assistant", content: "reply" },
+        ],
         transcript: [{ message: "reply", role: "assistant", timestamp: 7 }],
       });
 
@@ -82,49 +78,112 @@ describe("conversation", () => {
           { role: "user", content: "hi" },
           { role: "assistant", content: "reply" },
         ],
-        summaries: [{ compacted: "summary", compactedAt: 0, tokens: 1 }],
+        summaries: [],
         transcript: [{ message: "reply", role: "assistant", timestamp: 7 }],
         toolEditDiffs: [],
+        hasPersistedHistory: true,
       });
-      assert.equal(
-        testFs._files.get(sessionFilePath),
-        '{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"reply"}],"summaries":[{"compacted":"summary","compactedAt":0,"tokens":1}],"transcript":[{"message":"reply","role":"assistant","timestamp":7}]}',
-      );
+      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+        messages: [
+          { role: "user", content: "hi" },
+          { role: "assistant", content: "reply" },
+        ],
+        summaries: [],
+        transcript: [{ message: "reply", role: "assistant", timestamp: 7 }],
+      });
     });
 
-    it("keeps the messages when only a transcript entry is appended", async () => {
-      actions.conversation.setMessages([
-        { role: "user", content: "hi" },
-        { role: "assistant", content: "reply" },
-      ]);
-
-      await appendConversation({
-        messages: [],
-        transcript: [{ message: "new input", role: "user", timestamp: 7 }],
+    it("appends only the new rows on a later step", () => {
+      appendConversation({
+        messages: [{ role: "user", content: "one" }],
+        transcript: [{ message: "one", role: "user", timestamp: 1 }],
       });
 
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "user", content: "hi" },
-        { role: "assistant", content: "reply" },
-      ]);
-      assert.deepStrictEqual(getState().conversation.transcript, [
-        { message: "new input", role: "user", timestamp: 7 },
-      ]);
-      assert.equal(
-        testFs._files.get(sessionFilePath),
-        '{"messages":[{"role":"user","content":"hi"},{"role":"assistant","content":"reply"}],"summaries":[],"transcript":[{"message":"new input","role":"user","timestamp":7}]}',
-      );
+      appendConversation({
+        messages: [{ role: "assistant", content: "two" }],
+        transcript: [{ message: "two", role: "assistant", timestamp: 2 }],
+      });
+
+      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+        messages: [
+          { role: "user", content: "one" },
+          { role: "assistant", content: "two" },
+        ],
+        summaries: [],
+        transcript: [
+          { message: "one", role: "user", timestamp: 1 },
+          { message: "two", role: "assistant", timestamp: 2 },
+        ],
+      });
+    });
+
+    it("replaces this session's rows when the first append follows a resume", () => {
+      appendConversation({
+        messages: [{ role: "user", content: "abandoned" }],
+        transcript: [{ message: "abandoned", role: "user", timestamp: 1 }],
+      });
+
+      restoreConversation({
+        messages: [{ role: "user", content: "restored" }],
+        summaries: [],
+        transcript: [{ message: "restored", role: "user", timestamp: 2 }],
+      });
+      appendConversation({
+        messages: [{ role: "assistant", content: "reply" }],
+        transcript: [{ message: "reply", role: "assistant", timestamp: 3 }],
+      });
+
+      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+        messages: [
+          { role: "user", content: "restored" },
+          { role: "assistant", content: "reply" },
+        ],
+        summaries: [],
+        transcript: [
+          { message: "restored", role: "user", timestamp: 2 },
+          { message: "reply", role: "assistant", timestamp: 3 },
+        ],
+      });
+    });
+
+    it("writes the restored rows with the first append after a resume", () => {
+      restoreConversation({
+        messages: [{ role: "user", content: "restored" }],
+        summaries: [
+          { compacted: "restored summary", compactedAt: 1, tokens: 2 },
+        ],
+        transcript: [{ message: "restored", role: "user", timestamp: 1 }],
+      });
+
+      appendConversation({
+        messages: [{ role: "assistant", content: "reply" }],
+        transcript: [{ message: "reply", role: "assistant", timestamp: 2 }],
+      });
+
+      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+        messages: [
+          { role: "user", content: "restored" },
+          { role: "assistant", content: "reply" },
+        ],
+        summaries: [
+          { compacted: "restored summary", compactedAt: 1, tokens: 2 },
+        ],
+        transcript: [
+          { message: "restored", role: "user", timestamp: 1 },
+          { message: "reply", role: "assistant", timestamp: 2 },
+        ],
+      });
     });
   });
 
   describe("compactConversation", () => {
-    it("replaces the messages and summaries and writes the session file", async () => {
-      actions.conversation.setMessages([{ role: "user", content: "old" }]);
-      actions.conversation.setTranscript([
-        { message: "old input", role: "user", timestamp: 1 },
-      ]);
+    it("replaces the messages and summaries and keeps the transcript", () => {
+      appendConversation({
+        messages: [{ role: "user", content: "old" }],
+        transcript: [{ message: "old input", role: "user", timestamp: 1 }],
+      });
 
-      const ok = await compactConversation({
+      const ok = compactConversation({
         messages: [
           { role: "assistant", content: "summary" },
           { role: "user", content: "new" },
@@ -133,50 +192,66 @@ describe("conversation", () => {
       });
 
       assert.strictEqual(ok, true);
-      assert.deepStrictEqual(getState().conversation, {
+      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
         messages: [
           { role: "assistant", content: "summary" },
           { role: "user", content: "new" },
         ],
         summaries: [{ compacted: "summary", compactedAt: 5, tokens: 2 }],
         transcript: [{ message: "old input", role: "user", timestamp: 1 }],
-        toolEditDiffs: [],
       });
-      assert.equal(
-        testFs._files.get(sessionFilePath),
-        '{"messages":[{"role":"assistant","content":"summary"},{"role":"user","content":"new"}],"summaries":[{"compacted":"summary","compactedAt":5,"tokens":2}],"transcript":[{"message":"old input","role":"user","timestamp":1}]}',
-      );
+      assert.strictEqual(getState().conversation.hasPersistedHistory, true);
+    });
+
+    it("creates the session rows when nothing was appended yet", () => {
+      const ok = compactConversation({
+        messages: [{ role: "user", content: "new" }],
+        summaries: [{ compacted: "summary", compactedAt: 5, tokens: 2 }],
+      });
+
+      assert.strictEqual(ok, true);
+      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+        messages: [{ role: "user", content: "new" }],
+        summaries: [{ compacted: "summary", compactedAt: 5, tokens: 2 }],
+        transcript: [],
+      });
     });
   });
 
   describe("resetConversation", () => {
-    it("clears the conversation and writes the session file", async () => {
-      actions.conversation.setMessages([{ role: "user", content: "hi" }]);
-      actions.conversation.setSummaries([
-        { compacted: "summary", compactedAt: 0, tokens: 1 },
-      ]);
-      actions.conversation.setTranscript([
-        { message: "hi", role: "user", timestamp: 1 },
-      ]);
+    it("deletes this session's rows and leaves another session's rows", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "other-session",
+        messages: [{ role: "user", content: "other" }],
+        transcript: [],
+      });
+      appendConversation({
+        messages: [{ role: "user", content: "mine" }],
+        transcript: [{ message: "mine", role: "user", timestamp: 1 }],
+      });
 
-      const ok = await resetConversation();
+      const ok = resetConversation();
 
       assert.strictEqual(ok, true);
+      assert.strictEqual(loadSessionHistory(1_234_567_890_000), null);
+      assert.deepStrictEqual(loadSessionHistory(1_000), {
+        messages: [{ role: "user", content: "other" }],
+        summaries: [],
+        transcript: [],
+      });
       assert.deepStrictEqual(getState().conversation, {
         messages: [],
         summaries: [],
         transcript: [],
         toolEditDiffs: [],
+        hasPersistedHistory: false,
       });
-      assert.equal(
-        testFs._files.get(sessionFilePath),
-        '{"messages":[],"summaries":[],"transcript":[]}',
-      );
     });
   });
 
   describe("restoreConversation", () => {
-    it("sets the conversation without writing the session file", () => {
+    it("sets the conversation without writing rows", () => {
       restoreConversation({
         messages: [{ role: "user", content: "hi" }],
         summaries: [{ compacted: "summary", compactedAt: 0, tokens: 1 }],
@@ -188,93 +263,49 @@ describe("conversation", () => {
         summaries: [{ compacted: "summary", compactedAt: 0, tokens: 1 }],
         transcript: [{ message: "hi", role: "user", timestamp: 1 }],
         toolEditDiffs: [],
+        hasPersistedHistory: false,
       });
-      assert.strictEqual(testFs._files.has(sessionFilePath), false);
+      assert.strictEqual(loadSessionHistory(1_234_567_890_000), null);
     });
   });
 
-  describe("persistence", () => {
-    it("does not write when the session directory cannot be checked", async () => {
-      mock.method(fsDeps, "existsSync", () => {
-        throw makeErrnoError("EACCES");
+  describe("database failures", () => {
+    it("rolls the compacted history back when it cannot be written", () => {
+      appendConversation({
+        messages: [{ role: "user", content: "old" }],
+        transcript: [{ message: "old", role: "user", timestamp: 1 }],
       });
-      const writes = mockStdoutWrites();
-
-      const ok = await appendConversation({
-        messages: [{ role: "assistant", content: "reply" }],
-        transcript: [],
-      });
-
-      assert.strictEqual(ok, false);
-      assert.deepStrictEqual(writes(), [
-        `${RED}‼ Failed to check if /fake-home/.local/state/lasso/sessions exists. Error: EACCES${RESET}\n`,
-      ]);
-      assert.strictEqual(testFs._files.has(sessionFilePath), false);
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "assistant", content: "reply" },
-      ]);
-    });
-
-    it("does not write when creating the session directory fails", async () => {
-      mock.method(fsDeps, "mkdir", () =>
-        Promise.reject(new Error("Permission denied")),
-      );
-      const writes = mockStdoutWrites();
-
-      const ok = await appendConversation({
-        messages: [{ role: "assistant", content: "reply" }],
-        transcript: [],
-      });
-
-      assert.strictEqual(ok, false);
-      assert.deepStrictEqual(writes(), [
-        `${RED}‼ Failed to create the directory: /fake-home/.local/state/lasso/sessions${RESET}\n`,
-      ]);
-      assert.strictEqual(testFs._files.has(sessionFilePath), false);
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "assistant", content: "reply" },
-      ]);
-    });
-
-    it("creates the session directory when it does not exist", async () => {
-      await appendConversation({ messages: [], transcript: [] });
-
-      assert.equal(testFs._dirs.has(sessionDir), true);
-    });
-
-    it("does not write when the session file cannot be written", async () => {
-      mock.method(fsDeps, "writeFile", () =>
-        Promise.reject(new Error("Permission denied")),
-      );
-      const writes = mockStdoutWrites();
-
-      const ok = await resetConversation();
-
-      assert.strictEqual(ok, false);
-      assert.deepStrictEqual(writes(), [
-        `${RED}‼ Failed to write the session file to /fake-home/.local/state/lasso/sessions/session-1234567890000.json${RESET}\n`,
-      ]);
-      assert.strictEqual(testFs._files.has(sessionFilePath), false);
-    });
-
-    it("does not write when the session file cannot be stringified", async () => {
+      mockStdoutWrites();
       const circularContent: { self?: unknown } = {};
       circularContent.self = circularContent;
-      const writes = mockStdoutWrites();
 
-      const ok = await appendConversation({
+      const ok = compactConversation({
         messages: [{ role: "user", content: circularContent }],
+        summaries: [{ compacted: "summary", compactedAt: 2, tokens: 3 }],
+      });
+
+      assert.strictEqual(ok, false);
+      assert.deepStrictEqual(loadSessionHistory(1_234_567_890_000), {
+        messages: [{ role: "user", content: "old" }],
+        summaries: [],
+        transcript: [{ message: "old", role: "user", timestamp: 1 }],
+      });
+    });
+
+    it("prints the error and leaves the rows unwritten", () => {
+      mockFailingDatabase();
+      const getWrites = mockStdoutWrites();
+
+      const ok = appendConversation({
+        messages: [{ role: "assistant", content: "reply" }],
         transcript: [],
       });
 
       assert.strictEqual(ok, false);
-      assert.deepStrictEqual(writes(), [
-        `${RED}‼ Failed to stringify the session file${RESET}\n`,
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}‼ Failed to save the session history. Error: database is locked${RESET}\n`,
       ]);
-      assert.strictEqual(testFs._files.has(sessionFilePath), false);
-      assert.deepStrictEqual(getState().conversation.messages, [
-        { role: "user", content: circularContent },
-      ]);
+      assert.strictEqual(getState().conversation.hasPersistedHistory, false);
     });
   });
 });

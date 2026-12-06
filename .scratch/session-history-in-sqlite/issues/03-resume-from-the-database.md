@@ -1,7 +1,7 @@
 # Resume from the database
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -30,3 +30,7 @@ Status: ready-for-agent
 - `src/state.ts`, `src/session.ts`, `src/commands.ts`, `src/app.ts`
 - `src/commands.test.ts`, `src/session.test.ts`, `src/app.test.ts`, `src/state.test.ts`
 - `src/test-helpers.ts` — `addSessionFile` becomes a helper that writes a session's rows
+
+## Answer
+
+`state.session.sessionFiles` is `savedSessions: SavedSession[]`, filled by `listSavedSessions()` in the same startup pass. `resumeFromSession(sessionStartDate)` loads the rows, restores the conversation and marks the request input tokens stale, printing `No conversation found` when the start date has no rows. `/resume` resolves a start date or a zero-based index against the cached list exactly as before, and `pageSavedSessions()` renders the same page from one `listSessionHistoriesWithPreviews()` call, keeping its `- **<idx>**: <startDate>` line and five bullets per session and printing `No sessions` when there are none. `deleteExpiredWebpageFiles` is untouched.

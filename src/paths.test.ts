@@ -7,7 +7,6 @@ import {
   getGlobalConfigDir,
   getGlobalConfigPath,
   getGlobalContextDir,
-  getSessionDir,
   getStateDir,
   getDatabasePath,
 } from "./paths.ts";
@@ -50,7 +49,6 @@ describe("paths", () => {
     it("uses XDG_STATE_HOME for the state dir when set", () => {
       testProcessEnv._set("XDG_STATE_HOME", "/xdg-state");
       assert.equal(getStateDir(), join("/xdg-state", "lasso"));
-      assert.equal(getSessionDir(), join("/xdg-state", "lasso", "sessions"));
       assert.equal(getDebugLogDir(), join("/xdg-state", "lasso", "debug"));
       assert.equal(getDatabasePath(), join("/xdg-state", "lasso", "lasso.db"));
     });

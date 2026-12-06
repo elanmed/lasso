@@ -2,6 +2,14 @@ import { DatabaseSync, type SQLOutputValue } from "node:sqlite";
 import { z } from "zod";
 import { dbDeps } from "./deps.ts";
 import { getDatabasePath } from "./paths.ts";
+import {
+  ModelMessageSchema,
+  TranscriptEntrySchema,
+  interruptContent,
+  type ModelMessage,
+  type ModelSummary,
+  type TranscriptEntry,
+} from "./schemas.ts";
 import { getMessageFromError, tryCatch } from "./utils.ts";
 import { print } from "./printing.ts";
 
@@ -37,6 +45,47 @@ CREATE TABLE IF NOT EXISTS usage (
 );
 
 CREATE INDEX IF NOT EXISTS usage_created_at ON usage (created_at);
+
+CREATE TABLE IF NOT EXISTS session_history (
+  session_start_date INTEGER PRIMARY KEY,
+  session_id TEXT NOT NULL,
+  created_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_messages (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_start_date INTEGER NOT NULL
+    REFERENCES session_history (session_start_date) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  message TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_summaries (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_start_date INTEGER NOT NULL
+    REFERENCES session_history (session_start_date) ON DELETE CASCADE,
+  compacted TEXT NOT NULL,
+  compacted_at INTEGER NOT NULL,
+  tokens INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS session_transcript (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  session_start_date INTEGER NOT NULL
+    REFERENCES session_history (session_start_date) ON DELETE CASCADE,
+  created_at INTEGER NOT NULL,
+  role TEXT NOT NULL,
+  message TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS session_messages_session_start_date
+  ON session_messages (session_start_date);
+
+CREATE INDEX IF NOT EXISTS session_summaries_session_start_date
+  ON session_summaries (session_start_date);
+
+CREATE INDEX IF NOT EXISTS session_transcript_session_start_date
+  ON session_transcript (session_start_date);
 `;
 
 const recipientsSchema = z.array(z.string());
@@ -65,6 +114,26 @@ export interface SessionRecord {
   unreadMailCount: number;
 }
 
+export interface SavedSession {
+  sessionStartDate: number;
+  sessionId: string;
+}
+
+export interface SessionHistory {
+  messages: ModelMessage[];
+  summaries: ModelSummary[];
+  transcript: TranscriptEntry[];
+}
+
+export interface SessionHistoryPreview {
+  role: TranscriptEntry["role"];
+  message: string;
+}
+
+export interface SessionHistoryWithPreviews extends SavedSession {
+  previews: SessionHistoryPreview[];
+}
+
 export interface UsageEntry {
   model: string;
   inputTokens: number;
@@ -83,6 +152,7 @@ function getDatabase() {
     connection = dbDeps.open(getDatabasePath());
     connection.exec("PRAGMA journal_mode = WAL");
     connection.exec("PRAGMA busy_timeout = 5000");
+    connection.exec("PRAGMA foreign_keys = ON");
     connection.exec(schema);
     migrateSessionColumns(connection);
   }
@@ -133,6 +203,31 @@ function runAction(description: string, statement: () => void): boolean {
   return true;
 }
 
+function runTransaction(statement: () => void) {
+  const database = getDatabase();
+  database.exec("BEGIN");
+  try {
+    statement();
+  } catch (error) {
+    database.exec("ROLLBACK");
+    throw error;
+  }
+  database.exec("COMMIT");
+}
+
+function ensureSessionHistoryParent(
+  database: DatabaseSync,
+  sessionStartDate: number,
+  sessionId: string,
+) {
+  database
+    .prepare(
+      `INSERT OR IGNORE INTO session_history (session_start_date, session_id, created_at)
+       VALUES (?, ?, ?)`,
+    )
+    .run(sessionStartDate, sessionId, sessionStartDate);
+}
+
 function encodeRecipients(recipients: string[]) {
   return JSON.stringify(recipients);
 }
@@ -166,6 +261,39 @@ function toSessionRecord(row: Row): SessionRecord {
     isReadOnly: row["is_read_only"] === 1,
     unreadMailCount: Number(row["unread_mail_count"]),
   };
+}
+
+function toSavedSession(row: Row): SavedSession {
+  return {
+    sessionStartDate: Number(row["session_start_date"]),
+    sessionId: String(row["session_id"]),
+  };
+}
+
+function parseMessageRow(row: Row): ModelMessage | null {
+  const result = tryCatch(() =>
+    ModelMessageSchema.parse(JSON.parse(String(row["message"]))),
+  );
+  if (!result.ok) {
+    print.error("Failed to parse a stored session message");
+    return null;
+  }
+  return result.value;
+}
+
+function parseTranscriptRow(row: Row): TranscriptEntry | null {
+  const result = tryCatch(() =>
+    TranscriptEntrySchema.parse({
+      timestamp: Number(row["created_at"]),
+      role: row["role"],
+      message: row["message"],
+    }),
+  );
+  if (!result.ok) {
+    print.error("Failed to parse a stored session transcript entry");
+    return null;
+  }
+  return result.value;
 }
 
 function toUsageEntry(row: Row): UsageEntry {
@@ -382,4 +510,274 @@ export function deleteExpiredUsage(createdAtBefore: number) {
       .prepare("DELETE FROM usage WHERE created_at < ?")
       .run(createdAtBefore);
   });
+}
+
+function insertSessionMessages(
+  database: DatabaseSync,
+  sessionStartDate: number,
+  messages: ModelMessage[],
+) {
+  const insertMessage = database.prepare(
+    `INSERT INTO session_messages (session_start_date, role, message)
+     VALUES (?, ?, ?)`,
+  );
+  for (const message of messages) {
+    insertMessage.run(sessionStartDate, message.role, JSON.stringify(message));
+  }
+}
+
+function insertSessionSummaries(
+  database: DatabaseSync,
+  sessionStartDate: number,
+  summaries: ModelSummary[],
+) {
+  const insertSummary = database.prepare(
+    `INSERT INTO session_summaries (session_start_date, compacted, compacted_at, tokens)
+     VALUES (?, ?, ?, ?)`,
+  );
+  for (const summary of summaries) {
+    insertSummary.run(
+      sessionStartDate,
+      summary.compacted,
+      summary.compactedAt,
+      summary.tokens,
+    );
+  }
+}
+
+function insertSessionTranscriptEntries(
+  database: DatabaseSync,
+  sessionStartDate: number,
+  transcript: TranscriptEntry[],
+) {
+  const insertTranscriptEntry = database.prepare(
+    `INSERT INTO session_transcript (session_start_date, created_at, role, message)
+     VALUES (?, ?, ?, ?)`,
+  );
+  for (const entry of transcript) {
+    insertTranscriptEntry.run(
+      sessionStartDate,
+      entry.timestamp,
+      entry.role,
+      entry.message,
+    );
+  }
+}
+
+export function insertSessionHistoryMessages({
+  sessionStartDate,
+  sessionId,
+  messages,
+  transcript,
+}: {
+  sessionStartDate: number;
+  sessionId: string;
+  messages: ModelMessage[];
+  transcript: TranscriptEntry[];
+}) {
+  return runAction("save the session history", () =>
+    runTransaction(() => {
+      const database = getDatabase();
+      ensureSessionHistoryParent(database, sessionStartDate, sessionId);
+      insertSessionMessages(database, sessionStartDate, messages);
+      insertSessionTranscriptEntries(database, sessionStartDate, transcript);
+    }),
+  );
+}
+
+function deleteAndInsertMessagesAndSummaries(
+  database: DatabaseSync,
+  sessionStartDate: number,
+  messages: ModelMessage[],
+  summaries: ModelSummary[],
+) {
+  database
+    .prepare("DELETE FROM session_messages WHERE session_start_date = ?")
+    .run(sessionStartDate);
+  database
+    .prepare("DELETE FROM session_summaries WHERE session_start_date = ?")
+    .run(sessionStartDate);
+
+  insertSessionMessages(database, sessionStartDate, messages);
+  insertSessionSummaries(database, sessionStartDate, summaries);
+}
+
+export function replaceSessionHistory({
+  sessionStartDate,
+  sessionId,
+  messages,
+  summaries,
+  transcript,
+}: {
+  sessionStartDate: number;
+  sessionId: string;
+  messages: ModelMessage[];
+  summaries: ModelSummary[];
+  transcript: TranscriptEntry[];
+}) {
+  return runAction("save the session history", () =>
+    runTransaction(() => {
+      const database = getDatabase();
+      ensureSessionHistoryParent(database, sessionStartDate, sessionId);
+      deleteAndInsertMessagesAndSummaries(
+        database,
+        sessionStartDate,
+        messages,
+        summaries,
+      );
+      database
+        .prepare("DELETE FROM session_transcript WHERE session_start_date = ?")
+        .run(sessionStartDate);
+      insertSessionTranscriptEntries(database, sessionStartDate, transcript);
+    }),
+  );
+}
+
+export function replaceSessionMessagesAndSummaries({
+  sessionStartDate,
+  sessionId,
+  messages,
+  summaries,
+}: {
+  sessionStartDate: number;
+  sessionId: string;
+  messages: ModelMessage[];
+  summaries: ModelSummary[];
+}) {
+  return runAction("save the compacted session history", () =>
+    runTransaction(() => {
+      const database = getDatabase();
+      ensureSessionHistoryParent(database, sessionStartDate, sessionId);
+      deleteAndInsertMessagesAndSummaries(
+        database,
+        sessionStartDate,
+        messages,
+        summaries,
+      );
+    }),
+  );
+}
+
+export function loadSessionHistory(sessionStartDate: number) {
+  return runValue("load the session history", () => {
+    const database = getDatabase();
+    const parent = database
+      .prepare(
+        "SELECT session_start_date FROM session_history WHERE session_start_date = ?",
+      )
+      .get(sessionStartDate);
+    if (parent === undefined) return null;
+
+    const messages: ModelMessage[] = [];
+    for (const row of database
+      .prepare(
+        "SELECT message FROM session_messages WHERE session_start_date = ? ORDER BY id",
+      )
+      .all(sessionStartDate)) {
+      const message = parseMessageRow(row);
+      if (message !== null) messages.push(message);
+    }
+
+    const summaries = database
+      .prepare(
+        `SELECT compacted, compacted_at, tokens FROM session_summaries
+         WHERE session_start_date = ? ORDER BY id`,
+      )
+      .all(sessionStartDate)
+      .map((row): ModelSummary => ({
+        compacted: String(row["compacted"]),
+        compactedAt: Number(row["compacted_at"]),
+        tokens: Number(row["tokens"]),
+      }));
+
+    const transcript: TranscriptEntry[] = [];
+    for (const row of database
+      .prepare(
+        `SELECT created_at, role, message FROM session_transcript
+         WHERE session_start_date = ? ORDER BY id`,
+      )
+      .all(sessionStartDate)) {
+      const entry = parseTranscriptRow(row);
+      if (entry !== null) transcript.push(entry);
+    }
+
+    return { messages, summaries, transcript };
+  });
+}
+
+export function listSavedSessions() {
+  return runValue("list the saved sessions", () =>
+    getDatabase()
+      .prepare(
+        `SELECT session_start_date, session_id FROM session_history
+         ORDER BY session_start_date DESC`,
+      )
+      .all()
+      .map(toSavedSession),
+  );
+}
+
+export function listSessionHistoriesWithPreviews() {
+  return runValue("list the saved session previews", () => {
+    const rows = getDatabase()
+      .prepare(
+        `WITH ranked AS (
+           SELECT session_start_date,
+                  created_at,
+                  role,
+                  message,
+                  row_number() OVER (
+                    PARTITION BY session_start_date ORDER BY id
+                  ) AS rank
+           FROM session_transcript
+           WHERE message != ?
+         )
+         SELECT session_history.session_start_date AS session_start_date,
+                session_history.session_id AS session_id,
+                ranked.created_at AS created_at,
+                ranked.role AS role,
+                ranked.message AS message
+         FROM session_history
+         LEFT JOIN ranked
+           ON ranked.session_start_date = session_history.session_start_date
+          AND ranked.rank <= 5
+         ORDER BY session_history.session_start_date DESC, ranked.rank`,
+      )
+      .all(interruptContent);
+
+    const sessions = new Map<number, SessionHistoryWithPreviews>();
+    for (const row of rows) {
+      const { sessionStartDate, sessionId } = toSavedSession(row);
+      let session = sessions.get(sessionStartDate);
+      if (session === undefined) {
+        session = { sessionStartDate, sessionId, previews: [] };
+        sessions.set(sessionStartDate, session);
+      }
+      if (row["message"] === null) continue;
+
+      const entry = parseTranscriptRow(row);
+      if (entry !== null) {
+        session.previews.push({ role: entry.role, message: entry.message });
+      }
+    }
+    return [...sessions.values()];
+  });
+}
+
+export function deleteSessionHistory(sessionStartDate: number) {
+  return runAction("delete the session history", () => {
+    getDatabase()
+      .prepare("DELETE FROM session_history WHERE session_start_date = ?")
+      .run(sessionStartDate);
+  });
+}
+
+export function deleteExpiredSessionHistory(createdAtBefore: number) {
+  return runValue("delete expired session history", () =>
+    Number(
+      getDatabase()
+        .prepare("DELETE FROM session_history WHERE created_at < ?")
+        .run(createdAtBefore).changes,
+    ),
+  );
 }

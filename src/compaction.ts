@@ -225,8 +225,8 @@ export async function summarizeConversation({
   };
 }
 
-async function applyCompaction({ messages, summaries }: CompactionResult) {
-  await compactConversation({ messages, summaries });
+function applyCompaction({ messages, summaries }: CompactionResult) {
+  compactConversation({ messages, summaries });
 
   const remainingMessagesStr = stringify(unsummarizedOf(messages, summaries), {
     replacer: removeMediaReplacer,
@@ -274,7 +274,7 @@ export async function maybeCompact({
     summaries: getState().conversation.summaries,
     abortSignal,
   });
-  if (compacted !== null) await applyCompaction(compacted);
+  if (compacted !== null) applyCompaction(compacted);
 }
 
 function stringifyMessage(message: ModelMessage) {

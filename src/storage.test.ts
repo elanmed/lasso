@@ -2,20 +2,29 @@ import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import {
   deleteExpiredMail,
+  deleteExpiredSessionHistory,
   deleteExpiredUsage,
+  deleteSessionHistory,
   deleteSessionRecord,
   insertMail,
   insertSession,
+  insertSessionHistoryMessages,
   insertUsageEntry,
   listNewMail,
+  listSavedSessions,
+  listSessionHistoriesWithPreviews,
   listSessionMail,
   listSessionRecords,
   listUsageEntries,
+  loadSessionHistory,
   removeMailRecipient,
+  replaceSessionHistory,
+  replaceSessionMessagesAndSummaries,
   setLastReadMailId,
   updateSessionHeartbeat,
 } from "./storage.ts";
 import {
+  countTableRows,
   mockFailingDatabase,
   mockStdoutWrites,
   setupFakeDatabase,
@@ -23,6 +32,7 @@ import {
   RED,
   RESET,
 } from "./test-helpers.ts";
+import { interruptContent } from "./schemas.ts";
 
 describe("storage", () => {
   beforeEach(() => {
@@ -457,6 +467,323 @@ describe("storage", () => {
     });
   });
 
+  describe("session history", () => {
+    it("loads back a message whose content is a tool call array", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "test-uuid",
+        messages: [
+          { role: "user", content: "read the file" },
+          {
+            role: "assistant",
+            content: [
+              {
+                type: "tool-call",
+                toolCallId: "call-1",
+                toolName: "read",
+                input: { filePath: "/a.txt" },
+              },
+            ],
+          },
+        ],
+        transcript: [],
+      });
+
+      assert.deepStrictEqual(loadSessionHistory(1_000), {
+        messages: [
+          { role: "user", content: "read the file" },
+          {
+            role: "assistant",
+            content: [
+              {
+                type: "tool-call",
+                toolCallId: "call-1",
+                toolName: "read",
+                input: { filePath: "/a.txt" },
+              },
+            ],
+          },
+        ],
+        summaries: [],
+        transcript: [],
+      });
+    });
+
+    it("replaces the messages and summaries and keeps the transcript", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "test-uuid",
+        messages: [{ role: "user", content: "old" }],
+        transcript: [{ message: "old input", role: "user", timestamp: 1 }],
+      });
+
+      replaceSessionMessagesAndSummaries({
+        sessionStartDate: 1_000,
+        sessionId: "test-uuid",
+        messages: [
+          { role: "assistant", content: "summary" },
+          { role: "user", content: "new" },
+        ],
+        summaries: [{ compacted: "new summary", compactedAt: 2, tokens: 2 }],
+      });
+
+      assert.deepStrictEqual(loadSessionHistory(1_000), {
+        messages: [
+          { role: "assistant", content: "summary" },
+          { role: "user", content: "new" },
+        ],
+        summaries: [{ compacted: "new summary", compactedAt: 2, tokens: 2 }],
+        transcript: [{ message: "old input", role: "user", timestamp: 1 }],
+      });
+    });
+
+    it("replaces every list of a session in one write", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "test-uuid",
+        messages: [{ role: "user", content: "old" }],
+        transcript: [{ message: "old input", role: "user", timestamp: 1 }],
+      });
+
+      replaceSessionHistory({
+        sessionStartDate: 1_000,
+        sessionId: "resumed-session",
+        messages: [{ role: "user", content: "restored" }],
+        summaries: [
+          { compacted: "restored summary", compactedAt: 2, tokens: 3 },
+        ],
+        transcript: [{ message: "restored", role: "user", timestamp: 2 }],
+      });
+
+      assert.deepStrictEqual(loadSessionHistory(1_000), {
+        messages: [{ role: "user", content: "restored" }],
+        summaries: [
+          { compacted: "restored summary", compactedAt: 2, tokens: 3 },
+        ],
+        transcript: [{ message: "restored", role: "user", timestamp: 2 }],
+      });
+      assert.deepStrictEqual(listSavedSessions(), [
+        { sessionStartDate: 1_000, sessionId: "test-uuid" },
+      ]);
+    });
+
+    it("keeps two sessions written alternately apart", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "first",
+        messages: [{ role: "user", content: "one" }],
+        transcript: [],
+      });
+      insertSessionHistoryMessages({
+        sessionStartDate: 2_000,
+        sessionId: "second",
+        messages: [{ role: "user", content: "two" }],
+        transcript: [],
+      });
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "first",
+        messages: [{ role: "assistant", content: "three" }],
+        transcript: [],
+      });
+
+      assert.deepStrictEqual(loadSessionHistory(1_000), {
+        messages: [
+          { role: "user", content: "one" },
+          { role: "assistant", content: "three" },
+        ],
+        summaries: [],
+        transcript: [],
+      });
+      assert.deepStrictEqual(loadSessionHistory(2_000), {
+        messages: [{ role: "user", content: "two" }],
+        summaries: [],
+        transcript: [],
+      });
+    });
+
+    it("returns null when the session has no parent row", () => {
+      assert.strictEqual(loadSessionHistory(1_000), null);
+    });
+
+    it("deletes the parent row and every child row", () => {
+      const database = setupFakeDatabase();
+      replaceSessionHistory({
+        sessionStartDate: 1_000,
+        sessionId: "test-uuid",
+        messages: [{ role: "user", content: "hi" }],
+        summaries: [{ compacted: "summary", compactedAt: 1, tokens: 1 }],
+        transcript: [{ message: "hi", role: "user", timestamp: 1 }],
+      });
+
+      deleteSessionHistory(1_000);
+
+      assert.strictEqual(loadSessionHistory(1_000), null);
+      assert.strictEqual(countTableRows(database, "session_history"), 0);
+      assert.strictEqual(countTableRows(database, "session_messages"), 0);
+      assert.strictEqual(countTableRows(database, "session_summaries"), 0);
+      assert.strictEqual(countTableRows(database, "session_transcript"), 0);
+    });
+
+    it("deletes only the histories older than the cutoff", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "old",
+        messages: [],
+        transcript: [{ message: "old", role: "user", timestamp: 1_000 }],
+      });
+      insertSessionHistoryMessages({
+        sessionStartDate: 2_000,
+        sessionId: "new",
+        messages: [],
+        transcript: [{ message: "new", role: "user", timestamp: 2_000 }],
+      });
+
+      assert.strictEqual(deleteExpiredSessionHistory(1_500), 1);
+
+      assert.deepStrictEqual(loadSessionHistory(1_000), null);
+      assert.deepStrictEqual(listSavedSessions(), [
+        { sessionStartDate: 2_000, sessionId: "new" },
+      ]);
+    });
+
+    it("lists the saved sessions newest first", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 2_000,
+        sessionId: "two",
+        messages: [],
+        transcript: [],
+      });
+      insertSessionHistoryMessages({
+        sessionStartDate: 3_000,
+        sessionId: "three",
+        messages: [],
+        transcript: [],
+      });
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "one",
+        messages: [],
+        transcript: [],
+      });
+
+      assert.deepStrictEqual(listSavedSessions(), [
+        { sessionStartDate: 3_000, sessionId: "three" },
+        { sessionStartDate: 2_000, sessionId: "two" },
+        { sessionStartDate: 1_000, sessionId: "one" },
+      ]);
+    });
+
+    it("pages five transcript entries per session and skips the interrupt entry", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "one",
+        messages: [],
+        transcript: [
+          { message: "one", role: "user", timestamp: 1 },
+          { message: "two", role: "assistant", timestamp: 2 },
+          { message: "three", role: "user", timestamp: 3 },
+          { message: "four", role: "assistant", timestamp: 4 },
+          { message: "five", role: "user", timestamp: 5 },
+          { message: "six", role: "assistant", timestamp: 6 },
+        ],
+      });
+      insertSessionHistoryMessages({
+        sessionStartDate: 2_000,
+        sessionId: "two",
+        messages: [],
+        transcript: [
+          { message: interruptContent, role: "assistant", timestamp: 1 },
+          { message: "hello", role: "user", timestamp: 2 },
+        ],
+      });
+
+      assert.deepStrictEqual(listSessionHistoriesWithPreviews(), [
+        {
+          sessionStartDate: 2_000,
+          sessionId: "two",
+          previews: [{ role: "user", message: "hello" }],
+        },
+        {
+          sessionStartDate: 1_000,
+          sessionId: "one",
+          previews: [
+            { role: "user", message: "one" },
+            { role: "assistant", message: "two" },
+            { role: "user", message: "three" },
+            { role: "assistant", message: "four" },
+            { role: "user", message: "five" },
+          ],
+        },
+      ]);
+    });
+
+    it("pages a session that only holds an interrupt entry with no previews", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "one",
+        messages: [],
+        transcript: [
+          { message: interruptContent, role: "assistant", timestamp: 1 },
+        ],
+      });
+
+      assert.deepStrictEqual(listSessionHistoriesWithPreviews(), [
+        { sessionStartDate: 1_000, sessionId: "one", previews: [] },
+      ]);
+    });
+
+    it("skips a stored transcript entry it cannot parse", () => {
+      const database = setupFakeDatabase();
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "one",
+        messages: [],
+        transcript: [{ message: "kept", role: "user", timestamp: 1 }],
+      });
+      database
+        .prepare(
+          "INSERT INTO session_transcript (session_start_date, created_at, role, message) VALUES (?, ?, ?, ?)",
+        )
+        .run(1_000, 2, "system", "bad");
+      const getWrites = mockStdoutWrites();
+
+      assert.deepStrictEqual(loadSessionHistory(1_000), {
+        messages: [],
+        summaries: [],
+        transcript: [{ message: "kept", role: "user", timestamp: 1 }],
+      });
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}‼ Failed to parse a stored session transcript entry${RESET}\n`,
+      ]);
+    });
+
+    it("skips a stored message it cannot parse", () => {
+      const database = setupFakeDatabase();
+      insertSessionHistoryMessages({
+        sessionStartDate: 1_000,
+        sessionId: "one",
+        messages: [{ role: "user", content: "kept" }],
+        transcript: [],
+      });
+      database
+        .prepare(
+          "INSERT INTO session_messages (session_start_date, role, message) VALUES (?, ?, ?)",
+        )
+        .run(1_000, "user", "not json");
+      const getWrites = mockStdoutWrites();
+
+      assert.deepStrictEqual(loadSessionHistory(1_000), {
+        messages: [{ role: "user", content: "kept" }],
+        summaries: [],
+        transcript: [],
+      });
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}‼ Failed to parse a stored session message${RESET}\n`,
+      ]);
+    });
+  });
+
   describe("database failures", () => {
     it("prints the error once and returns null when it cannot read", () => {
       mockFailingDatabase();
@@ -475,6 +802,34 @@ describe("storage", () => {
       assert.strictEqual(setLastReadMailId("test-uuid", 1), false);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to advance the mail cursor. Error: database is locked${RESET}\n`,
+      ]);
+    });
+
+    it("prints the error once and returns null when it cannot load a session history", () => {
+      mockFailingDatabase();
+      const getWrites = mockStdoutWrites();
+
+      assert.strictEqual(loadSessionHistory(1_000), null);
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}‼ Failed to load the session history. Error: database is locked${RESET}\n`,
+      ]);
+    });
+
+    it("prints the error once and returns false when it cannot save a session history", () => {
+      mockFailingDatabase();
+      const getWrites = mockStdoutWrites();
+
+      assert.strictEqual(
+        insertSessionHistoryMessages({
+          sessionStartDate: 1_000,
+          sessionId: "test-uuid",
+          messages: [],
+          transcript: [],
+        }),
+        false,
+      );
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}‼ Failed to save the session history. Error: database is locked${RESET}\n`,
       ]);
     });
   });

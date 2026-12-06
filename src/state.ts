@@ -22,6 +22,7 @@ import {
   tryCatchAsync,
 } from "./utils.ts";
 import { processDeps } from "./deps.ts";
+import type { SavedSession } from "./storage.ts";
 
 export interface ContextEntry {
   filePath: string;
@@ -62,14 +63,8 @@ interface DebugState {
   debugLogPath: string;
 }
 
-interface SessionFileInfo {
-  absolutePath: string;
-  timestampMs: number;
-}
-
 interface SessionState {
-  sessionFilePath: string;
-  sessionFiles: SessionFileInfo[];
+  savedSessions: SavedSession[];
   sessionStartDate: number;
   sessionId: string;
 }
@@ -132,6 +127,7 @@ interface ConversationState {
   summaries: ModelSummary[];
   transcript: TranscriptEntry[];
   toolEditDiffs: ToolEditDiff[];
+  hasPersistedHistory: boolean;
 }
 
 interface AbortControllersState {
@@ -161,8 +157,7 @@ const createInitialState = (): State => ({
     debugLogPath: "",
   },
   session: {
-    sessionFilePath: "",
-    sessionFiles: [],
+    savedSessions: [],
     sessionStartDate: Date.now(),
     sessionId: processDeps.env.get("LASSO_SESSION_ID") ?? getShortId(),
   },
@@ -171,6 +166,7 @@ const createInitialState = (): State => ({
     summaries: [],
     transcript: [],
     toolEditDiffs: [],
+    hasPersistedHistory: false,
   },
   usage: {
     requestInputTokens: {
@@ -276,11 +272,8 @@ export const actions = {
     },
   },
   session: {
-    setFilePath(sessionFilePath: string) {
-      state.session.sessionFilePath = sessionFilePath;
-    },
-    setFiles(sessionFiles: SessionFileInfo[]) {
-      state.session.sessionFiles = sessionFiles;
+    setSavedSessions(savedSessions: SavedSession[]) {
+      state.session.savedSessions = savedSessions;
     },
   },
   conversation: {
@@ -292,6 +285,9 @@ export const actions = {
     },
     setTranscript(transcript: TranscriptEntry[]) {
       state.conversation.transcript = transcript;
+    },
+    setHasPersistedHistory(hasPersistedHistory: boolean) {
+      state.conversation.hasPersistedHistory = hasPersistedHistory;
     },
     appendToolEditDiff(diff: ToolEditDiff) {
       state.conversation.toolEditDiffs.push(diff);

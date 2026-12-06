@@ -21,7 +21,14 @@ import {
   processDeps,
 } from "./deps.ts";
 import type { CliOptions } from "./cli.ts";
-import { closeDatabase, insertSession, listNewMail } from "./storage.ts";
+import {
+  closeDatabase,
+  insertSession,
+  insertSessionHistoryMessages,
+  listNewMail,
+  replaceSessionHistory,
+  type SessionHistory,
+} from "./storage.ts";
 import { getGlobalConfigPath } from "./paths.ts";
 import { initKeypress } from "./app.ts";
 import type { ToolCall } from "./tools.ts";
@@ -44,10 +51,9 @@ import {
   type Mcp,
   type ModelMessage as SchemasModelMessage,
   type SdkProvider,
-  type SessionFile,
 } from "./schemas.ts";
 import { splitMessagesToCompact } from "./compaction.ts";
-import { shellQuote, stringify } from "./utils.ts";
+import { shellQuote } from "./utils.ts";
 import { runTurn } from "./turn.ts";
 
 export const testConfig = {
@@ -266,25 +272,39 @@ export const testFs = makeFakeFsDeps();
 export const testProcessEnv = makeFakeProcessEnv();
 const testCwd = makeFakeCwd();
 
-export function addSessionFileInfo(timestampMs: number) {
-  const absolutePath =
-    "/fake-home/.local/state/lasso/sessions/session-" +
-    timestampMs.toString() +
-    ".json";
-  actions.session.setFiles(
-    [
-      ...getState().session.sessionFiles,
-      { absolutePath, timestampMs },
-    ].toSorted((a, b) => b.timestampMs - a.timestampMs),
-  );
-  return absolutePath;
+export function addSavedSessionRows(
+  sessionStartDate: number,
+  sessionId: string,
+) {
+  insertSessionHistoryMessages({
+    sessionStartDate,
+    sessionId,
+    messages: [],
+    transcript: [],
+  });
 }
 
-export function addSessionFile(timestampMs: number, session: SessionFile) {
-  testFs._dirs.add("/fake-home/.local/state/lasso/sessions");
-  const path = addSessionFileInfo(timestampMs);
-  testFs._files.set(path, stringify(session, { space: 0 }));
-  return path;
+export function addSavedSessionInfo(sessionStartDate: number) {
+  actions.session.setSavedSessions(
+    [
+      ...getState().session.savedSessions,
+      { sessionStartDate, sessionId: "saved-session" },
+    ].toSorted((a, b) => b.sessionStartDate - a.sessionStartDate),
+  );
+}
+
+export function addSavedSession(
+  sessionStartDate: number,
+  history: SessionHistory,
+) {
+  replaceSessionHistory({
+    sessionStartDate,
+    sessionId: "saved-session",
+    messages: history.messages,
+    summaries: history.summaries,
+    transcript: history.transcript,
+  });
+  addSavedSessionInfo(sessionStartDate);
 }
 
 const ANSI_ESCAPE_PATTERN =
@@ -399,6 +419,11 @@ export function addSessionRow({
     prompt,
     isReadOnly,
   });
+}
+
+export function countTableRows(database: DatabaseSync, table: string) {
+  const row = database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get();
+  return Number(row?.["count"]);
 }
 
 export function setupFakeDatabase() {

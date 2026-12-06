@@ -72,11 +72,11 @@ import {
   mockSpawnSync,
   mockPagerSpawn,
   mockReloadDiffs,
-  addSessionFile,
+  addSavedSession,
   addSessionRow,
   mockBackgroundSpawn,
   startBackgroundProcess,
-  addSessionFileInfo,
+  addSavedSessionInfo,
   setupKeypressTests,
   setupSuspendTests,
   makeFakeRlWithWrites,
@@ -90,15 +90,19 @@ import {
   mockFailingDatabase,
   mockPager,
 } from "./test-helpers.ts";
-import { interruptContent } from "./session.ts";
 import { reportProcessExit, sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
-import { insertMail, listNewMail, setLastReadMailId } from "./storage.ts";
+import {
+  insertMail,
+  insertSessionHistoryMessages,
+  listNewMail,
+  setLastReadMailId,
+} from "./storage.ts";
 import { fsDeps, aiDeps, processDeps } from "./deps.ts";
 import { print } from "./printing.ts";
 import { sleep } from "./utils.ts";
 import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
-import { defaultConfig, type Key } from "./schemas.ts";
+import { defaultConfig, interruptContent, type Key } from "./schemas.ts";
 import { resolveSlashCommand } from "./app.ts";
 import { getRequestInputCharLength } from "./tokens.ts";
 
@@ -1506,13 +1510,13 @@ second
       actions.terminal.resetStdout();
     });
 
-    it("resets params", async () => {
+    it("resets params", () => {
       actions.conversation.setMessages([{ role: "user", content: "hello" }]);
       actions.conversation.setSummaries([
         { compacted: "summary", compactedAt: 3, tokens: 5 },
       ]);
       actions.content.setContextStr("abc");
-      await clearCommand();
+      clearCommand();
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
@@ -1594,32 +1598,32 @@ second
       actions.terminal.resetStdout();
     });
 
-    it("prints usage error when no session start date is provided", async () => {
-      const result = await resume("");
+    it("prints usage error when no session start date is provided", () => {
+      const result = resume("");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Usage: /resume [session start date or index]${RESET}\n`,
       ]);
     });
 
-    it("prints usage error when too many parts are provided", async () => {
-      const result = await resume("123 456");
+    it("prints usage error when too many parts are provided", () => {
+      const result = resume("123 456");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Usage: /resume [session start date or index]${RESET}\n`,
       ]);
     });
 
-    it("prints usage error when session start date is not a number", async () => {
-      const result = await resume("abc");
+    it("prints usage error when session start date is not a number", () => {
+      const result = resume("abc");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Usage: /resume [session start date or index]${RESET}\n`,
       ]);
     });
 
-    it("prints error when sessions directory does not exist", async () => {
-      const result = await resume("1234567890000");
+    it("prints error when no session is saved", () => {
+      const result = resume("1234567890000");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ No conversation found with session start date or index: 1234567890000${RESET}\n`,
@@ -1627,9 +1631,9 @@ second
       ]);
     });
 
-    it("loads the session and returns continue when the date matches", async () => {
+    it("loads the session and returns continue when the date matches", () => {
       actions.conversation.setMessages([{ role: "user", content: "old" }]);
-      addSessionFile(1234567890000, {
+      addSavedSession(1234567890000, {
         messages: [{ role: "user", content: "hello" }],
         summaries: [],
         transcript: [
@@ -1637,7 +1641,7 @@ second
         ],
       });
 
-      const result = await resume("1234567890000");
+      const result = resume("1234567890000");
 
       assert.strictEqual(result, "Continue");
       assert.deepStrictEqual(getState().conversation.summaries, []);
@@ -1658,19 +1662,19 @@ second
       ]);
     });
 
-    it("resumes the session at the requested index", async () => {
-      addSessionFile(1234567890000, {
+    it("resumes the session at the requested index", () => {
+      addSavedSession(1234567890000, {
         messages: [{ role: "user", content: "older" }],
         summaries: [],
         transcript: [],
       });
-      addSessionFile(1234567899999, {
+      addSavedSession(1234567899999, {
         messages: [{ role: "user", content: "newer" }],
         summaries: [],
         transcript: [],
       });
 
-      const result = await resume("0");
+      const result = resume("0");
 
       assert.strictEqual(result, "Continue");
       assert.deepStrictEqual(getState().conversation.messages, [
@@ -1682,37 +1686,34 @@ second
       ]);
     });
 
-    it("resumes from the cached index even when new files appear on disk", async () => {
-      addSessionFile(1234567890000, {
+    it("resumes from the cached list even when a newer session is saved later", () => {
+      addSavedSession(1234567890000, {
         messages: [{ role: "user", content: "cached session" }],
         summaries: [],
         transcript: [],
       });
-      testFs._files.set(
-        "/fake-home/.local/state/lasso/sessions/session-1234567899999.json",
-        JSON.stringify({
-          messages: [{ role: "user", content: "new disk session" }],
-          summaries: [],
-          transcript: [],
-        }),
-      );
+      insertSessionHistoryMessages({
+        sessionStartDate: 1234567899999,
+        sessionId: "newer-session",
+        messages: [{ role: "user", content: "new session" }],
+        transcript: [],
+      });
 
-      const result = await resume("0");
+      const result = resume("0");
 
       assert.strictEqual(result, "Continue");
       assert.deepStrictEqual(getState().conversation.messages, [
         { role: "user", content: "cached session" },
       ]);
+      assert.deepStrictEqual(getWrites(), [
+        `${PURPLE}⚗ Resuming session: ${RESET}`,
+        `${GREY}1234567890000${RESET}\n`,
+      ]);
     });
 
-    it("prints error when no conversation is found", async () => {
-      testFs._dirs.add("/fake-home/.local/state/lasso/sessions");
-      addSessionFileInfo(9999999999999);
-      testFs._files.set(
-        "/fake-home/.local/state/lasso/sessions/session-9999999999999.json",
-        "transcript content",
-      );
-      const result = await resume("1234567890000");
+    it("prints error when no conversation is found", () => {
+      addSavedSessionInfo(9999999999999);
+      const result = resume("1234567890000");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ No conversation found with session start date or index: 1234567890000${RESET}\n`,
@@ -1720,31 +1721,12 @@ second
       ]);
     });
 
-    it("prints an error and returns null when the session file cannot be parsed", async () => {
-      testFs._dirs.add("/fake-home/.local/state/lasso/sessions");
-      addSessionFileInfo(1234567890000);
-      testFs._files.set(
-        "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-        "not json",
-      );
-      const result = await resume("1234567890000");
+    it("prints an error and returns null when the session has no saved rows", () => {
+      addSavedSessionInfo(1234567890000);
+      const result = resume("1234567890000");
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Failed to parse the session file at /fake-home/.local/state/lasso/sessions/session-1234567890000.json${RESET}\n`,
-        "\n",
-      ]);
-    });
-
-    it("skips files that do not match the session format", async () => {
-      testFs._dirs.add("/fake-home/.local/state/lasso/sessions");
-      testFs._files.set(
-        "/fake-home/.local/state/lasso/sessions/other-1234567890000.md",
-        "other",
-      );
-      const result = await resume("1234567890000");
-      assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ No conversation found with session start date or index: 1234567890000${RESET}\n`,
+        `${RED}‼ No conversation found with session start date: 1234567890000${RESET}\n`,
         "\n",
       ]);
     });
@@ -1768,7 +1750,7 @@ second
     it("lists session indices and up to five transcript messages", async () => {
       actions.content.setBatAvailable(true);
       const { spawned } = mockPagerSpawn();
-      addSessionFile(1234567890000, {
+      addSavedSession(1234567890000, {
         messages: [],
         summaries: [],
         transcript: [
@@ -1804,7 +1786,7 @@ second
     it("filters interrupted messages before limiting transcript entries", async () => {
       actions.content.setBatAvailable(true);
       mockPagerSpawn();
-      addSessionFile(1234567890000, {
+      addSavedSession(1234567890000, {
         messages: [],
         summaries: [],
         transcript: [
@@ -1839,7 +1821,7 @@ second
       actions.content.setBatAvailable(true);
       mock.method(processDeps.stdout, "getColumns", () => 20);
       mockPagerSpawn();
-      addSessionFile(1234567890000, {
+      addSavedSession(1234567890000, {
         messages: [],
         summaries: [],
         transcript: [{ timestamp: 0, role: "user", message: "1234567890" }],
@@ -1861,12 +1843,12 @@ second
     it("pages multiple sessions newest first with resume indices", async () => {
       actions.content.setBatAvailable(true);
       const { spawned } = mockPagerSpawn();
-      addSessionFile(1234567890000, {
+      addSavedSession(1234567890000, {
         messages: [],
         summaries: [],
         transcript: [{ timestamp: 0, role: "user", message: "older session" }],
       });
-      addSessionFile(1234567899999, {
+      addSavedSession(1234567899999, {
         messages: [],
         summaries: [],
         transcript: [
@@ -1893,23 +1875,44 @@ second
       );
     });
 
-    it("does not open a pager when every session file is invalid", async () => {
-      testFs._dirs.add("/fake-home/.local/state/lasso/sessions");
-      addSessionFileInfo(1234567890000);
-      testFs._files.set(
-        "/fake-home/.local/state/lasso/sessions/session-1234567890000.json",
-        "not json",
-      );
-      const { spawned } = mockPagerSpawn();
+    it("pages only the sessions it cached, so the indices match /resume", async () => {
+      actions.content.setBatAvailable(true);
+      mockPagerSpawn();
+      addSavedSession(1234567890000, {
+        messages: [],
+        summaries: [],
+        transcript: [{ timestamp: 0, role: "user", message: "cached" }],
+      });
+      insertSessionHistoryMessages({
+        sessionStartDate: 1234567899999,
+        sessionId: "later-session",
+        messages: [],
+        transcript: [{ timestamp: 1, role: "user", message: "later" }],
+      });
 
       await pageSavedSessions();
 
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Failed to parse the session file at /fake-home/.local/state/lasso/sessions/session-1234567890000.json${RESET}\n`,
-        "\n",
-        `${YELLOW}▲ No sessions${RESET}\n`,
-      ]);
-      assert.deepStrictEqual(spawned, []);
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Saved sessions\n\n- **0**: 1234567890000\n  - _user_: cached\n\n`,
+      );
+    });
+
+    it("pages a session that only holds an interrupt entry with no bullets", async () => {
+      actions.content.setBatAvailable(true);
+      mockPagerSpawn();
+      addSavedSession(1234567890000, {
+        messages: [],
+        summaries: [],
+        transcript: [{ timestamp: 0, role: "user", message: interruptContent }],
+      });
+
+      await pageSavedSessions();
+
+      assert.strictEqual(
+        testFs._files.get("/tmp/lasso-test-uuid.txt"),
+        `# [lasso] Saved sessions\n\n- **0**: 1234567890000\n\n`,
+      );
     });
   });
 
@@ -5125,7 +5128,7 @@ log content
         actions.content.setBatAvailable(true);
         actions.terminal.resetStdout();
         const { spawned } = mockPagerSpawn();
-        addSessionFile(1234567890000, {
+        addSavedSession(1234567890000, {
           messages: [{ role: "user", content: "hello" }],
           summaries: [],
           transcript: [],
@@ -5141,7 +5144,7 @@ log content
       });
 
       it("handles /resume with a session start date", async () => {
-        addSessionFile(1234567890000, {
+        addSavedSession(1234567890000, {
           messages: [{ role: "user", content: "hello" }],
           summaries: [],
           transcript: [],

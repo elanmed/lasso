@@ -14,8 +14,8 @@ import {
   startLoadingState,
   stopLoadingState,
 } from "./printing.ts";
-import { interruptContent } from "./session.ts";
 import { appendConversation } from "./conversation.ts";
+import { interruptContent } from "./schemas.ts";
 import { getLanguageModel, getTurnProviderOptions } from "./config.ts";
 import { appendModelUsage } from "./usage.ts";
 import {
@@ -51,7 +51,7 @@ export async function runTurn(
   actions.abortControllers.setApiStream(abortController);
 
   startLoadingState();
-  if (userInput !== null) await appendUserMessage(userInput);
+  if (userInput !== null) appendUserMessage(userInput);
 
   const generateTextResult = await tryCatchAsync(
     aiDeps.generateText({
@@ -76,10 +76,10 @@ export async function runTurn(
           changedFilePaths.add(filePath);
         }
       },
-      onStepEnd: async ({ usage, text, response }) => {
+      onStepEnd: ({ usage, text, response }) => {
         appendModelUsage(usage);
 
-        await appendConversation({
+        appendConversation({
           messages: response.messages,
           transcript:
             text === ""
@@ -101,14 +101,14 @@ export async function runTurn(
         changedFilePaths.clear();
       },
       // NOTE: usage isn't provided on error, can't be accounted for
-      onStepError: async ({ error }) => {
+      onStepError: ({ error }) => {
         if (!isAbortError(error)) return;
 
         const message: AiModelMessage = {
           role: "assistant",
           content: interruptContent,
         };
-        await appendConversation({
+        appendConversation({
           messages: [message],
           transcript: [
             {
@@ -121,7 +121,7 @@ export async function runTurn(
       },
       prepareStep: async ({ stepNumber }) => {
         const mailText = stageMail(getState().session.sessionId);
-        if (mailText !== null) await appendUserMessage(mailText);
+        if (mailText !== null) appendUserMessage(mailText);
 
         await maybeCompact({
           userInput: stepNumber === 0 && userInput !== null ? userInput : "",
@@ -165,9 +165,9 @@ export async function runTurn(
   return text;
 }
 
-async function appendUserMessage(content: string) {
+function appendUserMessage(content: string) {
   const userMessage: AiModelMessage = { role: "user", content };
-  await appendConversation({ messages: [userMessage], transcript: [] });
+  appendConversation({ messages: [userMessage], transcript: [] });
 }
 
 export async function resolveInterruptWithEditorContent() {

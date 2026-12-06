@@ -1,19 +1,12 @@
-import { fsDeps } from "./deps.ts";
-import { getSessionDir } from "./paths.ts";
-import { print } from "./printing.ts";
-import type {
-  ModelMessage,
-  ModelSummary,
-  SessionFile,
-  TranscriptEntry,
-} from "./schemas.ts";
+import type { ModelMessage, ModelSummary, TranscriptEntry } from "./schemas.ts";
 import { actions, getState } from "./state.ts";
 import {
-  getMessageFromError,
-  stringify,
-  tryCatch,
-  tryCatchAsync,
-} from "./utils.ts";
+  deleteSessionHistory,
+  insertSessionHistoryMessages,
+  replaceSessionHistory,
+  replaceSessionMessagesAndSummaries,
+  type SessionHistory,
+} from "./storage.ts";
 
 export function unsummarizedOf(
   messages: ModelMessage[],
@@ -34,89 +27,77 @@ export function projectSummaries(summaries: ModelSummary[]): ModelMessage[] {
   }));
 }
 
-async function persist(): Promise<boolean> {
-  const { messages, summaries, transcript } = getState().conversation;
-  const sessionFile: SessionFile = { messages, summaries, transcript };
-  const sessionFilePath = getState().session.sessionFilePath;
-  const sessionDir = getSessionDir();
-
-  const sessionDirExistsResult = tryCatch(() => fsDeps.existsSync(sessionDir));
-  if (!sessionDirExistsResult.ok) {
-    print.error(
-      `Failed to check if ${sessionDir} exists. Error: ${getMessageFromError(sessionDirExistsResult.error)}`,
-    );
-    return false;
-  }
-  if (!sessionDirExistsResult.value) {
-    const mkdirResult = await tryCatchAsync(
-      fsDeps.mkdir(sessionDir, { recursive: true }),
-    );
-    if (!mkdirResult.ok) {
-      print.error(`Failed to create the directory: ${sessionDir}`);
-      return false;
-    }
-  }
-
-  const sessionFileStr = stringify(sessionFile, { space: 0 });
-  const parseResult = tryCatch(() => {
-    JSON.parse(sessionFileStr);
-  });
-  if (!parseResult.ok) {
-    print.error("Failed to stringify the session file");
-    return false;
-  }
-
-  const writeResult = await tryCatchAsync(
-    fsDeps.writeFile(sessionFilePath, sessionFileStr),
-  );
-  if (!writeResult.ok) {
-    print.error(`Failed to write the session file to ${sessionFilePath}`);
-    return false;
-  }
-  return true;
-}
-
-export async function appendConversation({
+export function appendConversation({
   messages,
   transcript,
 }: {
   messages: ModelMessage[];
   transcript: TranscriptEntry[];
-}): Promise<boolean> {
+}): boolean {
+  const { sessionStartDate, sessionId } = getState().session;
   const conversation = getState().conversation;
-  actions.conversation.setMessages([...conversation.messages, ...messages]);
-  actions.conversation.setTranscript([
-    ...conversation.transcript,
-    ...transcript,
-  ]);
-  return await persist();
+  const allMessages = [...conversation.messages, ...messages];
+  const allTranscript = [...conversation.transcript, ...transcript];
+
+  const isOk = conversation.hasPersistedHistory
+    ? insertSessionHistoryMessages({
+        sessionStartDate,
+        sessionId,
+        messages,
+        transcript,
+      })
+    : replaceSessionHistory({
+        sessionStartDate,
+        sessionId,
+        messages: allMessages,
+        summaries: conversation.summaries,
+        transcript: allTranscript,
+      });
+
+  actions.conversation.setMessages(allMessages);
+  actions.conversation.setTranscript(allTranscript);
+  if (isOk) actions.conversation.setHasPersistedHistory(true);
+  return isOk;
 }
 
-export async function compactConversation({
+export function compactConversation({
   messages,
   summaries,
 }: {
   messages: ModelMessage[];
   summaries: ModelSummary[];
-}): Promise<boolean> {
+}): boolean {
+  const { sessionStartDate, sessionId } = getState().session;
+  const isOk = replaceSessionMessagesAndSummaries({
+    sessionStartDate,
+    sessionId,
+    messages,
+    summaries,
+  });
+
   actions.conversation.setMessages(messages);
   actions.conversation.setSummaries(summaries);
-  return await persist();
+  if (isOk) actions.conversation.setHasPersistedHistory(true);
+  return isOk;
 }
 
-export async function resetConversation(): Promise<boolean> {
+export function resetConversation(): boolean {
+  const isOk = deleteSessionHistory(getState().session.sessionStartDate);
+
   actions.conversation.setMessages([]);
   actions.conversation.setSummaries([]);
   actions.conversation.setTranscript([]);
-  return await persist();
+  actions.conversation.setHasPersistedHistory(false);
+  return isOk;
 }
 
 export function restoreConversation({
   messages,
   summaries,
   transcript,
-}: SessionFile): void {
+}: SessionHistory): void {
   actions.conversation.setMessages(messages);
   actions.conversation.setSummaries(summaries);
   actions.conversation.setTranscript(transcript);
+  actions.conversation.setHasPersistedHistory(false);
 }

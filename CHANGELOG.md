@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Store each session's conversation, summaries and transcript as rows in `lasso.db` instead of one `session-<startDate>.json` file, so a step writes only its new rows; `session-*.json` files from an earlier version are no longer listed or resumed.
+
 ## v0.22.0 - 2026-12-05
 
 - Add `--mode` with `interactive`, `oneshot` and `listen`, replacing `--headless`, `--wait-for-mail` and `--silent`.

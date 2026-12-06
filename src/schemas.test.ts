@@ -1,11 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import {
-  ConfigSchema,
-  DefaultedConfigSchema,
-  SessionFileSchema,
-  isSameKey,
-} from "./schemas.ts";
+import { ConfigSchema, DefaultedConfigSchema, isSameKey } from "./schemas.ts";
 
 describe("config-types", () => {
   it("ConfigSchema and DefaultedConfigSchema have the same keys", () => {
@@ -125,96 +120,5 @@ describe("config-types", () => {
       const result = schema.safeParse({ "test-model": 39_999 });
       assert.strictEqual(result.success, false);
     });
-  });
-});
-
-describe("SessionFileSchema", () => {
-  it("parses a valid session file", () => {
-    assert.deepStrictEqual(
-      SessionFileSchema.parse({
-        messages: [{ role: "user", content: "hello" }],
-        summaries: [{ compacted: "summary", compactedAt: 123, tokens: 456 }],
-        transcript: [{ timestamp: 0, role: "user", message: "hello" }],
-      }),
-      {
-        messages: [{ role: "user", content: "hello" }],
-        summaries: [{ compacted: "summary", compactedAt: 123, tokens: 456 }],
-        transcript: [{ timestamp: 0, role: "user", message: "hello" }],
-      },
-    );
-  });
-
-  it("rejects an invalid transcript role", () => {
-    const result = SessionFileSchema.safeParse({
-      messages: [],
-      summaries: [],
-      transcript: [{ timestamp: 0, role: "system", message: "hello" }],
-    });
-    assert.strictEqual(result.success, false);
-  });
-
-  it("rejects an invalid summary shape", () => {
-    const result = SessionFileSchema.safeParse({
-      messages: [],
-      summaries: [{ compacted: 1, compactedAt: 123, tokens: 456 }],
-      transcript: [],
-    });
-    assert.strictEqual(result.success, false);
-  });
-
-  it("allows extra fields on messages", () => {
-    assert.deepStrictEqual(
-      SessionFileSchema.parse({
-        messages: [
-          {
-            role: "assistant",
-            content: [{ type: "text", text: "hello" }],
-            name: "assistant",
-          },
-        ],
-        summaries: [],
-        transcript: [],
-      }),
-      {
-        messages: [
-          {
-            role: "assistant",
-            content: [{ type: "text", text: "hello" }],
-            name: "assistant",
-          },
-        ],
-        summaries: [],
-        transcript: [],
-      },
-    );
-  });
-
-  it("rejects a message without content", () => {
-    const result = SessionFileSchema.safeParse({
-      messages: [{ role: "user" }],
-      summaries: [],
-      transcript: [],
-    });
-    assert.strictEqual(result.success, false);
-  });
-
-  it("rejects extra fields on summaries", () => {
-    const result = SessionFileSchema.safeParse({
-      messages: [],
-      summaries: [
-        { compacted: "summary", compactedAt: 123, tokens: 456, extra: 1 },
-      ],
-      transcript: [],
-    });
-    assert.strictEqual(result.success, false);
-  });
-
-  it("rejects extra fields on transcript entries", () => {
-    const result = SessionFileSchema.safeParse({
-      messages: [],
-      summaries: [],
-      transcript: [{ timestamp: 0, role: "user", message: "hello", extra: 1 }],
-    });
-    assert.strictEqual(result.success, false);
   });
 });

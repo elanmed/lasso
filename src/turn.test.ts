@@ -42,7 +42,7 @@ import {
 import { aiDeps } from "./deps.ts";
 import { sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
-import { listNewMail } from "./storage.ts";
+import { listNewMail, loadSessionHistory } from "./storage.ts";
 import { resolveInterruptWithEditorContent, runTurn } from "./turn.ts";
 
 describe("turn", () => {
@@ -477,8 +477,6 @@ describe("turn", () => {
       });
 
       it("persists tool-only steps without adding empty transcript entries", async () => {
-        const sessionFilePath = "/tmp/session.json";
-        actions.session.setFilePath(sessionFilePath);
         mock.method(
           aiDeps,
           "generateText",
@@ -500,17 +498,18 @@ describe("turn", () => {
 
         assert.strictEqual(text, "");
         assert.deepStrictEqual(getState().conversation.transcript, []);
-        const sessionFile = testFs._files.get(sessionFilePath);
-        assert(sessionFile !== undefined);
-        assert.deepStrictEqual(JSON.parse(sessionFile), {
-          messages: [
-            { role: "user", content: "hello" },
-            { role: "assistant", content: "tool call" },
-            { role: "tool", content: "tool result" },
-          ],
-          summaries: [],
-          transcript: [],
-        });
+        assert.deepStrictEqual(
+          loadSessionHistory(getState().session.sessionStartDate),
+          {
+            messages: [
+              { role: "user", content: "hello" },
+              { role: "assistant", content: "tool call" },
+              { role: "tool", content: "tool result" },
+            ],
+            summaries: [],
+            transcript: [],
+          },
+        );
       });
 
       it("sets tokens to input plus output tokens on each call", async () => {

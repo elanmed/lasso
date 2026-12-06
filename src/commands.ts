@@ -65,12 +65,9 @@ import {
   getUnicodeChar,
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
-import {
-  interruptContent,
-  resumeFromSessionFile,
-  parseSessionFile,
-} from "./session.ts";
 import { appendConversation, resetConversation } from "./conversation.ts";
+import { resumeFromSession } from "./session.ts";
+import { listSessionHistoriesWithPreviews } from "./storage.ts";
 import {
   printMissingConfigWarnings,
   resetConfigMessages,
@@ -90,7 +87,7 @@ import {
   formatTokenCountAside,
   formatTokenRangeAside,
 } from "./tokens.ts";
-import { isSameKey, type Key, type TranscriptEntry } from "./schemas.ts";
+import { interruptContent, isSameKey, type Key } from "./schemas.ts";
 import { printMcps } from "./mcp.ts";
 import { readSessionMail } from "./mail.ts";
 
@@ -122,7 +119,7 @@ export const slashCommandDescriptors = {
       actions.terminal.setIsNonBlockingProcessOngoing(false);
 
       if (content !== null) {
-        await appendConversation({
+        appendConversation({
           messages: [],
           transcript: [
             { message: content, role: "user", timestamp: Date.now() },
@@ -166,8 +163,8 @@ export const slashCommandDescriptors = {
     },
   },
   clear: {
-    onTyped: async () => {
-      await clearCommand();
+    onTyped: () => {
+      clearCommand();
       return null;
     },
     onKeypress: ({ rl }) => {
@@ -183,7 +180,7 @@ export const slashCommandDescriptors = {
       actions.terminal.setIsNonBlockingProcessOngoing(false);
 
       if (content !== null) {
-        await appendConversation({
+        appendConversation({
           messages: [],
           transcript: [
             { message: content, role: "user", timestamp: Date.now() },
@@ -269,9 +266,9 @@ export const slashCommandDescriptors = {
         return null;
       }
 
-      const inputFromCommand = await resume(args);
+      const inputFromCommand = resume(args);
       if (inputFromCommand !== null) {
-        await appendConversation({
+        appendConversation({
           messages: [],
           transcript: [
             { message: inputFromCommand, role: "user", timestamp: Date.now() },
@@ -392,7 +389,7 @@ export const slashCommandDescriptors = {
       actions.terminal.setIsRecording(false);
 
       if (inputFromCommand !== null) {
-        await appendConversation({
+        appendConversation({
           messages: [],
           transcript: [
             { message: inputFromCommand, role: "user", timestamp: Date.now() },
@@ -844,7 +841,7 @@ ${formatted}`;
   });
 }
 
-export async function resume(args: string) {
+export function resume(args: string) {
   const parts = splitArgs(args);
 
   if (args === "" || parts.length !== 1) {
@@ -859,22 +856,22 @@ export async function resume(args: string) {
     return null;
   }
 
-  const sessionFiles = getState().session.sessionFiles;
-  for (let idx = 0; idx < sessionFiles.length; idx++) {
-    const sessionFile = sessionFiles[idx];
-    assertAtBuildtime(sessionFile !== undefined);
-    const { absolutePath, timestampMs } = sessionFile;
+  const savedSessions = getState().session.savedSessions;
+  for (let idx = 0; idx < savedSessions.length; idx++) {
+    const savedSession = savedSessions[idx];
+    assertAtBuildtime(savedSession !== undefined);
+    const { sessionStartDate } = savedSession;
 
     if (
-      timestampMs !== Number(sessionStartDateOrIdx) &&
+      sessionStartDate !== Number(sessionStartDateOrIdx) &&
       idx !== Number(sessionStartDateOrIdx)
     ) {
       continue;
     }
-    const success = await resumeFromSessionFile(absolutePath);
+    const success = resumeFromSession(sessionStartDate);
     if (success) {
       print.doing("Resuming session: ", { appendNewline: false });
-      print.infoSubtle(String(sessionFile.timestampMs));
+      print.infoSubtle(String(sessionStartDate));
       return "Continue";
     }
     return null;
@@ -955,9 +952,9 @@ export function printTokens() {
   });
 }
 
-export async function clearCommand() {
+export function clearCommand() {
   print.infoSubtle(`Context cleared (${getPrettyTokenUsage()})`);
-  await resetConversation();
+  resetConversation();
   // the next api call only reports its token usage after it completes, so seeding with the
   // request input approximation keeps the context window percent from displaying 0% in the meantime
   actions.usage.setRequestInputTokens(getApproxRequestInputTokens());
@@ -1512,46 +1509,29 @@ const getReloadTempFileStr = (): Record<ReloadTempFilePrefixes, string> => ({
 });
 
 export async function pageSavedSessions() {
-  const sessionFiles = getState().session.sessionFiles;
-
-  interface SessionToPage {
-    timestampMs: number;
-    transcript: TranscriptEntry[];
-    idx: number;
-  }
-
-  const sessionToPage: SessionToPage[] = [];
-  for (let idx = 0; idx < sessionFiles.length; idx++) {
-    const sessionFile = sessionFiles[idx];
-    assertAtBuildtime(sessionFile !== undefined);
-    const { absolutePath, timestampMs } = sessionFile;
-    const parsedSessionFile = await parseSessionFile(absolutePath);
-    if (parsedSessionFile === null) continue;
-    sessionToPage.push({
-      transcript: parsedSessionFile.transcript,
-      idx,
-      timestampMs,
-    });
-  }
-
-  if (sessionToPage.length === 0) {
+  const savedSessions = getState().session.savedSessions;
+  if (savedSessions.length === 0) {
     print.warning("No sessions");
     return;
   }
 
-  const contentStr = sessionToPage
-    .map(({ timestampMs, idx, transcript }) => {
-      const bullets = transcript
-        .filter(({ message }) => message !== interruptContent)
-        .slice(0, 5)
+  const previewsByStartDate = new Map(
+    (listSessionHistoriesWithPreviews() ?? []).map(
+      ({ sessionStartDate, previews }) => [sessionStartDate, previews],
+    ),
+  );
+
+  const contentStr = savedSessions
+    .map(({ sessionStartDate }, idx) => {
+      const previews = previewsByStartDate.get(sessionStartDate) ?? [];
+      const bullets = previews
         .map(({ role, message }) => {
           const prefix = `  - _${role}_: `;
           return `${prefix}${truncateExactLine(message, prefix.length)}`;
         })
         .join("\n");
 
-      return `- **${String(idx)}**: ${String(timestampMs)}
-${bullets}`;
+      return `- **${String(idx)}**: ${String(sessionStartDate)}\n${bullets}`;
     })
     .join("\n\n");
 

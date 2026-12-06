@@ -84,10 +84,6 @@ export function getGlobalSlashCommandDir() {
   return join(getGlobalConfigDir(), "commands");
 }
 
-export function getSessionDir() {
-  return join(getStateDir(), "sessions");
-}
-
 export function getWebpagesDir() {
   return join(getStateDir(), "webpages");
 }

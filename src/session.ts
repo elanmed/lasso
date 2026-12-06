@@ -2,117 +2,25 @@ import { join, basename, extname } from "node:path";
 import { tryCatchAsync, getMessageFromError, tryCatch } from "./utils.ts";
 import { actions, getState } from "./state.ts";
 import { fsDeps } from "./deps.ts";
-import { getSessionDir, getWebpagesDir } from "./paths.ts";
-import { SessionFileSchema } from "./schemas.ts";
+import { getWebpagesDir } from "./paths.ts";
 import { print, errorWithSpacing } from "./printing.ts";
+import { loadSessionHistory } from "./storage.ts";
 import { restoreConversation } from "./conversation.ts";
 
-export const interruptContent = "[Interrupted before a response was generated]";
-
-interface SessionFileInfo {
-  absolutePath: string;
-  timestampMs: number;
-}
-
-export async function listSessionFiles() {
-  const sessionDir = getSessionDir();
-  const sessionDirExistsResult = tryCatch(() => fsDeps.existsSync(sessionDir));
-  if (!sessionDirExistsResult.ok) {
-    print.error(
-      `Failed to check if ${sessionDir} exists. Error: ${getMessageFromError(sessionDirExistsResult.error)}`,
-    );
-    return [];
-  }
-  if (!sessionDirExistsResult.value) return [];
-
-  const sessionFiles: SessionFileInfo[] = [];
-  const readdirResult = await tryCatchAsync(fsDeps.readdir(sessionDir));
-  if (!readdirResult.ok) {
-    print.error(
-      `Failed to read ${sessionDir}. Error: ${getMessageFromError(readdirResult.error)}`,
-    );
-    return [];
-  }
-  for (const name of readdirResult.value) {
-    const fullPath = join(sessionDir, name);
-    const statResult = await tryCatchAsync(fsDeps.stat(fullPath));
-    if (!statResult.ok) continue;
-    if (!statResult.value.isFile()) continue;
-
-    const fileName = basename(name, extname(name));
-    const parts = fileName.split("-");
-    if (parts.length !== 2) continue;
-    if (parts[0] !== "session") continue;
-
-    const timestampMs = Number(parts[1]);
-    if (Number.isNaN(timestampMs)) continue;
-
-    if (extname(name) !== ".json") continue;
-
-    sessionFiles.push({
-      absolutePath: fullPath,
-      timestampMs,
-    });
-  }
-  return sessionFiles.toSorted((a, b) => b.timestampMs - a.timestampMs);
-}
-
-export async function parseSessionFile(sessionFilePath: string) {
-  const readResult = await tryCatchAsync(
-    fsDeps.readFile(sessionFilePath, "utf8"),
-  );
-  if (!readResult.ok) {
+export function resumeFromSession(sessionStartDate: number) {
+  const history = loadSessionHistory(sessionStartDate);
+  if (history === null) {
     errorWithSpacing(() => {
-      print.error(`Failed to read the session file at ${sessionFilePath}`);
+      print.error(
+        `No conversation found with session start date: ${String(sessionStartDate)}`,
+      );
     });
-    return null;
+    return false;
   }
 
-  const jsonResult = tryCatch((): unknown => JSON.parse(readResult.value));
-  if (!jsonResult.ok) {
-    errorWithSpacing(() => {
-      print.error(`Failed to parse the session file at ${sessionFilePath}`);
-    });
-    return null;
-  }
-
-  const parseResult = tryCatch(() => SessionFileSchema.parse(jsonResult.value));
-  if (!parseResult.ok) {
-    errorWithSpacing(() => {
-      print.error(`Failed to validate the session file at ${sessionFilePath}`);
-    });
-    return null;
-  }
-  return parseResult.value;
-}
-
-export async function resumeFromSessionFile(sessionFilePath: string) {
-  const parsedSessionFile = await parseSessionFile(sessionFilePath);
-  if (parsedSessionFile === null) return false;
-
-  restoreConversation(parsedSessionFile);
+  restoreConversation(history);
   actions.usage.setRequestInputTokensStale(true);
   return true;
-}
-
-export function initSessionFile() {
-  const sessionDir = getSessionDir();
-  const sessionFilePath = join(
-    sessionDir,
-    `session-${getState().session.sessionStartDate.toString()}.json`,
-  );
-  actions.session.setFilePath(sessionFilePath);
-}
-
-export async function deleteExpiredSessionFiles() {
-  const sessionFiles = await listSessionFiles();
-
-  for (const { absolutePath, timestampMs } of sessionFiles) {
-    const oneDay = 1_000 * 60 * 60 * 24;
-    if (timestampMs + oneDay < getState().session.sessionStartDate) {
-      await tryCatchAsync(fsDeps.unlink(absolutePath));
-    }
-  }
 }
 
 export async function deleteExpiredWebpageFiles() {

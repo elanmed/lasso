@@ -1,7 +1,7 @@
 # Session history tables and their storage functions
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -37,3 +37,7 @@ Status: ready-for-agent
 - `src/storage.ts` — schema, functions
 - `src/storage.test.ts` — a `session history` describe beside `mail`, `sessions` and `usage`
 - `src/test-helpers.ts` — a helper that writes a session's history for the tests that need an existing session
+
+## Answer
+
+`lasso.db` holds `session_history` and its three children, with `ON DELETE CASCADE` and `PRAGMA foreign_keys = ON` beside the other pragmas. `insertSessionHistoryMessages` appends messages and transcript entries in one transaction after `INSERT OR IGNORE`ing the parent, whose `created_at` is the start date so the one-day retention matches the files'; `replaceSessionHistory` writes all three lists for a session in one transaction, which is how a first write or a resumed conversation lands. `replaceSessionMessagesAndSummaries` writes compaction's messages and summaries in one transaction, and both replace functions create the parent when nothing was appended yet, because the children's foreign key needs it. `loadSessionHistory`, `listSavedSessions` and `listSessionHistoriesWithPreviews` read, the preview taken in one query with `row_number()` and interrupt entries filtered in SQL; `deleteSessionHistory` and `deleteExpiredSessionHistory` delete. A message whose JSON does not parse is skipped with one `print.error`.

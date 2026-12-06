@@ -1,7 +1,7 @@
 # Write the conversation to the database
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -33,3 +33,7 @@ Status: ready-for-agent
 - `src/conversation.ts`, `src/session.ts`, `src/app.ts`, `src/state.ts`, `src/paths.ts`, `src/schemas.ts`
 - `src/conversation.test.ts`, `src/session.test.ts`, `src/app.test.ts`, `src/state.test.ts`, `src/schemas.test.ts`
 - `src/test-helpers.ts` — whatever the rewritten tests share
+
+## Answer
+
+`conversation.ts` persists through `storage.ts` and touches no files: `appendConversation`, `compactConversation` and `resetConversation` are synchronous and each writes its delta or its replacement. `persist`, `initSessionFile`, `parseSessionFile`, `resumeFromSessionFile`, `deleteExpiredSessionFiles`, `getSessionDir`, `SessionFileSchema` and `state.session.sessionFilePath` are gone, and `initStateFromFs` prunes with `deleteExpiredSessionHistory(oneDayAgo)` and caches `listSavedSessions()`. The conversation state carries one flag saying whether this session has written its history yet: while it is unset, `appendConversation` replaces the session's rows with the whole conversation, so a resumed session's first append writes the restored rows (and summaries) instead of stacking them behind abandoned rows — the whole-conversation write a single file used to give for free. `interruptContent` moved to `schemas.ts` so `storage.ts` can filter it without a cycle.

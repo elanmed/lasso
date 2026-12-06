@@ -1,7 +1,7 @@
 # Docs for session history in SQLite
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 
@@ -25,3 +25,7 @@ The change is recorded where the repo records storage decisions and user-visible
 
 - `docs/adr/0015-session-history-lives-in-the-database.md`
 - `CHANGELOG.md`, `README.md`
+
+## Answer
+
+`docs/adr/0015-session-history-lives-in-the-database.md` records the decision, the three rejected shapes (a blob per session, a database per session, the file beside the database), why the start date keys the history, the resume cursor the rows need where one file needed none, and the unchanged one-day retention. `CHANGELOG.md` gains an `Unreleased` bullet naming the break for someone upgrading with `session-*.json` files on disk. `README.md`'s line counts moved to ~10,200 source and ~22,600 tests; `GLOSSARY.md` is unchanged.

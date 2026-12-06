@@ -12,6 +12,7 @@ import { actions, getState } from "./state.ts";
 import { parseFrontMatter } from "./utils.ts";
 import { sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
+import { loadSessionHistory } from "./storage.ts";
 import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
 import {
   getContextFilesStr,
@@ -28,6 +29,7 @@ import {
   type NextInput,
 } from "./app.ts";
 import {
+  addSavedSessionRows,
   setupTestContext,
   testFs,
   mockStdoutWrites,
@@ -1522,42 +1524,29 @@ describe("config", () => {
       assert.deepStrictEqual(getState().terminal.tempFilePaths, tempFilePaths);
     });
 
-    it("initializes and refreshes the cached session files", async () => {
-      testFs._dirs.add("/fake-home/.local/state/lasso/sessions");
-      testFs._files.set(
-        "/fake-home/.local/state/lasso/sessions/session-1000.json",
-        "session one",
-      );
+    it("lists the saved sessions, pruning the expired history", async () => {
+      setupTestContext({ now: 1_000_000_000_000 });
+      addSavedSessionRows(999_000_000_000, "expired");
+      addSavedSessionRows(1_000_000_000_000, "session one");
+      addSavedSessionRows(999_999_000_000, "session two");
       testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
 
       await initState();
 
-      assert.deepStrictEqual(getState().session.sessionFiles, [
-        {
-          absolutePath:
-            "/fake-home/.local/state/lasso/sessions/session-1000.json",
-          timestampMs: 1000,
-        },
+      assert.deepStrictEqual(getState().session.savedSessions, [
+        { sessionStartDate: 1_000_000_000_000, sessionId: "session one" },
+        { sessionStartDate: 999_999_000_000, sessionId: "session two" },
       ]);
+      assert.strictEqual(loadSessionHistory(999_000_000_000), null);
 
-      testFs._files.set(
-        "/fake-home/.local/state/lasso/sessions/session-2000.json",
-        "session two",
-      );
+      addSavedSessionRows(1_000_000_500_000, "session three");
 
       await initStateRepeatable();
 
-      assert.deepStrictEqual(getState().session.sessionFiles, [
-        {
-          absolutePath:
-            "/fake-home/.local/state/lasso/sessions/session-2000.json",
-          timestampMs: 2000,
-        },
-        {
-          absolutePath:
-            "/fake-home/.local/state/lasso/sessions/session-1000.json",
-          timestampMs: 1000,
-        },
+      assert.deepStrictEqual(getState().session.savedSessions, [
+        { sessionStartDate: 1_000_000_500_000, sessionId: "session three" },
+        { sessionStartDate: 1_000_000_000_000, sessionId: "session one" },
+        { sessionStartDate: 999_999_000_000, sessionId: "session two" },
       ]);
     });
 
@@ -2200,9 +2189,9 @@ second
 
   describe("parseInputFromEditor", () => {
     describe("splits on the delimiter", () => {
-      it("returns the whole editor value and clears it when no delimiter is present", async () => {
+      it("returns the whole editor value and clears it when no delimiter is present", () => {
         actions.terminal.setEditorInputValue("editor content");
-        const result = await parseInputFromEditor();
+        const result = parseInputFromEditor();
         assert.strictEqual(result, "editor content");
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, [
@@ -2210,14 +2199,14 @@ second
         ]);
       });
 
-      it("splits on a whole delimiter line, returns the first message, and keeps the rest", async () => {
+      it("splits on a whole delimiter line, returns the first message, and keeps the rest", () => {
         actions.terminal.setEditorInputValue(`first
 ..
 second
 ..
 third
 `);
-        const result = await parseInputFromEditor();
+        const result = parseInputFromEditor();
         assert.strictEqual(result, "first\n");
         assert.strictEqual(
           getState().terminal.editorInputValue,
@@ -2231,58 +2220,58 @@ third
         ]);
       });
 
-      it("returns queued messages one per call until the queue is drained", async () => {
+      it("returns queued messages one per call until the queue is drained", () => {
         actions.terminal.setEditorInputValue(`first
 ..
 second
 ..
 third
 `);
-        assert.strictEqual(await parseInputFromEditor(), "first\n");
-        assert.strictEqual(await parseInputFromEditor(), "second\n");
-        assert.strictEqual(await parseInputFromEditor(), "third\n");
+        assert.strictEqual(parseInputFromEditor(), "first\n");
+        assert.strictEqual(parseInputFromEditor(), "second\n");
+        assert.strictEqual(parseInputFromEditor(), "third\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
-      it("splits on a delimiter line on the first line", async () => {
+      it("splits on a delimiter line on the first line", () => {
         actions.terminal.setEditorInputValue(`..
 second
 `);
-        assert.strictEqual(await parseInputFromEditor(), "second\n");
+        assert.strictEqual(parseInputFromEditor(), "second\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
-      it("filters empty parts around the delimiter", async () => {
+      it("filters empty parts around the delimiter", () => {
         actions.terminal.setEditorInputValue(`..
 msg
 ..
 `);
-        const result = await parseInputFromEditor();
+        const result = parseInputFromEditor();
         assert.strictEqual(result, "msg\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
-      it("drops a blank line that follows a delimiter", async () => {
+      it("drops a blank line that follows a delimiter", () => {
         actions.terminal.setEditorInputValue(`first
 ..
 
 `);
-        assert.strictEqual(await parseInputFromEditor(), "first\n");
+        assert.strictEqual(parseInputFromEditor(), "first\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "first\n" },
         ]);
       });
 
-      it("drops a blank line between queued messages", async () => {
+      it("drops a blank line between queued messages", () => {
         actions.terminal.setEditorInputValue(`first
 ..
 
 ..
 second
 `);
-        assert.strictEqual(await parseInputFromEditor(), "first\n");
-        assert.strictEqual(await parseInputFromEditor(), "second\n");
+        assert.strictEqual(parseInputFromEditor(), "first\n");
+        assert.strictEqual(parseInputFromEditor(), "second\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "first\n" },
@@ -2290,86 +2279,86 @@ second
         ]);
       });
 
-      it("returns null when a delimiter is followed only by a blank line", async () => {
+      it("returns null when a delimiter is followed only by a blank line", () => {
         actions.terminal.setEditorInputValue(`..
 
 `);
-        assert.strictEqual(await parseInputFromEditor(), null);
+        assert.strictEqual(parseInputFromEditor(), null);
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, []);
       });
 
-      it("returns null when the editor value is nothing but a delimiter", async () => {
+      it("returns null when the editor value is nothing but a delimiter", () => {
         actions.terminal.setEditorInputValue(`..
 `);
-        assert.strictEqual(await parseInputFromEditor(), null);
+        assert.strictEqual(parseInputFromEditor(), null);
         assert.strictEqual(getState().terminal.editorInputValue, null);
         assert.deepStrictEqual(getState().conversation.transcript, []);
       });
 
-      it("keeps a leading blank line inside a message that survives", async () => {
+      it("keeps a leading blank line inside a message that survives", () => {
         actions.terminal.setEditorInputValue(`first
 ..
 
 second
 `);
-        assert.strictEqual(await parseInputFromEditor(), "first\n");
-        assert.strictEqual(await parseInputFromEditor(), `\nsecond\n`);
+        assert.strictEqual(parseInputFromEditor(), "first\n");
+        assert.strictEqual(parseInputFromEditor(), `\nsecond\n`);
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
-      it("drops a chunk that is only blank lines", async () => {
+      it("drops a chunk that is only blank lines", () => {
         for (const blankChunk of [`\n\n`, `   \n`]) {
           actions.terminal.setEditorInputValue(`first
 ..
 ${blankChunk}`);
-          assert.strictEqual(await parseInputFromEditor(), "first\n");
+          assert.strictEqual(parseInputFromEditor(), "first\n");
           assert.strictEqual(getState().terminal.editorInputValue, null);
         }
       });
 
-      it("returns null when the editor value is nothing but delimiters", async () => {
+      it("returns null when the editor value is nothing but delimiters", () => {
         actions.terminal.setEditorInputValue(`..
 ..
 `);
-        assert.strictEqual(await parseInputFromEditor(), null);
+        assert.strictEqual(parseInputFromEditor(), null);
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
-      it("splits on a delimiter line with surrounding whitespace", async () => {
+      it("splits on a delimiter line with surrounding whitespace", () => {
         actions.terminal.setEditorInputValue(`first
   ..  
 second
 `);
-        assert.strictEqual(await parseInputFromEditor(), "first\n");
-        assert.strictEqual(await parseInputFromEditor(), "second\n");
+        assert.strictEqual(parseInputFromEditor(), "first\n");
+        assert.strictEqual(parseInputFromEditor(), "second\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
-      it("keeps a last message that has no trailing newline", async () => {
+      it("keeps a last message that has no trailing newline", () => {
         actions.terminal.setEditorInputValue(`a
 ..
 b
 ..
 c`);
-        assert.strictEqual(await parseInputFromEditor(), "a\n");
+        assert.strictEqual(parseInputFromEditor(), "a\n");
         assert.strictEqual(
           getState().terminal.editorInputValue,
           `b
 ..
 c`,
         );
-        assert.strictEqual(await parseInputFromEditor(), "b\n");
-        assert.strictEqual(await parseInputFromEditor(), "c");
+        assert.strictEqual(parseInputFromEditor(), "b\n");
+        assert.strictEqual(parseInputFromEditor(), "c");
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
-      it("does not split mid-word", async () => {
+      it("does not split mid-word", () => {
         actions.terminal.setEditorInputValue(`check the config will
 load fine
 `);
         assert.strictEqual(
-          await parseInputFromEditor(),
+          parseInputFromEditor(),
           "check the config will\nload fine\n",
         );
         assert.strictEqual(getState().terminal.editorInputValue, null);
@@ -2377,36 +2366,33 @@ load fine
     });
 
     describe("splits slash commands", () => {
-      it("drops a blank line before a slash command", async () => {
+      it("drops a blank line before a slash command", () => {
         actions.content.setSlashCommands([makeSlashCommand()]);
         actions.terminal.setEditorInputValue(`\n/cwd\n`);
-        assert.strictEqual(await parseInputFromEditor(), "/cwd\n");
+        assert.strictEqual(parseInputFromEditor(), "/cwd\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
 
-      it("splits slash command lines into their own messages", async () => {
+      it("splits slash command lines into their own messages", () => {
         actions.content.setSlashCommands([makeSlashCommand()]);
         actions.terminal.setEditorInputValue(`message 2
 /cwd
 `);
-        assert.strictEqual(await parseInputFromEditor(), "message 2\n");
+        assert.strictEqual(parseInputFromEditor(), "message 2\n");
         assert.strictEqual(getState().terminal.editorInputValue, "/cwd\n");
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "message 2\n" },
         ]);
       });
 
-      it("keeps the user's internal newlines when a command splits multi-line text", async () => {
+      it("keeps the user's internal newlines when a command splits multi-line text", () => {
         actions.content.setSlashCommands([makeSlashCommand()]);
         actions.terminal.setEditorInputValue(`line one
 line two
 /cwd
 line three
 `);
-        assert.strictEqual(
-          await parseInputFromEditor(),
-          "line one\nline two\n",
-        );
+        assert.strictEqual(parseInputFromEditor(), "line one\nline two\n");
         assert.strictEqual(
           getState().terminal.editorInputValue,
           `/cwd
@@ -2416,27 +2402,27 @@ line three
         );
       });
 
-      it("keeps arguments on the slash command line intact", async () => {
+      it("keeps arguments on the slash command line intact", () => {
         actions.content.setSlashCommands([makeSlashCommand()]);
         actions.terminal.setEditorInputValue(`context
 /cwd /some/path
 `);
-        assert.strictEqual(await parseInputFromEditor(), "context\n");
+        assert.strictEqual(parseInputFromEditor(), "context\n");
         assert.strictEqual(
           getState().terminal.editorInputValue,
           "/cwd /some/path\n",
         );
       });
 
-      it("returns the slash command when it is the first message", async () => {
+      it("returns the slash command when it is the first message", () => {
         actions.content.setSlashCommands([makeSlashCommand()]);
         actions.terminal.setEditorInputValue(`/cwd
 rest`);
-        assert.strictEqual(await parseInputFromEditor(), "/cwd\n");
+        assert.strictEqual(parseInputFromEditor(), "/cwd\n");
         assert.strictEqual(getState().terminal.editorInputValue, "rest");
       });
 
-      it("splits multiple slash commands within a single chunk", async () => {
+      it("splits multiple slash commands within a single chunk", () => {
         actions.content.setSlashCommands([
           makeSlashCommand("cwd"),
           makeSlashCommand("pwd"),
@@ -2446,7 +2432,7 @@ rest`);
 second
 /pwd
 `);
-        assert.strictEqual(await parseInputFromEditor(), "first\n");
+        assert.strictEqual(parseInputFromEditor(), "first\n");
         assert.strictEqual(
           getState().terminal.editorInputValue,
           `/cwd
@@ -2458,7 +2444,7 @@ second
         );
       });
 
-      it("returns queued slash commands one per call until the queue is drained", async () => {
+      it("returns queued slash commands one per call until the queue is drained", () => {
         actions.content.setSlashCommands([
           makeSlashCommand("cwd"),
           makeSlashCommand("pwd"),
@@ -2469,9 +2455,9 @@ second
 ..
 /pwd
 `);
-        assert.strictEqual(await parseInputFromEditor(), "first\n");
-        assert.strictEqual(await parseInputFromEditor(), "/cwd\n");
-        assert.strictEqual(await parseInputFromEditor(), "/pwd\n");
+        assert.strictEqual(parseInputFromEditor(), "first\n");
+        assert.strictEqual(parseInputFromEditor(), "/cwd\n");
+        assert.strictEqual(parseInputFromEditor(), "/pwd\n");
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
     });

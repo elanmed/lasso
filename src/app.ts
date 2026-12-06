@@ -47,12 +47,8 @@ import {
   erasePromptFence,
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
-import {
-  initSessionFile,
-  deleteExpiredSessionFiles,
-  deleteExpiredWebpageFiles,
-  listSessionFiles,
-} from "./session.ts";
+import { deleteExpiredWebpageFiles } from "./session.ts";
+import { deleteExpiredSessionHistory, listSavedSessions } from "./storage.ts";
 import { appendConversation } from "./conversation.ts";
 import { initStateFromConfig, initStateFirst } from "./config.ts";
 import { initMcpState } from "./mcp.ts";
@@ -285,8 +281,9 @@ export function debugLog(content: string) {
 
 export async function initStateFromFs() {
   syncInitialModelUsageForLimitWindow();
-  await deleteExpiredSessionFiles();
-  actions.session.setFiles(await listSessionFiles());
+  const oneDay = 1_000 * 60 * 60 * 24;
+  deleteExpiredSessionHistory(getState().session.sessionStartDate - oneDay);
+  actions.session.setSavedSessions(listSavedSessions() ?? []);
 
   const contextEntries = await getContextEntries();
   actions.content.setContextEntries(contextEntries);
@@ -305,8 +302,6 @@ export async function initStateRepeatable() {
   initStateFromConfig({ globalConfig, localConfig });
 
   const startTime = startInitializingLoadingState();
-
-  initSessionFile();
 
   await Promise.all([initMcpState(), initStateFromFs()]);
 
@@ -347,7 +342,6 @@ export async function initState({
 
   const startTime = startInitializingLoadingState();
 
-  initSessionFile();
   purgeExpiredMail();
   initTempFilePaths();
   onEditorReady?.();
@@ -412,7 +406,7 @@ function splitOnMessageQueueDelimiter(
   return chunks.filter(filterIfNotBlank);
 }
 
-export async function parseInputFromEditor() {
+export function parseInputFromEditor() {
   const editorInputValue = getState().terminal.editorInputValue;
   assertAtBuildtime(editorInputValue !== null);
   const editorChunks = splitOnMessageQueueDelimiter(
@@ -458,7 +452,7 @@ export async function parseInputFromEditor() {
     );
   }
 
-  await appendConversation({
+  appendConversation({
     messages: [],
     transcript: [
       { message: firstMessage, role: "user", timestamp: Date.now() },
@@ -474,7 +468,7 @@ export async function pollUntilNonBlockingProcessClosed() {
 }
 
 async function resolveEditorInput() {
-  const editorInput = await parseInputFromEditor();
+  const editorInput = parseInputFromEditor();
   if (
     editorInput !== null &&
     shouldResolveSlashCommand(editorInput, { forceKnownCommand: true })
@@ -522,7 +516,7 @@ async function resolveReadlineQuestion({
   actions.terminal.appendStdoutTail(
     `${getState().config.promptPrefix}${inputResult.value}\n`,
   );
-  await appendConversation({
+  appendConversation({
     messages: [],
     transcript: [
       { message: inputResult.value, role: "user", timestamp: Date.now() },
