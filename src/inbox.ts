@@ -1,18 +1,11 @@
 import { mailPrint } from "./printing.ts";
-import {
-  endSession,
-  registerSession,
-  startSessionHeartbeat,
-} from "./sessions.ts";
+import { endSession, startSession } from "./sessions.ts";
 import { listNewMail, setLastReadMailId } from "./storage.ts";
-import { getState } from "./state.ts";
 
 const POLL_INTERVAL_MS = 1_000;
 
 export function initInbox() {
-  const { sessionId } = getState().session;
-  registerSession(sessionId);
-  startSessionHeartbeat(sessionId);
+  startSession();
 
   process.once("exit", () => endSession({ isTyped: false }));
 }

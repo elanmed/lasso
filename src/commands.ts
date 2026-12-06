@@ -47,7 +47,6 @@ import {
   getUsageMoneyForModel,
   sumUsageTokens,
   isUsageLimitDisabled,
-  getPrettyTokenUsage,
 } from "./usage.ts";
 import {
   truncateExactLine,
@@ -65,8 +64,8 @@ import {
   getUnicodeChar,
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
-import { appendConversation, resetConversation } from "./conversation.ts";
-import { resumeFromSession } from "./session.ts";
+import { appendConversation } from "./conversation.ts";
+import { resumeFromSession, startNewSession } from "./session.ts";
 import { listSessionHistoriesWithPreviews } from "./storage.ts";
 import {
   printMissingConfigWarnings,
@@ -162,13 +161,13 @@ export const slashCommandDescriptors = {
       redrawPendingQuestion(rl);
     },
   },
-  clear: {
+  new: {
     onTyped: () => {
-      clearCommand();
+      newCommand();
       return null;
     },
     onKeypress: ({ rl }) => {
-      typeCommandIfQuestionPending(rl, "clear");
+      typeCommandIfQuestionPending(rl, "new");
     },
   },
   paste: {
@@ -952,9 +951,10 @@ export function printTokens() {
   });
 }
 
-export function clearCommand() {
-  print.infoSubtle(`Context cleared (${getPrettyTokenUsage()})`);
-  resetConversation();
+export function newCommand() {
+  startNewSession({ isTyped: true });
+  print.doing("Started a new session: ", { appendNewline: false });
+  print.infoSubtle(getState().session.sessionId);
   // the next api call only reports its token usage after it completes, so seeding with the
   // request input approximation keeps the context window percent from displaying 0% in the meantime
   actions.usage.setRequestInputTokens(getApproxRequestInputTokens());

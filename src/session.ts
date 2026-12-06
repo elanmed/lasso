@@ -1,11 +1,17 @@
 import { join, basename, extname } from "node:path";
-import { tryCatchAsync, getMessageFromError, tryCatch } from "./utils.ts";
+import {
+  getShortId,
+  tryCatchAsync,
+  getMessageFromError,
+  tryCatch,
+} from "./utils.ts";
 import { actions, getState } from "./state.ts";
 import { fsDeps } from "./deps.ts";
 import { getWebpagesDir } from "./paths.ts";
 import { print, errorWithSpacing } from "./printing.ts";
-import { loadSessionHistory } from "./storage.ts";
-import { restoreConversation } from "./conversation.ts";
+import { listSavedSessions, loadSessionHistory } from "./storage.ts";
+import { beginConversation, restoreConversation } from "./conversation.ts";
+import { endSession, startSession } from "./sessions.ts";
 
 export function resumeFromSession(sessionStartDate: number) {
   const history = loadSessionHistory(sessionStartDate);
@@ -21,6 +27,18 @@ export function resumeFromSession(sessionStartDate: number) {
   restoreConversation(history);
   actions.usage.setRequestInputTokensStale(true);
   return true;
+}
+
+export function startNewSession({ isTyped }: { isTyped: boolean }) {
+  endSession({ isTyped });
+
+  actions.session.setSessionId(getShortId());
+  actions.session.setSessionStartDate(Date.now());
+  actions.session.setHasEnded(false);
+  actions.session.setHeartbeatTimeout(null);
+  actions.session.setSavedSessions(listSavedSessions() ?? []);
+  beginConversation();
+  startSession();
 }
 
 export async function deleteExpiredWebpageFiles() {

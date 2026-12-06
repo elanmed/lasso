@@ -10,7 +10,7 @@ import {
   mutedStdout,
   recordAndTranscribeInput,
   shouldResolveSlashCommand,
-  clearCommand,
+  newCommand,
   printTokens,
   pageSkills,
   pageContext,
@@ -1383,14 +1383,14 @@ second
 
       it("returns true for a builtin slash command when forceKnownCommand is set", () => {
         assert.strictEqual(
-          shouldResolveSlashCommand("/clear", { forceKnownCommand: true }),
+          shouldResolveSlashCommand("/new", { forceKnownCommand: true }),
           true,
         );
       });
 
       it("returns true for a builtin slash command with args when forceKnownCommand is set", () => {
         assert.strictEqual(
-          shouldResolveSlashCommand("/clear arg", {
+          shouldResolveSlashCommand("/new arg", {
             forceKnownCommand: true,
           }),
           true,
@@ -1508,18 +1508,31 @@ second
     });
   });
 
-  describe("clearCommand", () => {
+  describe("newCommand", () => {
     beforeEach(() => {
       actions.terminal.resetStdout();
     });
 
-    it("resets params", () => {
+    it("starts a new session and seeds the token estimate", () => {
       actions.conversation.setMessages([{ role: "user", content: "hello" }]);
       actions.conversation.setSummaries([
         { compacted: "summary", compactedAt: 3, tokens: 5 },
       ]);
       actions.content.setContextStr("abc");
-      clearCommand();
+      actions.usage.setModelUsageForSession({
+        "main-model": [
+          {
+            date: 1_000,
+            inputTokens: 10,
+            outputTokens: 20,
+            cacheReadTokens: 0,
+            cacheWriteTokens: 0,
+          },
+        ],
+      });
+
+      newCommand();
+
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
@@ -1527,8 +1540,10 @@ second
         stale: true,
         charLength: 8868,
       });
+      assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
       assert.deepStrictEqual(getWrites(), [
-        `${GREY}Context cleared (0 tokens in session)${RESET}\n`,
+        `${PURPLE}⚗ Started a new session: ${RESET}`,
+        `${GREY}test-uuid${RESET}\n`,
       ]);
     });
   });
@@ -3549,7 +3564,7 @@ editor input
 - /editpage
 - /history
 - /mail
-- /clear
+- /new
 - /paste
 - /skills
 - /context
@@ -3591,7 +3606,7 @@ editor input
 - /editpage
 - /history
 - /mail
-- /clear
+- /new
 - /paste
 - /skills
 - /context
@@ -3644,7 +3659,7 @@ editor input
 - /editpage
 - /history
 - /mail
-- /clear
+- /new
 - /paste
 - /skills
 - /context
@@ -3738,7 +3753,7 @@ editor input
       });
 
       for (const [command, keyName] of [
-        ["clear", "k"],
+        ["new", "k"],
         ["keymaps", "p"],
         ["usage", "u"],
         ["tokens", "t"],
@@ -3850,7 +3865,7 @@ editor input
       it("does not type builtin command when no question is pending", () => {
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "k", ctrl: true },
+          new: { name: "k", ctrl: true },
         });
         actions.abortControllers.setQuestion(null);
         harness.emitKey({ name: "k", ctrl: true });
@@ -3860,23 +3875,23 @@ editor input
       it("uses the first matching builtin keymap when commands share a key", () => {
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "x", ctrl: true },
+          new: { name: "x", ctrl: true },
           skills: { name: "x", ctrl: true },
         });
         harness.emitKey({ name: "x", ctrl: true });
         assert.deepStrictEqual(harness.writes, [
-          { chunk: "/clear\n", key: undefined },
+          { chunk: "/new\n", key: undefined },
         ]);
       });
 
       it("prefers builtin commands over custom commands on the same key", () => {
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "c", ctrl: true },
+          new: { name: "c", ctrl: true },
         });
         harness.emitKey({ name: "c", ctrl: true });
         assert.deepStrictEqual(harness.writes, [
-          { chunk: "/clear\n", key: undefined },
+          { chunk: "/new\n", key: undefined },
         ]);
       });
     });
@@ -3887,7 +3902,7 @@ editor input
         actions.abortControllers.setQuestion(null);
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "t", ctrl: false },
+          new: { name: "t", ctrl: false },
         });
         let initialContent = "";
         const { spawned } = mockEditorSpawn(() => {
@@ -3962,7 +3977,7 @@ editor input
         actions.abortControllers.setApiStream(new AbortController());
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "t", ctrl: false },
+          new: { name: "t", ctrl: false },
         });
         const { spawned } = mockEditorSpawn();
 
@@ -3998,7 +4013,7 @@ editor input
       it("ignores keymaps while the stop-recording question is pending", async () => {
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "k", ctrl: true },
+          new: { name: "k", ctrl: true },
         });
         actions.terminal.setIsNonBlockingProcessOngoing(true);
         harness.emitKey({ name: "k", ctrl: true });
@@ -4010,7 +4025,7 @@ editor input
       it("ignores keymaps while recording", async () => {
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "k", ctrl: true },
+          new: { name: "k", ctrl: true },
         });
         actions.terminal.setIsRecording(true);
         harness.emitKey({ name: "k", ctrl: true });
@@ -4021,7 +4036,7 @@ editor input
       it("ignores keymaps while executing user input", async () => {
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "k", ctrl: true },
+          new: { name: "k", ctrl: true },
         });
         actions.terminal.setIsExecutingUserInput(true);
         harness.emitKey({ name: "k", ctrl: true });
@@ -4459,7 +4474,7 @@ editor input
 - /editpage
 - /history
 - /mail
-- /clear
+- /new
 - /paste
 - /skills
 - /context
@@ -4551,19 +4566,19 @@ editor input
       it("types keymap command while loading when a question is pending", () => {
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "k", ctrl: true },
+          new: { name: "k", ctrl: true },
         });
         actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
         harness.emitKey({ name: "k", ctrl: true });
         assert.deepStrictEqual(harness.writes, [
-          { chunk: "/clear\n", key: undefined },
+          { chunk: "/new\n", key: undefined },
         ]);
       });
 
       it("does not clear the line for matched keys during loading", () => {
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
-          clear: { name: "k", ctrl: true },
+          new: { name: "k", ctrl: true },
         });
         actions.abortControllers.setQuestion(null);
         actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
@@ -4662,8 +4677,8 @@ editor input
     });
 
     describe("state commands", () => {
-      it("handles /clear command", async () => {
-        const result = await resolveSlashCommand("/clear");
+      it("handles /new command", async () => {
+        const result = await resolveSlashCommand("/new");
         assert.strictEqual(result, null);
       });
 
@@ -4961,7 +4976,7 @@ log content
 - /editpage
 - /history
 - /mail
-- /clear
+- /new
 - /paste
 - /skills
 - /context
@@ -5722,7 +5737,7 @@ Analyze carefully.`,
 - /editpage
 - /history
 - /mail
-- /clear
+- /new
 - /paste
 - /skills
 - /context

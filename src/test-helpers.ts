@@ -438,6 +438,17 @@ export function setupFakeDatabase() {
   return database;
 }
 
+export function mockShortId(shortId: string) {
+  mock.method(
+    crypto,
+    "randomBytes",
+    () =>
+      ({
+        toString: () => shortId,
+      }) as Buffer,
+  );
+}
+
 export function setupTestContext({
   now = 0,
   apiKey = "api-key",
@@ -489,14 +500,7 @@ export function setupTestContext({
   }));
   mock.method(os, "homedir", () => "/fake-home");
   mock.method(os, "tmpdir", () => "/tmp");
-  mock.method(
-    crypto,
-    "randomBytes",
-    () =>
-      ({
-        toString: () => "test-uuid",
-      }) as Buffer,
-  );
+  mockShortId("test-uuid");
   mock.method(Date, "now", () => now);
   mock.method(process.hrtime, "bigint", () => BigInt(0));
   mock.method(

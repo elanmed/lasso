@@ -286,6 +286,12 @@ export const actions = {
     setHasEnded(hasEnded: boolean) {
       state.session.hasEnded = hasEnded;
     },
+    setSessionId(sessionId: string) {
+      state.session.sessionId = sessionId;
+    },
+    setSessionStartDate(sessionStartDate: number) {
+      state.session.sessionStartDate = sessionStartDate;
+    },
     setHeartbeatTimeout(timeout: ReturnType<typeof setInterval> | null) {
       state.session.heartbeatTimeout = timeout;
     },

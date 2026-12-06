@@ -91,6 +91,13 @@ export function resetConversation(): boolean {
   return isOk;
 }
 
+export function beginConversation() {
+  actions.conversation.setMessages([]);
+  actions.conversation.setSummaries([]);
+  actions.conversation.setTranscript([]);
+  actions.conversation.setHasPersistedHistory(false);
+}
+
 export function restoreConversation({
   messages,
   summaries,

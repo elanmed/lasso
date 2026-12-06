@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import {
   appendConversation,
+  beginConversation,
   compactConversation,
   getUnsummarizedMessages,
   projectSummaries,
@@ -246,6 +247,37 @@ describe("conversation", () => {
         transcript: [],
         toolEditDiffs: [],
         hasPersistedHistory: false,
+      });
+    });
+  });
+
+  describe("beginConversation", () => {
+    it("empties the conversation and leaves the stored history alone", () => {
+      insertSessionHistoryMessages({
+        sessionStartDate: 0,
+        sessionId: "test-uuid",
+        messages: [{ role: "user", content: "hello" }],
+        transcript: [{ message: "hello", role: "user", timestamp: 1 }],
+      });
+      actions.conversation.setMessages([{ role: "user", content: "hello" }]);
+      actions.conversation.setTranscript([
+        { message: "hello", role: "user", timestamp: 1 },
+      ]);
+      actions.conversation.setHasPersistedHistory(true);
+
+      beginConversation();
+
+      assert.deepStrictEqual(getState().conversation, {
+        messages: [],
+        summaries: [],
+        transcript: [],
+        toolEditDiffs: [],
+        hasPersistedHistory: false,
+      });
+      assert.deepStrictEqual(loadSessionHistory(0), {
+        messages: [{ role: "user", content: "hello" }],
+        summaries: [],
+        transcript: [{ message: "hello", role: "user", timestamp: 1 }],
       });
     });
   });

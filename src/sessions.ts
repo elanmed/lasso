@@ -49,6 +49,12 @@ export function registerSession(sessionId: string) {
   });
 }
 
+export function startSession() {
+  const { sessionId } = getState().session;
+  registerSession(sessionId);
+  startSessionHeartbeat(sessionId);
+}
+
 export function listSessions(): SessionSummary[] | null {
   const records = listSessionRecords();
   if (records === null) return null;

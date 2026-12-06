@@ -1,11 +1,19 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import { join } from "node:path";
-import { deleteExpiredWebpageFiles, resumeFromSession } from "./session.ts";
+import {
+  deleteExpiredWebpageFiles,
+  resumeFromSession,
+  startNewSession,
+} from "./session.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import {
+  mockBackgroundSpawn,
+  mockProcessKill,
+  mockShortId,
   setupTestContext,
+  startBackgroundProcess,
   testFs,
   mockStdoutWrites,
   RESET,
@@ -13,9 +21,12 @@ import {
 } from "./test-helpers.ts";
 import { fsDeps } from "./deps.ts";
 import {
+  loadSessionHistory,
   replaceSessionHistory,
   replaceSessionMessagesAndSummaries,
 } from "./storage.ts";
+import { listProcesses } from "./supervisor.ts";
+import { listSessions, registerSession } from "./sessions.ts";
 
 describe("resumeFromSession", () => {
   afterEach(() => {
@@ -117,6 +128,105 @@ describe("deleteExpiredWebpageFiles", () => {
     assert.deepStrictEqual(
       [...testFs._files.keys()],
       [recentPath, otherExtensionPath, invalidTimestampPath],
+    );
+  });
+});
+
+describe("startNewSession", () => {
+  beforeEach(() => {
+    setupTestContext({ now: 42_000 });
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("begins a session with its own identity and an empty conversation", () => {
+    mockShortId("new-session-id");
+    const previousSessionId = getState().session.sessionId;
+    actions.conversation.setMessages([{ role: "user", content: "hello" }]);
+    actions.conversation.setTranscript([
+      { message: "hello", role: "user", timestamp: 1 },
+    ]);
+    actions.conversation.setHasPersistedHistory(true);
+    replaceSessionHistory({
+      sessionStartDate: 42_000,
+      sessionId: previousSessionId,
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [{ message: "hello", role: "user", timestamp: 1 }],
+    });
+    registerSession(previousSessionId);
+    mock.method(Date, "now", () => 99_000);
+
+    startNewSession({ isTyped: false });
+
+    const { session } = getState();
+    assert.strictEqual(session.sessionId, "new-session-id");
+    assert.strictEqual(session.sessionStartDate, 99_000);
+    assert.deepStrictEqual(getState().conversation, {
+      messages: [],
+      summaries: [],
+      transcript: [],
+      toolEditDiffs: [],
+      hasPersistedHistory: false,
+    });
+  });
+
+  it("leaves the session it ended registered nowhere and its history intact", () => {
+    const previousSessionId = getState().session.sessionId;
+    replaceSessionHistory({
+      sessionStartDate: 42_000,
+      sessionId: previousSessionId,
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [{ message: "hello", role: "user", timestamp: 1 }],
+    });
+    registerSession(previousSessionId);
+
+    startNewSession({ isTyped: false });
+
+    assert.deepStrictEqual(
+      listSessions()?.map(({ sessionId }) => sessionId),
+      [getState().session.sessionId],
+    );
+    assert.deepStrictEqual(loadSessionHistory(42_000), {
+      messages: [{ role: "user", content: "hello" }],
+      summaries: [],
+      transcript: [{ message: "hello", role: "user", timestamp: 1 }],
+    });
+    assert.deepStrictEqual(
+      getState().session.savedSessions.map(
+        ({ sessionStartDate }) => sessionStartDate,
+      ),
+      [42_000],
+    );
+  });
+
+  it("kills the background processes of the session it leaves", () => {
+    const previousSessionId = getState().session.sessionId;
+    mockBackgroundSpawn({ pid: 4_242 });
+    const signals = mockProcessKill();
+    registerSession(previousSessionId);
+    startBackgroundProcess("sleep 10");
+
+    startNewSession({ isTyped: false });
+
+    assert.deepStrictEqual(listProcesses(), []);
+    assert.deepStrictEqual(signals, [
+      { pid: -4_242, signal: 15 },
+      { pid: -4_242, signal: 9 },
+    ]);
+  });
+
+  it("keeps the queued messages", () => {
+    actions.terminal.setEditorInputValue("second message\n");
+
+    startNewSession({ isTyped: false });
+
+    assert.strictEqual(
+      getState().terminal.editorInputValue,
+      "second message\n",
     );
   });
 });
