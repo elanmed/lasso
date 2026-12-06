@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.23.0 - 2026-12-06
 
 - Replace `/clear` with `/new`, which ends this session and starts a new one; the session it leaves keeps its history and mail and stays resumable with `/resume`.
 - Make `/resume` switch the running process to the stored session instead of copying its history into the current one, so a resumed conversation keeps its session id, its mail address and one set of rows, and refuses a session already running in another process or the one you are in.
