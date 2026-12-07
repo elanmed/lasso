@@ -1018,7 +1018,7 @@ export async function pageMail({ isTyped = false }: SpacingOpts = {}) {
     .map((entry) => {
       const body = normalizeNewline(entry.body, { count: 0 });
 
-      const deliveredSuffix = entry.delivered ? "" : " · not yet delivered";
+      const deliveredSuffix = entry.delivered ? "" : " · _not yet delivered_";
 
       if (entry.direction === "sent") {
         if (
@@ -1662,7 +1662,7 @@ export async function pageSubagents() {
         const sessionLines = [
           `## ${sessionId}`,
           "",
-          "**session**",
+          "**session**:",
           "",
           `- _task_: ${prompt ?? "none"}`,
           `- _read-only_: ${isReadOnly ? "yes" : "no"}`,
@@ -1671,7 +1671,7 @@ export async function pageSubagents() {
           `- _alive_: ${isAlive ? "yes" : "no"}`,
           `- _undelivered mail_: ${String(unreadMailCount)}`,
           "",
-          "**process**",
+          "**process**:",
           "",
         ];
         const processLines =
@@ -1884,9 +1884,9 @@ export function getSkillInput({
   return `# [lasso] Follow the skill below along with the provided context:
 
 ## [lasso] Skill metadata
-- **name**: ${matchedSkill.name}
-- **dir**: ${matchedSkill.dir}
-- **description**: ${matchedSkill.description}
+- name: ${matchedSkill.name}
+- dir: ${matchedSkill.dir}
+- description: ${matchedSkill.description}
 
 ## [lasso] Context
 ${normalizeNewline(commandContext, { count: 0 })}
