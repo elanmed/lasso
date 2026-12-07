@@ -1,15 +1,26 @@
+import { getShortId } from "./utils.ts";
 import { actions, getState } from "./state.ts";
 import { processDeps } from "./deps.ts";
+import {
+  print,
+  errorWithSpacing,
+  printForkHint,
+  streamingSupportedWithSpacing,
+} from "./printing.ts";
 import {
   deleteSessionRecord,
   hasSessionHistory,
   insertSession,
   listSavedSessions,
   listSessionRecords,
+  loadSessionHistory,
+  replaceSessionHistory,
   updateSessionHeartbeat,
+  type SavedSession,
+  type SessionHistory,
   type SessionRecord,
 } from "./storage.ts";
-import { printForkHint, streamingSupportedWithSpacing } from "./printing.ts";
+import { beginConversation, restoreConversation } from "./conversation.ts";
 import { stopAllProcesses } from "./supervisor.ts";
 
 const HEARTBEAT_INTERVAL_MS = 15_000;
@@ -49,27 +60,97 @@ export function registerSession(sessionId: string) {
   });
 }
 
-export function startSession(sessionId: string) {
+export function startSession() {
+  const { sessionId } = getState().session;
   registerSession(sessionId);
-  startSessionHeartbeat(sessionId);
+  startHeartbeat(sessionId);
+
+  process.once("exit", () => endSession({ isTyped: false, isExiting: true }));
 }
 
-export function beginSession({
-  sessionId,
-  startedAt,
+export function forkSession(sourceSessionId: string) {
+  const conversation = getState().conversation;
+  const history: SessionHistory | null =
+    sourceSessionId === getState().session.sessionId
+      ? {
+          messages: conversation.messages,
+          summaries: conversation.summaries,
+          transcript: conversation.transcript,
+        }
+      : loadSessionHistory(sourceSessionId);
+  if (history === null) {
+    errorWithSpacing(() => {
+      print.error(`No conversation found with session id: ${sourceSessionId}`);
+    });
+    return false;
+  }
+
+  switchTo({ history, forkedFromSessionId: sourceSessionId });
+  actions.usage.setRequestInputTokensStale(true);
+  return true;
+}
+
+export function startNewSession() {
+  switchTo({ history: null, forkedFromSessionId: null });
+}
+
+function switchTo({
+  history,
   forkedFromSessionId,
 }: {
-  sessionId: string;
-  startedAt: number;
+  history: SessionHistory | null;
   forkedFromSessionId: string | null;
 }) {
-  actions.session.setSessionId(sessionId);
-  actions.session.setStartedAt(startedAt);
-  actions.session.setForkedFromSessionId(forkedFromSessionId);
-  actions.session.setHasEnded(false);
-  actions.session.setSavedSessions(listSavedSessions() ?? []);
+  releaseSession();
+
+  const sessionId = getShortId();
+  const startedAt = Date.now();
+  if (history !== null) {
+    replaceSessionHistory({
+      sessionId,
+      startedAt,
+      messages: history.messages,
+      summaries: history.summaries,
+      transcript: history.transcript,
+    });
+  }
+
+  beginSession({
+    sessionId,
+    startedAt,
+    forkedFromSessionId,
+    savedSessions: listSavedSessions() ?? [],
+  });
   actions.usage.setModelUsageForSession({});
-  startSession(sessionId);
+  registerSession(sessionId);
+  startHeartbeat(sessionId);
+
+  if (history === null) beginConversation();
+  else restoreConversation(history);
+}
+
+export function endSession({
+  isTyped,
+  isExiting,
+}: {
+  isTyped: boolean;
+  isExiting: boolean;
+}) {
+  const { sessionId } = getState().session;
+  if (releaseSession() && isExiting && hasSessionHistory(sessionId) === true) {
+    streamingSupportedWithSpacing(isTyped, () => printForkHint());
+  }
+}
+
+function releaseSession() {
+  const { sessionId, hasEnded } = getState().session;
+  if (hasEnded) return false;
+
+  stopHeartbeat();
+  markSessionEnded();
+  deleteSessionRecord(sessionId);
+  stopAllProcesses();
+  return true;
 }
 
 export function listSessions(): SessionSummary[] | null {
@@ -101,40 +182,40 @@ export function toSessionSummary(
   };
 }
 
-export function startSessionHeartbeat(sessionId: string) {
-  const timer = setInterval(() => {
-    if (updateSessionHeartbeat(sessionId, Date.now())) return;
-
-    clearInterval(timer);
-    actions.session.setHeartbeatTimeout(null);
-  }, HEARTBEAT_INTERVAL_MS);
-  actions.session.setHeartbeatTimeout(timer);
-
-  return () => {
-    clearInterval(timer);
-    actions.session.setHeartbeatTimeout(null);
-  };
+function beginSession({
+  sessionId,
+  startedAt,
+  forkedFromSessionId,
+  savedSessions,
+}: {
+  sessionId: string;
+  startedAt: number;
+  forkedFromSessionId: string | null;
+  savedSessions: SavedSession[];
+}) {
+  actions.session.setSessionId(sessionId);
+  actions.session.setStartedAt(startedAt);
+  actions.session.setForkedFromSessionId(forkedFromSessionId);
+  actions.session.setHasEnded(false);
+  actions.session.setSavedSessions(savedSessions);
 }
 
-export function endSession({
-  isTyped,
-  isExiting,
-}: {
-  isTyped: boolean;
-  isExiting: boolean;
-}) {
-  const { sessionId, hasEnded, heartbeatTimeout } = getState().session;
-  if (hasEnded) return;
+function markSessionEnded() {
   actions.session.setHasEnded(true);
+  actions.session.setHeartbeatTimeout(null);
+}
 
-  if (heartbeatTimeout !== null) {
-    clearInterval(heartbeatTimeout);
-    actions.session.setHeartbeatTimeout(null);
-  }
-  deleteSessionRecord(sessionId);
-  stopAllProcesses();
+function startHeartbeat(sessionId: string) {
+  const timer = setInterval(() => {
+    if (updateSessionHeartbeat(sessionId, Date.now())) return;
+    stopHeartbeat();
+  }, HEARTBEAT_INTERVAL_MS);
+  actions.session.setHeartbeatTimeout(timer);
+}
 
-  if (isExiting && hasSessionHistory(sessionId) === true) {
-    streamingSupportedWithSpacing(isTyped, () => printForkHint());
-  }
+function stopHeartbeat() {
+  const { heartbeatTimeout } = getState().session;
+  if (heartbeatTimeout === null) return;
+  clearInterval(heartbeatTimeout);
+  actions.session.setHeartbeatTimeout(null);
 }

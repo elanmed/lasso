@@ -1,6 +1,7 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
+import { join } from "node:path";
 import { z } from "zod";
 import {
   launchSubagentToolSchema,
@@ -19,6 +20,7 @@ import {
   executeWebFetchJsonTool as executeWebFetchJsonToolImpl,
   loadSkillTool,
   createToolCallDiffer,
+  deleteExpiredWebpageFiles,
   presentToolCall,
 } from "./tools.ts";
 import { registerSession } from "./sessions.ts";
@@ -2242,5 +2244,50 @@ describe("diffAndCleanup error and empty output", () => {
       assert.deepStrictEqual(getWrites(), []);
       assert.deepStrictEqual(getState().conversation.toolEditDiffs, []);
     });
+  });
+});
+
+describe("deleteExpiredWebpageFiles", () => {
+  beforeEach(() => {
+    mock.restoreAll();
+    setupTestContext({ now: 1_000_000_000_000 });
+  });
+
+  it("returns early when the webpages directory does not exist", async () => {
+    await deleteExpiredWebpageFiles();
+    assert.strictEqual(testFs._dirs.has(getWebpagesDir()), false);
+  });
+
+  it("logs and returns when reading the webpages directory fails", async () => {
+    const webpagesDir = getWebpagesDir();
+    testFs._dirs.add(webpagesDir);
+    mock.method(fsDeps, "readdir", () => Promise.reject(new Error("EACCES")));
+    const writes = mockStdoutWrites();
+
+    await deleteExpiredWebpageFiles();
+
+    assert.deepStrictEqual(writes(), [
+      `${RED}‼ Failed to read ${webpagesDir}. Error: EACCES${RESET}\n`,
+    ]);
+  });
+
+  it("deletes expired markdown and keeps recent or non-markdown files", async () => {
+    const webpagesDir = getWebpagesDir();
+    testFs._dirs.add(webpagesDir);
+    const expiredPath = join(webpagesDir, "article-999900000000.md");
+    const recentPath = join(webpagesDir, "article-999990000000.md");
+    const otherExtensionPath = join(webpagesDir, "article-999900000000.html");
+    const invalidTimestampPath = join(webpagesDir, "article-not-a-time.md");
+    testFs._files.set(expiredPath, "expired");
+    testFs._files.set(recentPath, "recent");
+    testFs._files.set(otherExtensionPath, "html");
+    testFs._files.set(invalidTimestampPath, "invalid");
+
+    await deleteExpiredWebpageFiles();
+
+    assert.deepStrictEqual(
+      [...testFs._files.keys()],
+      [recentPath, otherExtensionPath, invalidTimestampPath],
+    );
   });
 });

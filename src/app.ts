@@ -43,7 +43,6 @@ import {
   printPromptFence,
   erasePromptFence,
 } from "./printing.ts";
-import { deleteExpiredWebpageFiles } from "./session.ts";
 import { exit } from "./exit.ts";
 import { deleteExpiredSessionHistory, listSavedSessions } from "./storage.ts";
 import { appendConversation } from "./conversation.ts";
@@ -54,6 +53,7 @@ import {
   getPrettyTokenUsage,
 } from "./usage.ts";
 import { getPrettyContextWindowUsage } from "./tokens.ts";
+import { deleteExpiredWebpageFiles } from "./tools.ts";
 import {
   contextFileSkillNamePrefix,
   shouldResolveSlashCommand,

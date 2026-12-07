@@ -1,15 +1,7 @@
 import { mailPrint } from "./printing.ts";
-import { endSession, startSession } from "./sessions.ts";
-import { getState } from "./state.ts";
 import { listNewMail, setLastReadMailId } from "./storage.ts";
 
 const POLL_INTERVAL_MS = 1_000;
-
-export function initInbox() {
-  startSession(getState().session.sessionId);
-
-  process.once("exit", () => endSession({ isTyped: false, isExiting: true }));
-}
 
 export function stageMail(sessionId: string) {
   const mail = listNewMail(sessionId);

@@ -7,7 +7,7 @@ import {
 import { printLargeContextOverheadWarning } from "./tokens.ts";
 import { initStdin, initStdout } from "./commands.ts";
 import { actions } from "./state.ts";
-import { initInbox } from "./inbox.ts";
+import { startSession } from "./sessions.ts";
 import { getMessageFromError } from "./utils.ts";
 import {
   fencePrint,
@@ -31,7 +31,7 @@ async function runInteractive() {
   printLargeContextOverheadWarning();
   actions.terminal.setIsInitializing(false);
 
-  initInbox();
+  startSession();
 
   let isFirstInput = true;
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition

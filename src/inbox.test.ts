@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { initInbox, stageMail, waitForMailBatch } from "./inbox.ts";
+import { stageMail, waitForMailBatch } from "./inbox.ts";
 import { sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
-import { listSessions, registerSession } from "./sessions.ts";
+import { registerSession } from "./sessions.ts";
 import {
   BLUE,
-  getParentMailBodies,
   GREY,
   mockClearInterval,
   mockFailingDatabase,
@@ -16,39 +15,7 @@ import {
   RED,
   RESET,
   setupTestContext,
-  testProcessEnv,
 } from "./test-helpers.ts";
-
-describe("initInbox", () => {
-  beforeEach(() => {
-    setupTestContext();
-  });
-
-  afterEach(() => {
-    mock.restoreAll();
-  });
-
-  it("registers the session without mailing its parent that it started", () => {
-    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
-
-    initInbox();
-
-    assert.deepStrictEqual(listSessions(), [
-      {
-        sessionId: "test-uuid",
-        cwd: "/test-cwd",
-        parentSessionId: "parent-session",
-        lastAliveAt: 0,
-        isAlive: true,
-        isSelf: true,
-        prompt: null,
-        isReadOnly: false,
-        unreadMailCount: 0,
-      },
-    ]);
-    assert.deepStrictEqual(getParentMailBodies("parent-session"), []);
-  });
-});
 
 describe("stageMail", () => {
   let database: DatabaseSync;

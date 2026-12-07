@@ -4,7 +4,8 @@ import { print } from "./printing.ts";
 import type { CliOptions } from "./cli.ts";
 import { initState } from "./app.ts";
 import { runTurn } from "./turn.ts";
-import { initInbox, waitForMailBatch } from "./inbox.ts";
+import { waitForMailBatch } from "./inbox.ts";
+import { startSession } from "./sessions.ts";
 import { exit } from "./exit.ts";
 
 const SIGTERM_EXIT_CODE = 143;
@@ -45,7 +46,7 @@ export async function runHeadlessAndExit(options: CliOptions): Promise<never> {
   actions.terminal.setIsHeadless(true);
   await initState();
   applyCliOptions(options);
-  initInbox();
+  startSession();
   if (options.mode === "listen") exitOnSigterm();
 
   const task = await readStdin();

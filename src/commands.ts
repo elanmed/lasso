@@ -24,7 +24,6 @@ import {
   type Option,
   bold,
 } from "./utils.ts";
-import { listSessions } from "./sessions.ts";
 import { listSubagents } from "./subagents.ts";
 import { listProcesses } from "./supervisor.ts";
 import {
@@ -65,7 +64,7 @@ import {
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
 import { appendConversation } from "./conversation.ts";
-import { forkSession, startNewSession } from "./session.ts";
+import { forkSession, listSessions, startNewSession } from "./sessions.ts";
 import { exit } from "./exit.ts";
 import { listSessionHistoriesWithPreviews } from "./storage.ts";
 import {
@@ -870,7 +869,7 @@ export function fork(args: string) {
       continue;
     }
     const leftSessionId = getState().session.sessionId;
-    const success = forkSession({ sourceSessionId: sessionId, isTyped: true });
+    const success = forkSession(sessionId);
     if (success) {
       print.doing("Forked session: ", { appendNewline: false });
       print.infoSubtle(
@@ -966,7 +965,7 @@ export function printTokens() {
 }
 
 export function newCommand() {
-  startNewSession({ isTyped: true });
+  startNewSession();
   print.doing("Started a new session: ", { appendNewline: false });
   print.infoSubtle(getState().session.sessionId);
   // the next api call only reports its token usage after it completes, so seeding with the

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { exit } from "./exit.ts";
 import { actions, getState } from "./state.ts";
-import { listSessions, startSession } from "./sessions.ts";
+import { listSessions, registerSession } from "./sessions.ts";
 import { startLoadingState } from "./printing.ts";
 import {
   makeFakeMcpClient,
@@ -73,7 +73,7 @@ describe("exit", () => {
         },
       }),
     );
-    startSession(getState().session.sessionId);
+    registerSession(getState().session.sessionId);
     setMcpClients({
       clients: {
         alpha: makeFakeMcpClient({

@@ -1,5 +1,5 @@
 import os from "node:os";
-import { extname, join } from "node:path";
+import { basename, extname, join } from "node:path";
 import TurndownService from "turndown";
 import { type FilePart, tool } from "ai";
 import { z } from "zod";
@@ -10,6 +10,7 @@ import {
   getMessageFromError,
   getTimeoutError,
   isAbortError,
+  tryCatch,
   tryCatchAsync,
   stringify,
   normalizeNewline,
@@ -1090,4 +1091,60 @@ export function getBaseAgentTools() {
 
 export function stringifyTools() {
   return stringify(getBaseAgentTools(), { space: 0 });
+}
+
+export async function deleteExpiredWebpageFiles() {
+  const webpagesDir = getWebpagesDir();
+  const webpagesDirExistsResult = tryCatch(() =>
+    fsDeps.existsSync(webpagesDir),
+  );
+  if (!webpagesDirExistsResult.ok) {
+    print.error(
+      `Failed to check if ${webpagesDir} exists. Error: ${getMessageFromError(webpagesDirExistsResult.error)}`,
+    );
+    return;
+  }
+  if (!webpagesDirExistsResult.value) return;
+
+  interface WebpageFileInfo {
+    absolutePath: string;
+    timestampMs: number;
+  }
+
+  const webpageFiles: WebpageFileInfo[] = [];
+  const readdirResult = await tryCatchAsync(fsDeps.readdir(webpagesDir));
+  if (!readdirResult.ok) {
+    print.error(
+      `Failed to read ${webpagesDir}. Error: ${getMessageFromError(readdirResult.error)}`,
+    );
+    return;
+  }
+  for (const name of readdirResult.value) {
+    const fullPath = join(webpagesDir, name);
+    const statResult = await tryCatchAsync(fsDeps.stat(fullPath));
+    if (!statResult.ok) continue;
+    if (!statResult.value.isFile()) continue;
+
+    const fileName = basename(name, extname(name));
+    const parts = fileName.split("-");
+    const lastPart = parts.at(-1);
+    if (lastPart === undefined) continue;
+
+    const timestampMs = Number(lastPart);
+    if (Number.isNaN(timestampMs)) continue;
+
+    if (extname(name) !== ".md") continue;
+
+    webpageFiles.push({
+      absolutePath: fullPath,
+      timestampMs,
+    });
+  }
+
+  for (const { absolutePath, timestampMs } of webpageFiles) {
+    const oneDay = 1_000 * 60 * 60 * 24;
+    if (timestampMs + oneDay < Date.now()) {
+      await tryCatchAsync(fsDeps.unlink(absolutePath));
+    }
+  }
 }
