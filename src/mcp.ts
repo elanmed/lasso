@@ -15,7 +15,7 @@ import {
 } from "./state.ts";
 import { mcpDeps } from "./deps.ts";
 import { type Mcp } from "./schemas.ts";
-import { print, successWithSpacing } from "./printing.ts";
+import { errorWithSpacing, print, successWithSpacing } from "./printing.ts";
 
 async function createMcpClient(config: Mcp): Promise<Option<MCPClient>> {
   switch (config.type) {
@@ -149,7 +149,7 @@ export function getMcpStr() {
 
 export function printMcps() {
   if (Object.keys(getState().mcp.clients).length === 0) {
-    successWithSpacing(() => print.warning("No available MCP servers"));
+    errorWithSpacing(() => print.warning("No available MCP servers"));
     return;
   }
 

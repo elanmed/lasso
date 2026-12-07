@@ -293,7 +293,6 @@ describe("printMcps", () => {
     it("prints that there are no available MCP servers when clients map is empty", () => {
       printMcps();
       assert.deepStrictEqual(getWrites(), [
-        "\n",
         `${YELLOW}▲ No available MCP servers${RESET}\n`,
         "\n",
       ]);
@@ -303,7 +302,6 @@ describe("printMcps", () => {
     it("surrounds the message with blank lines when isTyped is false", () => {
       printMcps();
       assert.deepStrictEqual(getWrites(), [
-        "\n",
         `${YELLOW}▲ No available MCP servers${RESET}\n`,
         "\n",
       ]);
@@ -313,7 +311,6 @@ describe("printMcps", () => {
       actions.abortControllers.setApiStream(new AbortController());
       printMcps();
       assert.deepStrictEqual(getWrites(), [
-        "\n",
         `${YELLOW}▲ No available MCP servers${RESET}\n`,
         "\n",
       ]);
