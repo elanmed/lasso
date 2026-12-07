@@ -3,1207 +3,762 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Architecture review for lasso</title>
+    <title>Architecture review for Lasso</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script type="module">
       import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
-      mermaid.initialize({
-        startOnLoad: true,
-        theme: "neutral",
-        securityLevel: "loose",
-        flowchart: { curve: "basis" },
-      });
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose", flowchart: { curve: "basis" } });
     </script>
     <style>
-      .seam {
-        stroke-dasharray: 4 4;
-      }
-      .deep {
-        background: linear-gradient(135deg, #0f172a, #1e293b);
-      }
-      .label {
-        font-size: 0.65rem;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-      }
-      .mermaid {
-        display: flex;
-        justify-content: center;
-      }
+      .seam { stroke-dasharray: 5 5; }
+      .deep { background: linear-gradient(140deg, #0f172a, #1e293b); }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .mermaid { font-size: 12px; }
+      .band { border-left-width: 3px; }
     </style>
   </head>
-  <body class="bg-stone-50 text-slate-900 font-sans antialiased">
-    <main class="max-w-5xl mx-auto px-6 py-12 space-y-14">
-      <header class="border-b border-slate-200 pb-8">
-        <p class="label text-slate-500">Architecture review</p>
-        <h1 class="font-serif text-4xl mt-2">lasso</h1>
-        <p class="text-slate-600 mt-2 font-mono text-sm">
-          2026-11-29 &middot; 7 candidates &middot; scoped to the hot spots of
-          the last 120 commits
+  <body class="bg-stone-50 text-slate-900 antialiased">
+    <main class="max-w-5xl mx-auto px-6 py-14 space-y-14">
+      <header class="space-y-5">
+        <div class="flex items-baseline justify-between flex-wrap gap-3">
+          <h1 class="font-serif text-4xl tracking-tight">Architecture review · Lasso</h1>
+          <span class="text-sm text-slate-500 mono">December 7, 2026</span>
+        </div>
+        <p class="text-slate-600 max-w-2xl">
+          Seven deepening opportunities, found by reading the hot spots of the last 200 commits:
+          <span class="mono text-sm">commands.ts</span> (54 touches), <span class="mono text-sm">app.ts</span> (38),
+          <span class="mono text-sm">printing.ts</span> (33), <span class="mono text-sm">tools.ts</span> (30),
+          <span class="mono text-sm">state.ts</span> (25).
         </p>
-        <ul class="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-xs text-slate-600">
-          <li class="flex items-center gap-2">
-            <span
-              class="inline-block w-5 h-3 border-2 border-slate-400 bg-white"
-            ></span>
-            module
-          </li>
-          <li class="flex items-center gap-2">
-            <span
-              class="inline-block w-5 h-0 border-t-2 border-dashed border-slate-400"
-            ></span>
-            seam
-          </li>
-          <li class="flex items-center gap-2">
-            <span class="inline-block w-5 h-0 border-t-2 border-red-600"></span>
-            leakage
-          </li>
-          <li class="flex items-center gap-2">
-            <span class="inline-block w-5 h-3 deep"></span> deep module
-          </li>
-        </ul>
-        <p class="mt-4 text-sm text-slate-500 max-w-2xl">
-          Churn concentrates in
-          <span class="font-mono text-xs">app.ts</span> (59 commits),
-          <span class="font-mono text-xs">commands.ts</span> (44),
-          <span class="font-mono text-xs">printing.ts</span> and
-          <span class="font-mono text-xs">state.ts</span> (22 each),
-          <span class="font-mono text-xs">tools.ts</span> (21). Those four paths
-          carry every candidate below.
-        </p>
+        <div class="flex flex-wrap items-center gap-x-6 gap-y-3 text-xs uppercase tracking-wider text-slate-500 border-t border-slate-200 pt-4">
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 border-2 border-slate-400 bg-white"></span> module</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-0 border-t-2 border-dashed border-slate-400"></span> seam</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-0 border-t-2 border-red-500"></span> leakage</span>
+          <span class="flex items-center gap-2"><span class="inline-block w-5 h-4 deep border border-slate-900"></span> deep module</span>
+        </div>
       </header>
 
       <section id="candidates" class="space-y-16">
-        <!-- ============ CANDIDATE 1 ============ -->
-        <article id="turn" class="scroll-mt-8">
-          <div class="flex items-start justify-between gap-4 flex-wrap">
-            <h2 class="font-serif text-2xl">
-              Deepen the turn into one Turn module
-            </h2>
-            <div class="flex gap-2">
-              <span
-                class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800"
-                >Strong</span
-              >
-              <span
-                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
-                >mock</span
-              >
+
+        <!-- ================= CANDIDATE 1 ================= -->
+        <article id="session-lifecycle" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-7 pt-7 pb-5 border-b border-slate-100 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">in-process</span>
             </div>
+            <h2 class="font-serif text-2xl tracking-tight">Give the Session lifecycle a module</h2>
+            <p class="mono text-xs text-slate-500 leading-relaxed">
+              src/session.ts:27-66 · src/sessions.ts:52-140 · src/inbox.ts:8-11 · src/conversation.ts:76-85 ·
+              src/state.ts:86-93 · src/storage.ts:replaceSessionHistory
+            </p>
           </div>
 
-          <p class="mt-3 font-mono text-xs text-slate-500">
-            src/app.ts:444&ndash;631 &middot; src/tools.ts:94&ndash;520,
-            508&ndash;904 &middot; src/state.ts:137&ndash;144 &middot;
-            src/test-helpers.ts:526&ndash;620
-          </p>
-
-          <div class="mt-6 grid md:grid-cols-2 gap-4">
-            <div class="rounded-lg border border-slate-200 bg-white p-4">
-              <p class="label text-slate-400 mb-2">
-                Before &mdash; the turn reaches into everywhere
-              </p>
-              <pre class="mermaid">
-flowchart LR
-  A["resolveApiCall<br/>one 188-line module"] --> B["tools.ts<br/>8 schemas re-parsed"]
-  A --> C["state<br/>6 abort slots"]
-  A --> D["session.syncSessionFile"]
-  A --> E["createToolCallDiffer"]
-  A --> F["printing.toolPrint"]
-  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
-  class B,C,D leak
-              </pre>
-            </div>
-            <div class="rounded-lg border border-slate-800 bg-slate-900 p-4">
-              <p class="label text-slate-400 mb-2">
-                After &mdash; task in, turn out
-              </p>
-              <pre class="mermaid">
-flowchart LR
-  U["index.ts / headless.ts"] --> T
-  subgraph T["Turn &mdash; runTurn(task) &rarr; TurnResult"]
-    M["model adapter<br/>(injected)"]:::inner
-    P["call presentation<br/>(owned by each Tool)"]:::inner
-    S["conversation append"]:::inner
-  end
-  classDef inner fill:#1e293b,stroke:#475569,color:#94a3b8;
-              </pre>
-            </div>
-          </div>
-
-          <p class="mt-5 text-sm">
-            <span class="font-semibold">Problem.</span> The turn&rsquo;s
-            interface is
-            <span class="font-mono text-xs"
-              >(userInput: string) =&gt; Promise&lt;string | null&gt;</span
-            >, but using it correctly also requires a live apiStream abort
-            controller, a prior reset of the tool edit diffs, the mutable
-            Conversation in global state, and an eight-case switch that
-            re-parses schemas
-            <span class="font-mono text-xs">tools.ts</span> already owns &mdash;
-            so a Tool&rsquo;s interface is split across two modules and two test
-            files.
-          </p>
-          <p class="mt-2 text-sm">
-            <span class="font-semibold">Solution.</span> One Turn module whose
-            interface is a value: a task in, one turn&rsquo;s messages,
-            transcript entries, usage and tool outcomes out, with the model call
-            injected as an adapter and each Tool carrying its own call
-            presentation.
-          </p>
-
-          <ul
-            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
-          >
-            <li>&bull; interface stops being ambient state</li>
-            <li>&bull; Tool gains one home, not two</li>
-            <li>&bull; tests call one function, not an SDK loop</li>
-            <li>&bull; delete the eight-case switch</li>
-            <li>&bull; 10 inline callback casts in app.test.ts go</li>
-            <li>&bull; compaction stops impersonating the turn</li>
-          </ul>
-
-          <div
-            class="mt-4 rounded border-l-4 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-          >
-            <span class="font-semibold">Related gap.</span> AGENTS.md points at
-            <span class="font-mono text-xs">ARCHITECTURE.md</span> for
-            &ldquo;the main loop, the
-            <span class="font-mono text-xs">null</span> vs
-            <span class="font-mono text-xs">""</span> return conventions, and
-            the abort controllers&rdquo; &mdash; that file does not exist. Those
-            are exactly the invariants this interface has to state.
-          </div>
-        </article>
-
-        <!-- ============ CANDIDATE 2 ============ -->
-        <article id="slash-commands" class="scroll-mt-8">
-          <div class="flex items-start justify-between gap-4 flex-wrap">
-            <h2 class="font-serif text-2xl">
-              One descriptor per Slash command
-            </h2>
-            <div class="flex gap-2">
-              <span
-                class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800"
-                >Strong</span
-              >
-              <span
-                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
-                >in-process</span
-              >
-            </div>
-          </div>
-
-          <p class="mt-3 font-mono text-xs text-slate-500">
-            src/commands.ts:95&ndash;121 &middot; :1580&ndash;1845 &middot;
-            :1951&ndash;2082 &middot; :1219&ndash;1255 &middot;
-            src/commands.test.ts
-          </p>
-
-          <div class="mt-6 grid md:grid-cols-2 gap-4">
-            <div class="rounded-lg border border-slate-200 bg-white p-4">
-              <p class="label text-slate-400 mb-3">
-                Before &mdash; 25 commands, 4 parallel enumerations
-              </p>
-              <div
-                class="grid grid-cols-4 gap-2 text-[10px] font-mono text-slate-600 leading-tight"
-              >
-                <div class="border border-slate-300 rounded p-2 bg-stone-50">
-                  <p class="label text-slate-400 mb-1">names</p>
-                  edit<br />editpage<br />history<br />clear<br />&hellip; 25
+          <div class="grid md:grid-cols-2 gap-6 px-7 py-6 bg-slate-50/60">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">Before · an ordered ritual with five owners</div>
+              <div class="relative pl-6 space-y-0 text-xs">
+                <div class="absolute left-[7px] top-2 bottom-2 w-px bg-slate-300 seam"></div>
+                <div class="relative pb-3">
+                  <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-400"></span>
+                  <div class="mono text-slate-700">endSession()</div>
+                  <div class="text-slate-400">sessions.ts — deregisters, kills processes, prints fork hint</div>
                 </div>
-                <div class="border border-slate-300 rounded p-2 bg-stone-50">
-                  <p class="label text-slate-400 mb-1">resolver</p>
-                  switch<br />case edit<br />case paste<br />case history<br />&hellip;
-                  25
+                <div class="relative pb-3">
+                  <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-400"></span>
+                  <div class="mono text-slate-700">getShortId() + replaceSessionHistory()</div>
+                  <div class="text-slate-400">session.ts → storage.ts — the copy, before anyone knows the id</div>
                 </div>
-                <div class="border border-slate-300 rounded p-2 bg-stone-50">
-                  <p class="label text-slate-400 mb-1">keymap</p>
-                  switch<br />case edit<br />case paste<br />case record<br />&hellip;
-                  25
+                <div class="relative pb-3">
+                  <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-400"></span>
+                  <div class="mono text-slate-700">beginSession()</div>
+                  <div class="text-slate-400">sessions.ts — 6 setters, then startSession() → heartbeat</div>
                 </div>
-                <div class="border border-slate-300 rounded p-2 bg-stone-50">
-                  <p class="label text-slate-400 mb-1">args</p>
-                  takesArgs<br />takesArgs<br />takesArgs<br />takesArgs<br />&hellip;
-                  25
+                <div class="relative pb-3">
+                  <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-400"></span>
+                  <div class="mono text-slate-700">restoreConversation()</div>
+                  <div class="text-slate-400">conversation.ts — a second module swaps the same identity</div>
+                </div>
+                <div class="relative pb-3">
+                  <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-400"></span>
+                  <div class="mono text-slate-700">setRequestInputTokensStale(true)</div>
+                  <div class="text-slate-400">state.ts — usage reseed, fifth owner</div>
+                </div>
+                <div class="relative">
+                  <span class="absolute -left-6 top-1 w-3.5 h-3.5 rounded-full bg-red-100 border-2 border-red-500"></span>
+                  <div class="mono text-red-700">startSession() — called by initInbox()</div>
+                  <div class="text-red-600">inbox.ts — the Mail module starts Sessions</div>
                 </div>
               </div>
-              <div
-                class="mt-3 flex items-center gap-2 text-[11px] text-red-700"
-              >
-                <svg width="100%" height="10">
-                  <line
-                    x1="0"
-                    y1="5"
-                    x2="100%"
-                    y2="5"
-                    stroke="#dc2626"
-                    stroke-width="2"
-                    stroke-dasharray="4 4"
-                  />
-                </svg>
-              </div>
-              <p class="text-[11px] text-red-700 font-semibold">
-                adding one command = 4 edits, 4 drift points
-              </p>
             </div>
 
-            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
-              <p class="label text-slate-400 mb-3">
-                After &mdash; one table, one row per command
-              </p>
-              <div
-                class="border-2 border-slate-800 rounded overflow-hidden text-[11px] font-mono"
-              >
-                <div
-                  class="grid grid-cols-4 bg-slate-900 text-slate-200 px-2 py-1"
-                >
-                  <span>command</span><span>takesArgs</span><span>run</span
-                  ><span>onKeymap</span>
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">After · one interface, ordering inside</div>
+              <div class="deep rounded-lg border border-slate-900 text-white p-5 h-[280px] flex flex-col">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-2">interface</div>
+                <div class="mono text-xs text-emerald-300 space-y-1">
+                  <div>start()</div>
+                  <div>fork(sourceSessionId)</div>
+                  <div>startNew()</div>
+                  <div>end({ isTyped, isExiting })</div>
+                  <div>list()</div>
                 </div>
-                <div
-                  class="grid grid-cols-4 px-2 py-1 border-t border-slate-200 bg-stone-50"
-                >
-                  <span>edit</span><span class="text-slate-400">false</span
-                  ><span class="text-slate-400">fn</span
-                  ><span class="text-slate-400">editor</span>
-                </div>
-                <div
-                  class="grid grid-cols-4 px-2 py-1 border-t border-slate-200"
-                >
-                  <span>history</span><span class="text-slate-400">false</span
-                  ><span class="text-slate-400">fn</span
-                  ><span class="text-slate-400">document</span>
-                </div>
-                <div
-                  class="grid grid-cols-4 px-2 py-1 border-t border-slate-200 bg-stone-50"
-                >
-                  <span>record</span><span class="text-slate-400">false</span
-                  ><span class="text-slate-400">fn</span
-                  ><span class="text-slate-400">record</span>
-                </div>
-                <div
-                  class="grid grid-cols-4 px-2 py-1 border-t border-slate-200 text-slate-400"
-                >
-                  <span>&hellip; 25</span><span></span><span></span
-                  ><span></span>
-                </div>
-              </div>
-              <p class="mt-3 text-[11px] text-emerald-700 font-semibold">
-                adding one command = one entry;
-                <span class="font-mono">satisfies never</span> keeps it
-                exhaustive
-              </p>
-            </div>
-          </div>
-
-          <p class="mt-5 text-sm">
-            <span class="font-semibold">Problem.</span> A Slash command is
-            enumerated four times &mdash; the name list, the resolver switch,
-            the keymap switch and the args check &mdash; so adding one means
-            four edits and two new test blocks, while 24 identical usage
-            prologues and 45 identical
-            <span class="font-mono text-xs"
-              >{ handled: true, inputFromCommand: null }</span
-            >
-            literals carry no behaviour at all.
-          </p>
-          <p class="mt-2 text-sm">
-            <span class="font-semibold">Solution.</span> A single descriptor
-            record keyed by command name, holding
-            <span class="font-mono text-xs">takesArgs</span>,
-            <span class="font-mono text-xs">run(input)</span> and its keymap
-            behaviour, so both switches become one lookup and the per-command
-            prologue disappears.
-          </p>
-
-          <ul
-            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
-          >
-            <li>&bull; leverage: one entry, N dispatch sites</li>
-            <li>&bull; locality: dispatch bugs in one table</li>
-            <li>&bull; ~300 lines of switch arms deleted</li>
-            <li>&bull; keymap and resolver cannot drift apart</li>
-            <li>&bull; dispatch tests become table-driven</li>
-            <li>&bull; new-command cost drops to one row</li>
-          </ul>
-        </article>
-
-        <!-- ============ CANDIDATE 3 ============ -->
-        <article id="conversation" class="scroll-mt-8">
-          <div class="flex items-start justify-between gap-4 flex-wrap">
-            <h2 class="font-serif text-2xl">Give the Conversation a module</h2>
-            <div class="flex gap-2">
-              <span
-                class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800"
-                >Strong</span
-              >
-              <span
-                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
-                >local-substitutable</span
-              >
-            </div>
-          </div>
-
-          <p class="mt-3 font-mono text-xs text-slate-500">
-            src/app.ts:633&ndash;912 &middot; src/session.ts:70&ndash;131
-            &middot; src/state.ts:288&ndash;298 &middot; 10 syncSessionFile call
-            sites
-          </p>
-
-          <div class="mt-6 grid md:grid-cols-2 gap-4">
-            <div class="rounded-lg border border-slate-200 bg-white p-4">
-              <p class="label text-slate-400 mb-2">
-                Before &mdash; one positional invariant, three homes
-              </p>
-              <svg viewBox="0 0 380 240" class="w-full">
-                <rect
-                  x="10"
-                  y="10"
-                  width="360"
-                  height="40"
-                  rx="4"
-                  fill="#f8fafc"
-                  stroke="#cbd5e1"
-                />
-                <text
-                  x="20"
-                  y="35"
-                  class="font-mono"
-                  font-size="11"
-                  fill="#475569"
-                >
-                  app.ts maybeCompact / splitMessagesToCompact
-                </text>
-                <rect
-                  x="10"
-                  y="90"
-                  width="170"
-                  height="40"
-                  rx="4"
-                  fill="#f8fafc"
-                  stroke="#cbd5e1"
-                />
-                <text
-                  x="20"
-                  y="115"
-                  font-size="11"
-                  fill="#475569"
-                  class="font-mono"
-                >
-                  session.ts syncSessionFile
-                </text>
-                <rect
-                  x="200"
-                  y="90"
-                  width="170"
-                  height="40"
-                  rx="4"
-                  fill="#f8fafc"
-                  stroke="#cbd5e1"
-                />
-                <text
-                  x="210"
-                  y="115"
-                  font-size="11"
-                  fill="#475569"
-                  class="font-mono"
-                >
-                  state.ts setMessages
-                </text>
-                <rect
-                  x="60"
-                  y="175"
-                  width="260"
-                  height="44"
-                  rx="4"
-                  fill="#fff5f5"
-                  stroke="#dc2626"
-                  stroke-width="2"
-                />
-                <text
-                  x="72"
-                  y="195"
-                  font-size="11"
-                  font-family="monospace"
-                  fill="#991b1b"
-                >
-                  messages.slice(summaries.length)
-                </text>
-                <text x="72" y="210" font-size="10" fill="#b91c1c">
-                  the offset is the API
-                </text>
-                <line
-                  x1="190"
-                  y1="50"
-                  x2="95"
-                  y2="90"
-                  stroke="#dc2626"
-                  stroke-width="2"
-                  stroke-dasharray="4 4"
-                />
-                <line
-                  x1="95"
-                  y1="130"
-                  x2="150"
-                  y2="175"
-                  stroke="#dc2626"
-                  stroke-width="2"
-                  stroke-dasharray="4 4"
-                />
-                <line
-                  x1="285"
-                  y1="130"
-                  x2="240"
-                  y2="175"
-                  stroke="#dc2626"
-                  stroke-width="2"
-                  stroke-dasharray="4 4"
-                />
-                <line
-                  x1="200"
-                  y1="50"
-                  x2="285"
-                  y2="90"
-                  stroke="#dc2626"
-                  stroke-width="2"
-                  stroke-dasharray="4 4"
-                />
-              </svg>
-            </div>
-            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
-              <p class="label text-slate-400 mb-2">
-                After &mdash; the invariant inside the module
-              </p>
-              <svg viewBox="0 0 380 240" class="w-full">
-                <rect
-                  x="70"
-                  y="20"
-                  width="240"
-                  height="200"
-                  rx="6"
-                  fill="#0f172a"
-                />
-                <text
-                  x="86"
-                  y="46"
-                  font-size="11"
-                  fill="#e2e8f0"
-                  class="font-mono"
-                >
-                  Conversation
-                </text>
-                <text
-                  x="86"
-                  y="70"
-                  font-size="10"
-                  fill="#94a3b8"
-                  class="font-mono"
-                >
-                  append(entry)
-                </text>
-                <text
-                  x="86"
-                  y="90"
-                  font-size="10"
-                  fill="#94a3b8"
-                  class="font-mono"
-                >
-                  compacted(summary)
-                </text>
-                <text
-                  x="86"
-                  y="110"
-                  font-size="10"
-                  fill="#94a3b8"
-                  class="font-mono"
-                >
-                  unsummarized()
-                </text>
-                <text
-                  x="86"
-                  y="130"
-                  font-size="10"
-                  fill="#94a3b8"
-                  class="font-mono"
-                >
-                  persist()
-                </text>
-                <rect
-                  x="86"
-                  y="150"
-                  width="208"
-                  height="56"
-                  rx="4"
-                  fill="#1e293b"
-                  stroke="#475569"
-                  stroke-dasharray="4 4"
-                />
-                <text
-                  x="96"
-                  y="168"
-                  font-size="10"
-                  fill="#64748b"
-                  class="font-mono"
-                >
-                  messages
-                </text>
-                <text
-                  x="96"
-                  y="184"
-                  font-size="10"
-                  fill="#64748b"
-                  class="font-mono"
-                >
-                  summaries
-                </text>
-                <text
-                  x="96"
-                  y="200"
-                  font-size="10"
-                  fill="#64748b"
-                  class="font-mono"
-                >
-                  transcript
-                </text>
-                <text
-                  x="10"
-                  y="230"
-                  font-size="10"
-                  fill="#64748b"
-                  class="font-mono"
-                >
-                  offset, ordering, and persistence are implementation
-                </text>
-              </svg>
-            </div>
-          </div>
-
-          <p class="mt-5 text-sm">
-            <span class="font-semibold">Problem.</span> &ldquo;<span
-              class="font-mono text-xs"
-              >messages[i]</span
-            >
-            below <span class="font-mono text-xs">summaries.length</span> is the
-            assistant projection of
-            <span class="font-mono text-xs">summaries[i]</span>&rdquo; is
-            enforced by index arithmetic in four places, and
-            <span class="font-mono text-xs">syncSessionFile</span> defaults its
-            arrays to global state &mdash; so a transcript-only append silently
-            rewrites the entire Conversation.
-          </p>
-          <p class="mt-2 text-sm">
-            <span class="font-semibold">Solution.</span> A Conversation value
-            that owns messages, summaries and Transcript persistence behind
-            append, compact, unsummarized and persist, so no caller can hand it
-            a mismatched array.
-          </p>
-
-          <ul
-            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
-          >
-            <li>&bull; Compaction's invariant in one module</li>
-            <li>&bull; one call mutates and persists</li>
-            <li>
-              &bull;
-              <span class="font-mono text-xs">unsummarizedMessages</span> field
-              disappears
-            </li>
-            <li>&bull; 870 lines of compaction tests get one value</li>
-            <li>&bull; 10 call sites stop pairing two calls</li>
-            <li>&bull; transcript can never clobber messages</li>
-          </ul>
-        </article>
-
-        <!-- ============ CANDIDATE 4 ============ -->
-        <article id="storage" class="scroll-mt-8">
-          <div class="flex items-start justify-between gap-4 flex-wrap">
-            <h2 class="font-serif text-2xl">
-              One storage module instead of three SQL owners
-            </h2>
-            <div class="flex gap-2">
-              <span
-                class="px-2 py-1 rounded text-xs font-semibold bg-emerald-100 text-emerald-800"
-                >Strong</span
-              >
-              <span
-                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
-                >local-substitutable</span
-              >
-            </div>
-          </div>
-
-          <p class="mt-3 font-mono text-xs text-slate-500">
-            src/db.ts &middot; src/mail.ts &middot; src/sessions.ts &middot;
-            src/usage.ts &middot; src/inbox.ts
-          </p>
-
-          <div class="mt-6 grid md:grid-cols-2 gap-4">
-            <div class="rounded-lg border border-slate-200 bg-white p-4">
-              <p class="label text-slate-400 mb-2">
-                Before &mdash; connection hidden, data not
-              </p>
-              <pre class="mermaid">
-flowchart TB
-  M["mail.ts<br/>6 statements"] --> DB[("db.ts<br/>connection only")]
-  S["sessions.ts<br/>4 statements"] --> DB
-  X["usage.ts<br/>3 statements"] --> DB
-  M -.->|"UPDATE sessions.last_read_id"| S
-  classDef leak stroke:#dc2626,stroke-width:2px,color:#991b1b;
-  class M,S leak
-              </pre>
-            </div>
-            <div class="rounded-lg border border-slate-800 bg-slate-900 p-4">
-              <p class="label text-slate-400 mb-2">
-                After &mdash; records at the seam
-              </p>
-              <pre class="mermaid">
-flowchart TB
-  M2["mail.ts"] --> ST
-  S2["sessions.ts"] --> ST
-  X2["usage.ts"] --> ST
-  subgraph ST["Storage &mdash; SessionRecord, MailMessage, UsageEntry"]
-    Q["one error mode<br/>one row mapping"]
-  end
-  ST --> DB2[("SQLite<br/>implementation")]
-  classDef inner fill:#1e293b,stroke:#475569,color:#94a3b8;
-  class Q inner
-              </pre>
-            </div>
-          </div>
-
-          <p class="mt-5 text-sm">
-            <span class="font-semibold">Problem.</span>
-            <span class="font-mono text-xs">db.ts</span> hides the connection
-            but not the data: fifteen prepared statements live in three modules
-            that each re-implement catch/print/null, and
-            <span class="font-mono text-xs">mail.ts</span> writes
-            <span class="font-mono text-xs">sessions.last_read_id</span> &mdash;
-            a column of the table
-            <span class="font-mono text-xs">sessions.ts</span> owns &mdash; so
-            understanding Mail or the Session registry means reading three
-            modules.
-          </p>
-          <p class="mt-2 text-sm">
-            <span class="font-semibold">Solution.</span> One storage module
-            whose interface is records and one documented error mode, leaving
-            the connection, schema and row shape as its implementation.
-          </p>
-
-          <ul
-            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
-          >
-            <li>&bull; the per-statement error tests become one</li>
-            <li>&bull; row mapping tested once, not thrice</li>
-            <li>&bull; Mail stops writing the registry's table</li>
-            <li>&bull; one place knows the schema</li>
-            <li>&bull; two recipient encodings collapse to one</li>
-            <li>
-              &bull; <span class="font-mono text-xs">usage.ts</span> joins the
-              null contract
-            </li>
-          </ul>
-
-          <div
-            class="mt-4 rounded border-l-4 border-amber-400 bg-amber-50 px-4 py-3 text-sm text-amber-900"
-          >
-            <span class="font-semibold">Deletion test.</span>
-            <span class="font-mono text-xs">db.ts</span> fails it &mdash;
-            deleting it would triple the schema and the singleton. The seam
-            belongs at records, not at one repository per concept.
-          </div>
-        </article>
-
-        <!-- ============ CANDIDATE 5 ============ -->
-        <article id="printing" class="scroll-mt-8">
-          <div class="flex items-start justify-between gap-4 flex-wrap">
-            <h2 class="font-serif text-2xl">
-              Split the output sink from the bat runner
-            </h2>
-            <div class="flex gap-2">
-              <span
-                class="px-2 py-1 rounded text-xs font-semibold bg-amber-100 text-amber-800"
-                >Worth exploring</span
-              >
-              <span
-                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
-                >in-process</span
-              >
-            </div>
-          </div>
-
-          <p class="mt-3 font-mono text-xs text-slate-500">
-            src/printing.ts (613 lines, 33 exports) &middot; 134 call sites
-            across 14 modules &middot; src/printing.test.ts (1,347 lines)
-          </p>
-
-          <div class="mt-6 grid md:grid-cols-2 gap-4">
-            <div class="rounded-lg border border-slate-200 bg-white p-4">
-              <p class="label text-slate-400 mb-2">
-                Before &mdash; six modules in one file
-              </p>
-              <div class="space-y-1">
-                <div
-                  class="h-8 border-l-4 border-slate-300 bg-stone-50 px-3 flex items-center justify-between text-[11px] font-mono text-slate-600"
-                >
-                  <span>text fitting</span
-                  ><span class="text-slate-400">:38&ndash;490</span>
-                </div>
-                <div
-                  class="h-8 border-l-4 border-slate-300 bg-stone-50 px-3 flex items-center justify-between text-[11px] font-mono text-slate-600"
-                >
-                  <span>output routing &middot; print</span
-                  ><span class="text-slate-400">:72&ndash;226</span>
-                </div>
-                <div
-                  class="h-8 border-l-4 border-slate-300 bg-stone-50 px-3 flex items-center justify-between text-[11px] font-mono text-slate-600"
-                >
-                  <span>spinner &amp; buffering</span
-                  ><span class="text-slate-400">:242&ndash;273</span>
-                </div>
-                <div
-                  class="h-8 border-l-4 border-slate-300 bg-stone-50 px-3 flex items-center justify-between text-[11px] font-mono text-slate-600"
-                >
-                  <span>performance loggers</span
-                  ><span class="text-slate-400">:145&ndash;224</span>
-                </div>
-                <div
-                  class="h-8 border-l-4 border-red-300 bg-red-50 px-3 flex items-center justify-between text-[11px] font-mono text-red-800"
-                >
-                  <span>temp files</span
-                  ><span class="text-red-600">:356&ndash;421</span>
-                </div>
-                <div
-                  class="h-8 border-l-4 border-red-300 bg-red-50 px-3 flex items-center justify-between text-[11px] font-mono text-red-800"
-                >
-                  <span>bat / delta / git diff</span
-                  ><span class="text-red-600">:423&ndash;613</span>
-                </div>
-              </div>
-              <p class="mt-3 text-[11px] text-red-700">
-                red bands are what tools.ts and commands.ts actually import
-                &mdash; nothing to do with formatting
-              </p>
-            </div>
-            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
-              <p class="label text-slate-400 mb-2">
-                After &mdash; two modules at two seams
-              </p>
-              <div class="space-y-3">
-                <div
-                  class="h-24 rounded border-2 border-slate-800 bg-slate-900 px-3 py-2 flex flex-col justify-center"
-                >
-                  <p class="text-[11px] font-mono text-slate-200">
-                    Output sink
-                  </p>
-                  <p class="text-[10px] text-slate-400 font-mono mt-1">
-                    created once per Session, passed where output happens
-                  </p>
-                  <p class="text-[10px] text-slate-500 font-mono">
-                    modes and buffering are implementation
-                  </p>
-                </div>
-                <div
-                  class="h-24 rounded border-2 border-slate-400 bg-white px-3 py-2 flex flex-col justify-center"
-                >
-                  <p class="text-[11px] font-mono text-slate-700">
-                    Process helpers
-                  </p>
-                  <p class="text-[10px] text-slate-500 font-mono mt-1">
-                    temp files, bat, delta, git diff
-                  </p>
-                  <p class="text-[10px] text-slate-500 font-mono">
-                    sit beside their callers
-                  </p>
-                </div>
-              </div>
-              <p class="mt-3 text-[11px] text-emerald-700">
-                tests use a fake sink instead of mocking the process stdout
-              </p>
-            </div>
-          </div>
-
-          <p class="mt-5 text-sm">
-            <span class="font-semibold">Problem.</span> Output cannot be
-            produced without owning the process stdout and a global mode
-            machine, so every test mocks stdout and asserts exact ANSI, while
-            277 lines of temp-file and bat helpers sit in the same file for no
-            reason but history.
-          </p>
-          <p class="mt-2 text-sm">
-            <span class="font-semibold">Solution.</span> Split the sink, created
-            once with its modes and passed as a value, from the process helpers
-            that live next to their callers.
-          </p>
-
-          <ul
-            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
-          >
-            <li>&bull; formatting tests need no global setup</li>
-            <li>&bull; routing tested against a fake sink</li>
-            <li>&bull; 8 dead performance-logger tests deleted</li>
-            <li>
-              &bull; <span class="font-mono text-xs">print</span> stops being a
-              singleton
-            </li>
-            <li>&bull; two adapters justify the sink seam</li>
-            <li>&bull; one file, one reason to change</li>
-          </ul>
-        </article>
-
-        <!-- ============ CANDIDATE 6 ============ -->
-        <article id="pages" class="scroll-mt-8">
-          <div class="flex items-start justify-between gap-4 flex-wrap">
-            <h2 class="font-serif text-2xl">Page functions return documents</h2>
-            <div class="flex gap-2">
-              <span
-                class="px-2 py-1 rounded text-xs font-semibold bg-amber-100 text-amber-800"
-                >Worth exploring</span
-              >
-              <span
-                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
-                >in-process</span
-              >
-            </div>
-          </div>
-
-          <p class="mt-3 font-mono text-xs text-slate-500">
-            src/commands.ts:172&ndash;814 (12 page functions + openWithPager)
-            &middot; src/commands.test.ts (133 pager-file assertions)
-          </p>
-
-          <div class="mt-6 grid md:grid-cols-2 gap-4">
-            <div class="rounded-lg border border-slate-200 bg-white p-4">
-              <p class="label text-slate-400 mb-3">
-                Before &mdash; twelve funnels, one invisible sink
-              </p>
-              <div class="grid grid-cols-4 gap-1 text-[10px] font-mono">
-                <div
-                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
-                >
-                  history
-                </div>
-                <div
-                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
-                >
-                  sessions
-                </div>
-                <div
-                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
-                >
-                  tools
-                </div>
-                <div
-                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
-                >
-                  skills
-                </div>
-              </div>
-              <div class="flex justify-center my-1">
-                <svg width="220" height="34">
-                  <line
-                    x1="20"
-                    y1="0"
-                    x2="110"
-                    y2="28"
-                    stroke="#94a3b8"
-                    stroke-width="1"
-                  />
-                  <line
-                    x1="80"
-                    y1="0"
-                    x2="110"
-                    y2="28"
-                    stroke="#94a3b8"
-                    stroke-width="1"
-                  />
-                  <line
-                    x1="140"
-                    y1="0"
-                    x2="110"
-                    y2="28"
-                    stroke="#94a3b8"
-                    stroke-width="1"
-                  />
-                  <line
-                    x1="200"
-                    y1="0"
-                    x2="110"
-                    y2="28"
-                    stroke="#94a3b8"
-                    stroke-width="1"
-                  />
-                </svg>
-              </div>
-              <div
-                class="border-2 border-red-500 bg-red-50 rounded p-2 text-center"
-              >
-                <p class="text-[11px] font-mono text-red-800">
-                  openWithPager &times; 16
-                </p>
-                <p class="text-[10px] text-red-700 mt-1">
-                  temp file is the only observable
-                </p>
-              </div>
-              <p class="mt-2 text-[10px] font-mono text-slate-500">
-                each also: warn-if-empty &middot; spacing &middot; isTyped
-              </p>
-            </div>
-            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
-              <p class="label text-slate-400 mb-3">
-                After &mdash; twelve returns, one dispatcher
-              </p>
-              <div class="grid grid-cols-4 gap-1 text-[10px] font-mono">
-                <div
-                  class="border border-slate-400 rounded bg-white p-1 text-center"
-                >
-                  &rarr; body
-                </div>
-                <div
-                  class="border border-slate-400 rounded bg-white p-1 text-center"
-                >
-                  &rarr; body
-                </div>
-                <div
-                  class="border border-slate-400 rounded bg-white p-1 text-center"
-                >
-                  &rarr; body
-                </div>
-                <div
-                  class="border border-slate-400 rounded bg-white p-1 text-center"
-                >
-                  &rarr; null
-                </div>
-              </div>
-              <div class="flex justify-center my-1">
-                <svg width="220" height="34">
-                  <line
-                    x1="20"
-                    y1="0"
-                    x2="110"
-                    y2="28"
-                    stroke="#0f172a"
-                    stroke-width="1.5"
-                  />
-                  <line
-                    x1="80"
-                    y1="0"
-                    x2="110"
-                    y2="28"
-                    stroke="#0f172a"
-                    stroke-width="1.5"
-                  />
-                  <line
-                    x1="140"
-                    y1="0"
-                    x2="110"
-                    y2="28"
-                    stroke="#0f172a"
-                    stroke-width="1.5"
-                  />
-                  <line
-                    x1="200"
-                    y1="0"
-                    x2="110"
-                    y2="28"
-                    stroke="#0f172a"
-                    stroke-width="1.5"
-                  />
-                </svg>
-              </div>
-              <div
-                class="border-2 border-slate-800 bg-slate-900 rounded p-2 text-center"
-              >
-                <p class="text-[11px] font-mono text-slate-200">dispatcher</p>
-                <p class="text-[10px] text-slate-400 mt-1">
-                  warn-vs-page &middot; spacing &middot; pager
-                </p>
-              </div>
-              <p class="mt-2 text-[10px] font-mono text-emerald-700">
-                tests assert the returned document
-              </p>
-            </div>
-          </div>
-
-          <p class="mt-5 text-sm">
-            <span class="font-semibold">Problem.</span> Every page function
-            fuses reading state, formatting markdown, the empty-state warning
-            and pager spawning behind
-            <span class="font-mono text-xs"
-              >async () =&gt; Promise&lt;void&gt;</span
-            >, so the only way to observe a document is the pager temp file, and
-            the presentation flag
-            <span class="font-mono text-xs">isTyped</span> is threaded through
-            ten signatures.
-          </p>
-          <p class="mt-2 text-sm">
-            <span class="font-semibold">Solution.</span> Page functions return
-            the document or nothing; one dispatcher owns the warning, the
-            spacing and the pager.
-          </p>
-
-          <ul
-            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
-          >
-            <li>&bull; 133 temp-file assertions become strings</li>
-            <li>&bull; warn/spacing matrix tested once</li>
-            <li>
-              &bull; <span class="font-mono text-xs">isTyped</span> threading
-              deleted
-            </li>
-            <li>&bull; lastresponse / lastmessage collapse</li>
-            <li>&bull; pager adapter sits with print</li>
-            <li>&bull; document rendering gains a seam</li>
-          </ul>
-        </article>
-
-        <!-- ============ CANDIDATE 7 ============ -->
-        <article id="reload" class="scroll-mt-8">
-          <div class="flex items-start justify-between gap-4 flex-wrap">
-            <h2 class="font-serif text-2xl">
-              A Reload module owns Session startup
-            </h2>
-            <div class="flex gap-2">
-              <span
-                class="px-2 py-1 rounded text-xs font-semibold bg-amber-100 text-amber-800"
-                >Worth exploring</span
-              >
-              <span
-                class="px-2 py-1 rounded text-xs bg-slate-100 text-slate-600 font-mono"
-                >in-process</span
-              >
-            </div>
-          </div>
-
-          <p class="mt-3 font-mono text-xs text-slate-500">
-            src/app.ts:123, :358&ndash;433 &middot;
-            src/commands.ts:2119&ndash;2133, :1499&ndash;1578 &middot;
-            src/headless.ts:22&ndash;35 &middot; src/index.ts:33&ndash;97
-          </p>
-
-          <div class="mt-6 grid md:grid-cols-2 gap-4">
-            <div class="rounded-lg border border-slate-200 bg-white p-4">
-              <p class="label text-slate-400 mb-2">
-                Before &mdash; the same step list, twice, relayed
-              </p>
-              <div class="border border-slate-300 rounded p-2 bg-stone-50">
-                <p class="font-mono text-[10px] text-slate-500 mb-1">
-                  initState
-                </p>
-                <div class="border border-slate-300 rounded p-1 bg-white ml-2">
-                  <p class="font-mono text-[10px] text-slate-500 mb-1">
-                    initStateRepeatable
-                  </p>
-                  <div
-                    class="border border-slate-200 rounded p-1 bg-stone-50 ml-2 text-[10px] font-mono text-slate-600"
-                  >
-                    config &middot; context &middot; skills &middot; mcp
-                    &middot; tokens &middot; temp paths
+                <div class="mt-5 pt-4 border-t border-slate-700/60 flex-1">
+                  <div class="text-[11px] uppercase tracking-wider text-slate-500 mb-2">implementation · one ordering</div>
+                  <div class="mono text-[11px] text-slate-500 leading-relaxed">
+                    registry row · heartbeat · history copy ·<br />
+                    conversation swap · usage reseed · process kill ·<br />
+                    exit listener · fork hint
                   </div>
                 </div>
-                <p class="font-mono text-[10px] text-red-700 mt-1 ml-2">
-                  + 12 lines that drifted
-                </p>
               </div>
-              <div class="mt-2 grid grid-cols-3 gap-1 text-[10px] font-mono">
-                <div
-                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
-                >
-                  fencePrint<br /><span class="text-slate-400">app</span>
-                </div>
-                <div
-                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
-                >
-                  fencePrint<br /><span class="text-slate-400">tools</span>
-                </div>
-                <div
-                  class="border border-slate-300 rounded bg-stone-50 p-1 text-center"
-                >
-                  fencePrint<br /><span class="text-slate-400">tests</span>
-                </div>
-              </div>
-              <p class="mt-2 text-[10px] font-mono text-red-700">
-                reloadState relayed 2119 &rarr; 1853 &rarr; 1510 (import cycle)
-              </p>
-            </div>
-            <div class="rounded-lg border-2 border-slate-800 bg-white p-4">
-              <p class="label text-slate-400 mb-2">
-                After &mdash; one ordered step list, one printer
-              </p>
-              <div class="rounded border-2 border-slate-800 bg-slate-900 p-3">
-                <p class="font-mono text-[11px] text-slate-200">
-                  initSession({ mode })
-                </p>
-                <div
-                  class="mt-2 space-y-1 text-[10px] font-mono text-slate-400"
-                >
-                  <p>1 config &rarr; 2 Context &rarr; 3 Skills</p>
-                  <p>4 mcp &rarr; 5 tokens &rarr; 6 temp paths</p>
-                  <p class="text-slate-500">
-                    implementation: one list, called twice
-                  </p>
-                </div>
-              </div>
-              <div
-                class="mt-2 border border-slate-400 rounded bg-white p-1 text-center text-[10px] font-mono text-slate-700"
-              >
-                one default fence printer, exported once
-              </div>
-              <p class="mt-2 text-[10px] font-mono text-emerald-700">
-                input loop leaves commands.ts &mdash; relay disappears
-              </p>
             </div>
           </div>
 
-          <p class="mt-5 text-sm">
-            <span class="font-semibold">Problem.</span> Reload is in the
-            glossary but has no module: the same ordered step list is written
-            twice with subtle drift, the fence printer is constructed three
-            times, and <span class="font-mono text-xs">reloadState</span> is
-            relayed through three hops purely to break an import cycle.
-          </p>
-          <p class="mt-2 text-sm">
-            <span class="font-semibold">Solution.</span> One
-            <span class="font-mono text-xs">initSession</span> owning the
-            ordered steps for both modes, one exported default printer, and the
-            stdin/keymap loop moved out of
-            <span class="font-mono text-xs">commands.ts</span>.
-          </p>
+          <div class="px-7 py-6 space-y-5">
+            <div class="grid md:grid-cols-2 gap-6">
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Problem</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  The switch ADR-0016 says happens “in one place” is a six-step ordered ritual spread over five modules, and
+                  <span class="mono">inbox.ts</span> — the Mail module — is one of the things that starts a Session.
+                </p>
+              </div>
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Solution</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  One Session module owns the whole switch: <span class="mono">start</span>, <span class="mono">fork</span>,
+                  <span class="mono">startNew</span>, <span class="mono">end</span>, <span class="mono">list</span>. The six
+                  setters on the session slice go private behind it.
+                </p>
+              </div>
+            </div>
+            <div>
+              <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-2">Wins</h3>
+              <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1.5 text-sm text-slate-700 list-disc list-inside">
+                <li>locality: the ordering exists once</li>
+                <li>leverage: four callers, one switch</li>
+                <li>Mail stops starting Sessions</li>
+                <li>half-switched state becomes unreachable</li>
+                <li>tests hit one interface, not five slices</li>
+                <li>session + sessions + inbox tests merge</li>
+              </ul>
+            </div>
+            <div class="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900">
+              <span class="font-semibold">No ADR conflict — the code drifted from ADR-0016.</span>
+              It claims “<span class="italic">`endSession` and `beginSession` … sitting together in the session registry module, so `exitSession` becomes “end the Session, then exit”</span>”.
+              ADR-0017’s fork path then returned the ordering to its caller.
+            </div>
+          </div>
+        </article>
 
-          <ul
-            class="mt-4 grid sm:grid-cols-2 gap-x-6 gap-y-1 text-sm text-slate-700"
-          >
-            <li>&bull; Reload becomes one tested step list</li>
-            <li>&bull; three printer constructions deleted</li>
-            <li>&bull; initState vs Repeatable indistinguishable</li>
-            <li>&bull; startup ordering hazard gone</li>
-            <li>&bull; commands.ts sheds 770 lines</li>
-            <li>&bull; one place answers &ldquo;what is a Session?&rdquo;</li>
-          </ul>
+        <!-- ================= CANDIDATE 2 ================= -->
+        <article id="process-exit" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-7 pt-7 pb-5 border-b border-slate-100 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl tracking-tight">One process-exit module, four exits</h2>
+            <p class="mono text-xs text-slate-500 leading-relaxed">
+              src/app.ts:687-701 · src/index.ts:88-99 · src/headless.ts:28-31 · src/commands.ts:1970 · src/inbox.ts:10
+            </p>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-6 px-7 py-6 bg-slate-50/60">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">Before · four exits, four orders</div>
+              <div class="grid grid-cols-4 gap-1.5 text-[10px] mono">
+                <div class="text-center text-slate-500 pb-1">exitSession</div>
+                <div class="text-center text-slate-500 pb-1">main.catch</div>
+                <div class="text-center text-slate-500 pb-1">exitProcess</div>
+                <div class="text-center text-slate-500 pb-1">SIGINT</div>
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">spinner</div>
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">spinner</div>
+                <div class="band border-slate-300 bg-slate-100 text-slate-400 px-1 py-1.5 text-center">—</div>
+                <div class="band border-slate-300 bg-slate-100 text-slate-400 px-1 py-1.5 text-center">—</div>
+
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">rl.close</div>
+                <div class="band border-slate-300 bg-slate-100 text-slate-400 px-1 py-1.5 text-center">—</div>
+                <div class="band border-slate-300 bg-slate-100 text-slate-400 px-1 py-1.5 text-center">—</div>
+                <div class="band border-slate-300 bg-slate-100 text-slate-400 px-1 py-1.5 text-center">—</div>
+
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">endSess</div>
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">endSess</div>
+                <div class="band border-amber-400 bg-amber-50 text-amber-800 px-1 py-1.5 text-center">listener</div>
+                <div class="band border-amber-400 bg-amber-50 text-amber-800 px-1 py-1.5 text-center">listener</div>
+
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">mcp</div>
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">mcp</div>
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">mcp</div>
+                <div class="band border-red-500 bg-red-50 text-red-700 px-1 py-1.5 text-center">skip</div>
+
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">print</div>
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">print</div>
+                <div class="band border-red-500 bg-red-50 text-red-700 px-1 py-1.5 text-center">skip</div>
+                <div class="band border-red-500 bg-red-50 text-red-700 px-1 py-1.5 text-center">skip</div>
+
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">exit 0</div>
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">exit 1</div>
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">exit n</div>
+                <div class="band border-emerald-500 bg-emerald-50 text-emerald-900 px-1 py-1.5 text-center">exit 130</div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                mcp close blocks are byte-identical in three places; ctrl-c before the first prompt leaves every server open.
+              </p>
+            </div>
+
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">After · one band</div>
+              <div class="deep rounded-lg border border-slate-900 text-white p-5 h-[280px] flex flex-col">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-2">interface</div>
+                <div class="mono text-xs text-emerald-300">exit({ code, isTyped })</div>
+                <div class="mt-5 pt-4 border-t border-slate-700/60 flex-1 space-y-2">
+                  <div class="text-[11px] uppercase tracking-wider text-slate-500">implementation · the one order</div>
+                  <div class="mono text-[11px] text-slate-500 leading-relaxed">
+                    stop spinner → close readline → end Session →<br />
+                    close every MCP server, print each failure →<br />
+                    process.exit(code)
+                  </div>
+                  <div class="text-[11px] text-slate-500 pt-2">
+                    four callers, four codes, one sequence
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-7 py-6 space-y-5">
+            <div class="grid md:grid-cols-2 gap-6">
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Problem</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  Leaving the process is a five-step sequence written four times, and the two shortest copies skip steps
+                  rather than inherit them — so a ctrl-c during initialization exits with every MCP server still connected.
+                </p>
+              </div>
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Solution</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  One exit module whose only interface is <span class="mono">exit({ code, isTyped })</span>. The exit
+                  listener in <span class="mono">inbox.ts</span> stays as the last-resort backstop, not as the only path.
+                </p>
+              </div>
+            </div>
+            <div>
+              <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-2">Wins</h3>
+              <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1.5 text-sm text-slate-700 list-disc list-inside">
+                <li>locality: the shutdown order lives once</li>
+                <li>leverage: 4 exits, 1 call</li>
+                <li>no path can skip the MCP close</li>
+                <li>delete 2 duplicated print loops</li>
+                <li>one shutdown test, not four</li>
+                <li>exit codes stay a parameter</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- ================= CANDIDATE 3 ================= -->
+        <article id="commands-split" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-7 pt-7 pb-5 border-b border-slate-100 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl tracking-tight">Drain the seven modules inside commands.ts</h2>
+            <p class="mono text-xs text-slate-500 leading-relaxed">
+              src/commands.ts:1-2374 · 60 exports · imports 18 of the 21 production modules
+            </p>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-6 px-7 py-6 bg-slate-50/60">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">Before · one module, seven jobs</div>
+              <div class="border-2 border-slate-400 bg-white rounded-lg overflow-hidden h-[280px] flex flex-col">
+                <div class="bg-slate-200 px-3 py-1.5 text-[10px] uppercase tracking-wider text-slate-600 border-b border-slate-400 whole">
+                  commands.ts · interface = 60 exports
+                </div>
+                <div class="flex-1 grid grid-rows-7 text-[10px] mono">
+                  <div class="px-3 flex items-center justify-between border-b border-slate-100"><span>slash table</span><span class="text-slate-400">93-486</span></div>
+                  <div class="px-3 flex items-center justify-between border-b border-slate-100"><span>pager + editor spawn</span><span class="text-slate-400">538-736</span></div>
+                  <div class="px-3 flex items-center justify-between border-b border-slate-100"><span>19 view renderers</span><span class="text-slate-400">737-1700</span></div>
+                  <div class="px-3 flex items-center justify-between border-b border-slate-100"><span>recording + transcription</span><span class="text-slate-400">1247-1462</span></div>
+                  <div class="px-3 flex items-center justify-between border-b border-slate-100"><span>custom commands + skills</span><span class="text-slate-400">1703-1898</span></div>
+                  <div class="px-3 flex items-center justify-between border-b border-slate-100"><span>ANSI terminal signals</span><span class="text-slate-400">1899-2110</span></div>
+                  <div class="px-3 flex items-center justify-between"><span>reload + dispatch</span><span class="text-slate-400">2112-2374</span></div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">After · four modules, one thin dispatcher</div>
+              <div class="h-[280px] flex flex-col gap-2 text-[10px] mono">
+                <div class="border-2 border-slate-400 rounded-lg bg-white p-2.5">
+                  <div class="uppercase tracking-wider text-slate-500 text-[9px] mb-1">above the seam</div>
+                  <div>commands.ts — slash table, keypress, dispatch</div>
+                </div>
+                <div class="text-center text-slate-300">▲</div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="border border-slate-300 rounded-lg bg-white p-2.5">
+                    <div class="uppercase tracking-wider text-slate-500 text-[9px] mb-1">views</div>
+                    <div class="text-slate-600">19 renderers → markdown + pager call</div>
+                  </div>
+                  <div class="border border-slate-300 rounded-lg bg-white p-2.5">
+                    <div class="uppercase tracking-wider text-slate-500 text-[9px] mb-1">capture</div>
+                    <div class="text-slate-600">editor, clipboard, recorder, transcription</div>
+                  </div>
+                </div>
+                <div class="grid grid-cols-2 gap-2">
+                  <div class="border border-slate-300 rounded-lg bg-white p-2.5">
+                    <div class="uppercase tracking-wider text-slate-500 text-[9px] mb-1">pager</div>
+                    <div class="text-slate-600">openWithPager, bat/less selection, temp file</div>
+                  </div>
+                  <div class="border border-slate-300 rounded-lg bg-white p-2.5">
+                    <div class="uppercase tracking-wider text-slate-500 text-[9px] mb-1">terminal</div>
+                    <div class="text-slate-600">raw mode, muted stdout, SIGINT/SIGTSTP</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-7 py-6 space-y-5">
+            <div class="grid md:grid-cols-2 gap-6">
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Problem</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  One file holds seven unrelated jobs behind a 60-export interface, so every slice of it drags the other
+                  six into a test, and 5,655 lines of “input commands” tests stand in for the seams that would let them
+                  be tested directly.
+                </p>
+              </div>
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Solution</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  Put the pager, the terminal capture (editor, clipboard, recorder) and the ANSI signal wiring below the
+                  slash-command table as their own modules. The table then sits on top, as ADR-0004 wanted.
+                </p>
+              </div>
+            </div>
+            <div>
+              <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-2">Wins</h3>
+              <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1.5 text-sm text-slate-700 list-disc list-inside">
+                <li>interface shrinks from 60 exports</li>
+                <li>the table gets the seam ADR-0004 wanted</li>
+                <li>pager tested without spawning a command</li>
+                <li>capture tested without the slash table</li>
+                <li>locality: one job per file</li>
+                <li>the cycle ADR-0004 named disappears</li>
+              </ul>
+            </div>
+            <div class="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900">
+              <span class="font-semibold">Contradicts ADR-0004 — and its own reason is the argument for reopening it.</span>
+              It rejected a separate <span class="mono">src/slash-commands.ts</span> because “<span class="italic">every helper the arms call … is defined in `commands.ts`, so the table would either drag them along or import back from `commands.ts` and create a cycle</span>”.
+              Give the helpers their own module and the table splits cleanly. The descriptor table itself is untouched.
+            </div>
+          </div>
+        </article>
+
+        <!-- ================= CANDIDATE 4 ================= -->
+        <article id="session-row" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-7 pt-7 pb-5 border-b border-slate-100 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="text-xs uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl tracking-tight">Make the Session row render in one place</h2>
+            <p class="mono text-xs text-slate-500 leading-relaxed">
+              src/sessions.ts:88-105 · src/subagents.ts:26-52 · src/commands.ts:1594-1638, 1640-1701 · src/tools.ts:849-870
+            </p>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-6 px-7 py-6 bg-slate-50/60">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">Before · one row shape, three renderings</div>
+              <div class="rounded-lg border border-slate-200 bg-white p-3 h-[280px]">
+                <pre class="mermaid">
+flowchart TD
+  R["SessionSummary<br/>sessions.ts"] --> T["list_sessions<br/>stringify → JSON"]
+  R --> L["/sessions<br/>markdown, pretty date"]
+  R --> S["/subagents<br/>markdown, time-ago"]
+  S -.drift.-> L
+  T -.field order.-> L
+  classDef leak stroke:#dc2626,stroke-width:2px,color:#dc2626;
+  class S,L leak
+                </pre>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">After · the row renders itself</div>
+              <div class="deep rounded-lg border border-slate-900 text-white p-5 h-[280px] flex flex-col">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-2">interface</div>
+                <div class="mono text-xs text-emerald-300 space-y-1">
+                  <div>renderSessionRow(summary) → string</div>
+                  <div>renderProcessBlock(process) → string</div>
+                </div>
+                <div class="mt-5 pt-4 border-t border-slate-700/60 flex-1 space-y-2">
+                  <div class="text-[11px] uppercase tracking-wider text-slate-500">implementation</div>
+                  <div class="mono text-[11px] text-slate-500 leading-relaxed">
+                    labels · ordering · date format · emptiness ·<br />
+                    task/read-only/cwd/heartbeat/alive/mail lines
+                  </div>
+                  <div class="text-[11px] text-slate-500 pt-2">
+                    /sessions and /subagents differ by one block
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-7 py-6 space-y-5">
+            <div class="grid md:grid-cols-2 gap-6">
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Problem</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  The same nine fields are laid out twice by hand, and the copies already disagree: one prints the parent
+                  and a pretty date, the other drops the parent and prints a time-ago.
+                </p>
+              </div>
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Solution</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  A row renderer beside <span class="mono">toSessionSummary</span>; each view becomes a heading plus that
+                  row plus the process block. The model-facing JSON stays a separate adapter over the same shape.
+                </p>
+              </div>
+            </div>
+            <div>
+              <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-2">Wins</h3>
+              <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1.5 text-sm text-slate-700 list-disc list-inside">
+                <li>leverage: one row, two views</li>
+                <li>label drift becomes impossible</li>
+                <li>row rendering tested without a pager</li>
+                <li>a new field is one edit</li>
+                <li>views shrink to heading + block</li>
+              </ul>
+            </div>
+            <div class="rounded-lg bg-amber-50 border border-amber-200 px-4 py-3 text-sm text-amber-900">
+              <span class="font-semibold">ADR-0013 already promises this.</span>
+              “<span class="italic">`/subagents` and `/sessions` differ only by scope and the joined process block</span>” —
+              today they differ in labels, in date format and in whether the parent is shown.
+            </div>
+          </div>
+        </article>
+
+        <!-- ================= CANDIDATE 5 ================= -->
+        <article id="startup" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-7 pt-7 pb-5 border-b border-slate-100 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="text-xs uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl tracking-tight">One startup sequence, told once</h2>
+            <p class="mono text-xs text-slate-500 leading-relaxed">
+              src/app.ts:299-309 (initStateRepeatable) · src/app.ts:331-368 (initState)
+            </p>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-6 px-7 py-6 bg-slate-50/60">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">Before · two lists that drifted</div>
+              <div class="grid grid-cols-2 gap-3 text-[11px] mono h-[280px]">
+                <div class="rounded-lg border border-slate-300 bg-white p-3">
+                  <div class="text-[9px] uppercase tracking-wider text-slate-400 mb-2">initState · launch</div>
+                  <div class="space-y-1 text-slate-700">
+                    <div>purgeExpiredMail</div>
+                    <div>initTempFilePaths</div>
+                    <div>onEditorReady</div>
+                    <div class="text-emerald-700">initBatAvailable</div>
+                    <div class="text-emerald-700">deleteExpiredWebpageFiles</div>
+                    <div>initMcpState</div>
+                    <div>initStateFromFs</div>
+                  </div>
+                </div>
+                <div class="rounded-lg border border-slate-300 bg-white p-3">
+                  <div class="text-[9px] uppercase tracking-wider text-slate-400 mb-2">initStateRepeatable · /reload</div>
+                  <div class="space-y-1 text-slate-400">
+                    <div>—</div>
+                    <div>—</div>
+                    <div>—</div>
+                    <div class="text-red-600 line-through">initBatAvailable</div>
+                    <div class="text-red-600 line-through">deleteExpiredWebpageFiles</div>
+                    <div>initMcpState</div>
+                    <div>initStateFromFs</div>
+                  </div>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-500 mt-3">
+                a machine without <span class="mono">bat</span> that installs it keeps the startup warning until relaunch
+              </p>
+            </div>
+
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">After · one declared step list</div>
+              <div class="rounded-lg border border-slate-300 bg-white p-4 h-[280px] flex flex-col">
+                <div class="mono text-[11px] text-slate-500 mb-3">init({ scope: "once" | "every" })</div>
+                <div class="flex-1 space-y-1 text-[11px] mono">
+                  <div class="flex justify-between border-b border-slate-100 pb-1"><span class="text-slate-700">purgeExpiredMail</span><span class="text-[9px] uppercase tracking-wider text-slate-400">once</span></div>
+                  <div class="flex justify-between border-b border-slate-100 pb-1"><span class="text-slate-700">initTempFilePaths</span><span class="text-[9px] uppercase tracking-wider text-slate-400">once</span></div>
+                  <div class="flex justify-between border-b border-slate-100 pb-1"><span class="text-slate-700">initBatAvailable</span><span class="text-[9px] uppercase tracking-wider text-slate-400">every</span></div>
+                  <div class="flex justify-between border-b border-slate-100 pb-1"><span class="text-slate-700">deleteExpiredWebpageFiles</span><span class="text-[9px] uppercase tracking-wider text-slate-400">every</span></div>
+                  <div class="flex justify-between border-b border-slate-100 pb-1"><span class="text-slate-700">initMcpState</span><span class="text-[9px] uppercase tracking-wider text-slate-400">every</span></div>
+                  <div class="flex justify-between"><span class="text-slate-700">initStateFromFs</span><span class="text-[9px] uppercase tracking-wider text-slate-400">every</span></div>
+                </div>
+                <div class="text-[11px] text-slate-500 pt-3">one list, one reload path</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-7 py-6 space-y-5">
+            <div class="grid md:grid-cols-2 gap-6">
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Problem</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  Two functions each spell out the startup steps, and the shorter one silently omits two of them, so
+                  <span class="mono">/reload</span> is not a repeat of launch.
+                </p>
+              </div>
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Solution</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  One ordered step list, each step marked once-or-every; launch runs all of it, Reload runs the repeatable
+                  ones. Adding a startup step becomes one edit.
+                </p>
+              </div>
+            </div>
+            <div>
+              <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-2">Wins</h3>
+              <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1.5 text-sm text-slate-700 list-disc list-inside">
+                <li>leverage: Reload is launch minus the once-steps</li>
+                <li>locality: one step list</li>
+                <li>drift becomes a compile-visible tag</li>
+                <li>init tests lose the duplicate setup</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- ================= CANDIDATE 6 ================= -->
+        <article id="input-intake" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-7 pt-7 pb-5 border-b border-slate-100 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-200 text-slate-700">Speculative</span>
+              <span class="text-xs uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl tracking-tight">One intake module decides what a line is</h2>
+            <p class="mono text-xs text-slate-500 leading-relaxed">
+              src/app.ts:388-462, 473, 591 · src/commands.ts:1747-1781
+            </p>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-6 px-7 py-6 bg-slate-50/60">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">Before · the same question, three askers</div>
+              <div class="rounded-lg border border-slate-200 bg-white p-3 h-[280px]">
+                <pre class="mermaid">
+flowchart TD
+  Q["message queue line<br/>app.ts:423"] -->|forceKnownCommand: true| C["shouldResolveSlashCommand<br/>commands.ts"]
+  E["editor input<br/>app.ts:473"] -->|forceKnownCommand: true| C
+  P["prompt answer<br/>app.ts:591"] -->|forceKnownCommand: false| C
+  P --> X["shouldExecuteUserInput<br/>app.ts:682"]
+  C --> D["resolveSlashCommand"]
+  X --> S["shell escape"]
+                </pre>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">After · one classification</div>
+              <div class="deep rounded-lg border border-slate-900 text-white p-5 h-[280px] flex flex-col">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-2">interface</div>
+                <div class="mono text-xs text-emerald-300">intake(rawInput) →<br/>&nbsp;&nbsp;slash | shell | model | empty</div>
+                <div class="mt-5 pt-4 border-t border-slate-700/60 flex-1 space-y-2">
+                  <div class="text-[11px] uppercase tracking-wider text-slate-500">implementation</div>
+                  <div class="mono text-[11px] text-slate-500 leading-relaxed">
+                    the slash test · the bang test · multiline rule ·<br />
+                    the known-name test that varies by caller ·<br />
+                    the dispatch each kind implies
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-7 py-6 space-y-5">
+            <div class="grid md:grid-cols-2 gap-6">
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Problem</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  What a line of input <em>is</em> gets decided in two modules by three call sites, one of which passes a
+                  flag that changes the answer for the same text.
+                </p>
+              </div>
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Solution</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  One intake module returns the kind and the dispatch; the known-name rule becomes a property of the place
+                  the line arrived from, not a boolean the caller supplies.
+                </p>
+              </div>
+            </div>
+            <div>
+              <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-2">Wins</h3>
+              <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1.5 text-sm text-slate-700 list-disc list-inside">
+                <li>leverage: one decision, all entries</li>
+                <li>the flag stops being a parameter</li>
+                <li>queue and prompt tested the same way</li>
+                <li>locality: the rules sit together</li>
+              </ul>
+            </div>
+          </div>
+        </article>
+
+        <!-- ================= CANDIDATE 7 ================= -->
+        <article id="config-resolution" class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="px-7 pt-7 pb-5 border-b border-slate-100 space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-xs font-semibold uppercase tracking-wider px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="text-xs uppercase tracking-wider px-2.5 py-1 rounded-full bg-slate-100 text-slate-600">in-process</span>
+            </div>
+            <h2 class="font-serif text-2xl tracking-tight">Make config resolution a value, not a mutation</h2>
+            <p class="mono text-xs text-slate-500 leading-relaxed">
+              src/config.ts:221-405 · initStateFromConfig · src/app.ts:331-368
+            </p>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-6 px-7 py-6 bg-slate-50/60">
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">Before · the answer only exists as 24 writes</div>
+              <div class="border-2 border-slate-400 rounded-lg bg-white h-[280px] flex flex-col overflow-hidden">
+                <div class="bg-slate-200 px-3 py-1.5 text-[10px] uppercase tracking-wider text-slate-600 border-b border-slate-400 mono">
+                  initStateFromConfig({ local, global }) → void
+                </div>
+                <div class="flex-1 p-3 space-y-1.5 text-[10px] mono text-slate-500">
+                  <div class="flex gap-2"><span class="text-slate-700">??</span><span class="text-slate-400">merge</span><span class="ml-auto text-slate-300">×35</span></div>
+                  <div class="flex gap-2"><span class="text-slate-700">actions.config.set*</span><span class="ml-auto text-slate-300">×24</span></div>
+                  <div class="flex gap-2"><span class="text-slate-700">appendConfigWarning</span><span class="ml-auto text-slate-300">×8</span></div>
+                  <div class="pt-2 border-t border-slate-100 text-slate-400 leading-relaxed">
+                    the rules that matter — subagent fallback, no-price disables the usage limit,
+                    keymap uniqueness, required baseURL — are buried between the merges
+                  </div>
+                  <div class="pt-2 text-red-600">a question about the config cannot be asked without mutating the process</div>
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-3">After · one object out</div>
+              <div class="deep rounded-lg border border-slate-900 text-white p-5 h-[280px] flex flex-col">
+                <div class="text-[11px] uppercase tracking-wider text-slate-400 mb-2">interface</div>
+                <div class="mono text-xs text-emerald-300 leading-relaxed">
+                  resolveConfig(defaults, global, local) →<br />
+                  &nbsp;&nbsp;{ config, errors, warnings }
+                </div>
+                <div class="mt-5 pt-4 border-t border-slate-700/60 flex-1 space-y-2">
+                  <div class="text-[11px] uppercase tracking-wider text-slate-500">implementation</div>
+                  <div class="mono text-[11px] text-slate-500 leading-relaxed">
+                    one three-way merge table · the named rules ·<br />
+                    the error and warning lists
+                  </div>
+                  <div class="text-[11px] text-slate-500 pt-2">
+                    initStateFromConfig keeps its name and shrinks to one write
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="px-7 py-6 space-y-5">
+            <div class="grid md:grid-cols-2 gap-6">
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Problem</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  A pure decision — given defaults, global and local, what is the effective config — is written as a
+                  185-line mutator, so <span class="mono">config.test.ts</span> boots the whole startup pipeline 90 times
+                  to observe one merge.
+                </p>
+              </div>
+              <div class="space-y-1.5">
+                <h3 class="text-xs uppercase tracking-wider text-slate-400">Solution</h3>
+                <p class="text-sm text-slate-700 leading-relaxed">
+                  <span class="mono">resolveConfig(defaults, global, local)</span> returns the config with its errors and
+                  warnings; one caller writes it into the slice.
+                </p>
+              </div>
+            </div>
+            <div>
+              <h3 class="text-xs uppercase tracking-wider text-slate-400 mb-2">Wins</h3>
+              <ul class="grid sm:grid-cols-2 gap-x-8 gap-y-1.5 text-sm text-slate-700 list-disc list-inside">
+                <li>leverage: the answer as a value</li>
+                <li>locality: every precedence rule together</li>
+                <li>a config test is one <span class="mono">deepStrictEqual</span></li>
+                <li>no database, globbing or bat probe</li>
+                <li>a new key is one table row</li>
+                <li><span class="mono">/config</span> and Reload compare values</li>
+              </ul>
+            </div>
+            <div class="rounded-lg bg-slate-100 border border-slate-200 px-4 py-3 text-sm text-slate-700">
+              <span class="font-semibold">No ADR conflict.</span>
+              The config slice stays in <span class="mono">state.ts</span>, as ADR-0005 chose for the conversation slice —
+              only the computation stops being a write.
+            </div>
+          </div>
         </article>
       </section>
 
-      <section id="top-recommendation">
-        <div class="rounded-lg border-2 border-slate-800 bg-white p-6">
-          <p class="label text-slate-400">Top recommendation</p>
-          <h2 class="font-serif text-2xl mt-2">
-            <a
-              href="#turn"
-              class="underline decoration-slate-300 hover:decoration-slate-800"
-              >Deepen the turn into one Turn module</a
-            >
-          </h2>
-          <p class="mt-3 text-sm text-slate-700 max-w-2xl">
-            It is the hottest module in the repo and the only candidate that
-            fixes a split interface: a Tool&rsquo;s declaration, its call
-            presentation and its diff snapshotting live in two modules today, so
-            every new Tool is two edits and two test files. Take the Slash
-            command descriptor first if you want a small slice to build
-            confidence &mdash; it is in-process, mechanical, and shrinks the
-            test suite by roughly the same amount per unit of risk.
+      <!-- ================= OBSERVATIONS ================= -->
+      <section id="observations" class="grid md:grid-cols-2 gap-6">
+        <div class="rounded-xl border border-slate-200 bg-white p-6 space-y-2">
+          <div class="text-xs uppercase tracking-wider text-slate-400">Observation · already-duplicated tests</div>
+          <h3 class="font-serif text-lg tracking-tight">Five suites in <span class="mono text-base">commands.test.ts</span> are byte-identical</h3>
+          <p class="text-sm text-slate-700 leading-relaxed">
+            <span class="mono">pageHistory</span>, <span class="mono">pageLastResponse</span>,
+            <span class="mono">pageLastMessage</span>, <span class="mono">pageLastDiff</span> and
+            <span class="mono">pageSummaries</span> each appear twice — roughly 330 lines and 21 <span class="mono">it</span>s.
+            <span class="mono">test-counts</span> cannot see it, because both copies run.
+          </p>
+        </div>
+        <div class="rounded-xl border border-slate-200 bg-white p-6 space-y-2">
+          <div class="text-xs uppercase tracking-wider text-slate-400">Observation · the one runtime cycle</div>
+          <h3 class="font-serif text-lg tracking-tight"><span class="mono text-base">printing</span> → <span class="mono text-base">state</span> → <span class="mono text-base">storage</span> → <span class="mono text-base">printing</span></h3>
+          <p class="text-sm text-slate-700 leading-relaxed">
+            <span class="mono">storage.ts</span> imports <span class="mono">print</span> to report its own failures, and
+            <span class="mono">printing.ts</span> imports <span class="mono">getState</span> for headless routing and ASCII
+            mode. Every other edge in the graph points down. It is the one seam where an adapter reports through a
+            surface above it.
           </p>
         </div>
       </section>
+
+      <!-- ================= TOP RECOMMENDATION ================= -->
+      <section id="top-recommendation" class="pt-4">
+        <div class="rounded-xl border-2 border-slate-900 bg-white overflow-hidden">
+          <div class="deep px-7 py-5">
+            <div class="text-xs uppercase tracking-wider text-slate-400 mb-1">Start here</div>
+            <h2 class="font-serif text-2xl text-white tracking-tight">Give the Session lifecycle a module</h2>
+          </div>
+          <div class="px-7 py-6 space-y-4">
+            <p class="text-slate-700 leading-relaxed">
+              It is the only candidate where a wrong call sequence corrupts identity rather than output: a half-switched
+              process that has one Session’s id, another’s conversation and a third’s heartbeat. The interface that
+              permits it is six independent setters, and the ritual that uses them correctly is written in
+              <span class="mono text-sm">session.ts</span> and in <span class="mono text-sm">inbox.ts</span>.
+            </p>
+            <p class="text-slate-700 leading-relaxed">
+              It is also the do-first of the set: the process-exit module and the Session row renderer both land inside the
+              seam it creates, and both get simpler once <span class="mono text-sm">end</span> and <span class="mono text-sm">list</span> have one owner.
+            </p>
+            <a href="#session-lifecycle" class="inline-block mono text-sm text-emerald-700 hover:text-emerald-900 underline decoration-emerald-300">→ the Session lifecycle card</a>
+          </div>
+        </div>
+      </section>
+
+      <footer class="text-xs text-slate-400 pt-6 border-t border-slate-200">
+        Vocabulary: module · interface · implementation · depth · seam · adapter · leverage · locality.
+        Domain terms from GLOSSARY.md; decisions from docs/adr/.
+      </footer>
     </main>
   </body>
 </html>
