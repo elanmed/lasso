@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Write leaving the process once in an `exit` module — stop the spinner, close readline, end the Session, close every MCP server and print each close failure, then exit with the given code — and route the interactive exit, the fatal-error exit, the headless exit and ctrl-c during initialization through it, so a ctrl-c before the first prompt no longer leaves every MCP server connected.
 - Key session history by the session id instead of the session start date, so one handle addresses a session everywhere — in state, in `lasso.db`, in listings and in command arguments — and the timestamp survives only as `started_at`, which orders lists and keys nothing.
 - Replace `/resume` with `/fork`, which copies an earlier conversation into a new session with an id of its own and leaves the source untouched, so a conversation can be branched and forked again rather than only continued; `/fork` takes a session id or an index, a start date is rejected, forking a live session or the current one is allowed, and the copy is written immediately so the new id is addressable and forkable at once.
 - Add `/id`, which prints this session's id and the id it was forked from, and record that fork source in `sessions.forked_from_session_id` beside the subagent lineage `parent_session_id`.

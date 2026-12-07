@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, it, mock } from "node:test";
+import { exit } from "./exit.ts";
+import { actions, getState } from "./state.ts";
+import { listSessions, startSession } from "./sessions.ts";
+import { startLoadingState } from "./printing.ts";
+import {
+  makeFakeMcpClient,
+  makeFakeRl,
+  mockProcessExit,
+  mockStderrWrites,
+  RED,
+  RESET,
+  setMcpClients,
+  setupTestContext,
+} from "./test-helpers.ts";
+
+describe("exit", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("exits with the code it is given", async () => {
+    const exitMock = mockProcessExit();
+
+    await assert.rejects(
+      exit({ code: 130, isTyped: false }),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [130]);
+  });
+
+  it("stops the loading spinner before it exits", async () => {
+    mockProcessExit();
+    startLoadingState();
+    assert.notStrictEqual(getState().terminal.loadingStateTimeout, null);
+
+    await assert.rejects(
+      exit({ code: 0, isTyped: false }),
+      /process.exit called/,
+    );
+
+    assert.strictEqual(getState().terminal.loadingStateTimeout, null);
+  });
+
+  it("exits when no readline is open", async () => {
+    const exitMock = mockProcessExit();
+    assert.strictEqual(getState().terminal.rl, null);
+
+    await assert.rejects(
+      exit({ code: 0, isTyped: false }),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
+  });
+
+  it("closes readline, ends the session, closes every mcp server, then exits", async () => {
+    const events: string[] = [];
+    mock.method(process, "exit", (code: number) => {
+      events.push(`exit ${String(code)}`);
+      throw new Error("process.exit called");
+    });
+    actions.terminal.setRl(
+      makeFakeRl({
+        close: () => {
+          events.push("readline");
+        },
+      }),
+    );
+    startSession(getState().session.sessionId);
+    setMcpClients({
+      clients: {
+        alpha: makeFakeMcpClient({
+          close: () => {
+            events.push("mcp");
+            assert.deepStrictEqual(listSessions(), []);
+          },
+        }),
+      },
+    });
+
+    await assert.rejects(
+      exit({ code: 0, isTyped: false }),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(events, ["readline", "mcp", "exit 0"]);
+    assert.deepStrictEqual(listSessions(), []);
+  });
+
+  it("prints a failure for every mcp server it cannot close", async () => {
+    const getStderrWrites = mockStderrWrites();
+    mockProcessExit();
+    actions.terminal.setIsHeadless(true);
+    setMcpClients({
+      clients: {
+        alpha: makeFakeMcpClient({
+          close: () => Promise.reject(new Error("close failed")),
+        }),
+        beta: makeFakeMcpClient(),
+      },
+    });
+
+    await assert.rejects(
+      exit({ code: 1, isTyped: false }),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(getStderrWrites(), [
+      `${RED}‼ Failed to close the \`alpha\` mcp server while exiting. Error: close failed${RESET}\n`,
+    ]);
+  });
+});

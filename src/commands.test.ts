@@ -91,9 +91,9 @@ import {
   mockRecording,
   mockTranscription,
   stripAnsi,
-  mockProcessExit,
   mockFailingDatabase,
   mockPager,
+  waitUntil,
 } from "./test-helpers.ts";
 import { reportProcessExit, sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
@@ -994,14 +994,12 @@ describe("input commands", () => {
       stdin.destroy();
     });
 
-    it("exits with code 130 on ctrl c while initializing", () => {
-      const exit = mockProcessExit();
+    it("exits with code 130 on ctrl c while initializing", async () => {
+      const exitMock = mock.method(process, "exit", () => undefined);
       actions.terminal.setIsInitializing(true);
-      assert.throws(() => {
-        emitKey("c", { name: "c", ctrl: true });
-      }, /process.exit called/);
-      assert.equal(exit.mock.calls.length, 1);
-      assert.equal(exit.mock.calls[0]?.arguments[0], 130);
+      emitKey("c", { name: "c", ctrl: true });
+      await waitUntil(() => exitMock.mock.calls.length === 1);
+      assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [130]);
     });
   });
 

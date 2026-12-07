@@ -66,6 +66,7 @@ import {
 import type { SpacingOpts } from "./printing.ts";
 import { appendConversation } from "./conversation.ts";
 import { forkSession, startNewSession } from "./session.ts";
+import { exit } from "./exit.ts";
 import { listSessionHistoriesWithPreviews } from "./storage.ts";
 import {
   printMissingConfigWarnings,
@@ -1967,7 +1968,9 @@ export function initStdin() {
     }
 
     if (getState().terminal.isInitializing) {
-      if (key.ctrl === true && key.name === "c") process.exit(130);
+      if (key.ctrl === true && key.name === "c") {
+        void exit({ code: 130, isTyped: false });
+      }
     }
   });
 }

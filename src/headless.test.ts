@@ -165,17 +165,25 @@ describe("runHeadlessAndExit", () => {
     ]);
   });
 
-  it("registers the headless session under its parent", async () => {
+  it("registers the headless session under its parent, then ends it", async () => {
     mockProcessExit();
     mockHeadlessTask();
     testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    let sessionsWhileRunning: ReturnType<typeof listSessions> = [];
+    mockGenerateText(async (options: Record<string, unknown>) => {
+      sessionsWhileRunning = listSessions();
+      return await completeGenerateTextStep(
+        options,
+        makeGenerateTextResult({ text: "the answer" }),
+      );
+    });
 
     await assert.rejects(
       runHeadlessAndExit(makeCliOptions()),
       /process.exit called/,
     );
 
-    assert.deepStrictEqual(listSessions(), [
+    assert.deepStrictEqual(sessionsWhileRunning, [
       {
         sessionId: "test-uuid",
         cwd: "/test-cwd",
@@ -188,6 +196,7 @@ describe("runHeadlessAndExit", () => {
         unreadMailCount: 0,
       },
     ]);
+    assert.deepStrictEqual(listSessions(), []);
   });
 });
 

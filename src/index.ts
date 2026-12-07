@@ -1,18 +1,12 @@
 import { fileURLToPath } from "node:url";
-import {
-  print,
-  printNewline,
-  stopLoadingState,
-  executeBat,
-  printMailTurn,
-} from "./printing.ts";
+import { print, printNewline, executeBat, printMailTurn } from "./printing.ts";
 import {
   printMissingConfigErrors,
   printMissingConfigWarnings,
 } from "./config.ts";
 import { printLargeContextOverheadWarning } from "./tokens.ts";
 import { initStdin, initStdout } from "./commands.ts";
-import { actions, getState } from "./state.ts";
+import { actions } from "./state.ts";
 import { initInbox } from "./inbox.ts";
 import { getMessageFromError } from "./utils.ts";
 import {
@@ -25,7 +19,7 @@ import {
 import { runTurn } from "./turn.ts";
 import { getCliOptionsOrExit } from "./cli.ts";
 import { runHeadlessAndExit } from "./headless.ts";
-import { endSession } from "./sessions.ts";
+import { exit } from "./exit.ts";
 
 async function runInteractive() {
   actions.terminal.setIsInitializing(true);
@@ -87,14 +81,6 @@ async function main() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch(async (error: unknown) => {
     print.error(getMessageFromError(error));
-    stopLoadingState();
-    endSession({ isTyped: false, isExiting: true });
-    const closeErrors = await getState().mcp.close();
-    for (const { clientName, error } of closeErrors) {
-      print.error(
-        `Failed to close the \`${clientName}\` mcp server while exiting. Error: ${getMessageFromError(error, { forceSingleLine: true })}`,
-      );
-    }
-    process.exit(1);
+    await exit({ code: 1, isTyped: false });
   });
 }

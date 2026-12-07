@@ -39,14 +39,12 @@ import {
   finishInitializingLoadingState,
   startInitializingLoadingState,
   printNewline,
-  stopLoadingState,
   createFencePrint,
   printPromptFence,
   erasePromptFence,
 } from "./printing.ts";
-import type { SpacingOpts } from "./printing.ts";
 import { deleteExpiredWebpageFiles } from "./session.ts";
-import { endSession } from "./sessions.ts";
+import { exit } from "./exit.ts";
 import { deleteExpiredSessionHistory, listSavedSessions } from "./storage.ts";
 import { appendConversation } from "./conversation.ts";
 import { initStateFromConfig, initStateFirst } from "./config.ts";
@@ -80,7 +78,7 @@ export const fencePrint = createFencePrint({
 
 const commands = createCommands({
   reloadState: () => initStateRepeatable(),
-  onExitRequested: () => exitSession(),
+  onExitRequested: () => exit({ code: 0, isTyped: false }),
 });
 export const { resolveSlashCommand, initKeypress } = commands;
 
@@ -613,7 +611,7 @@ async function resolveFailedQuestion({
   abortController: AbortController;
 }) {
   if (isReadlineClosedError(error)) {
-    await exitSession();
+    await exit({ code: 0, isTyped: false });
   }
 
   if (isQuestionCancelledForMail(abortController)) return null;
@@ -684,21 +682,6 @@ export function shouldExecuteUserInput(rawInput: string | null): boolean {
   return rawInput.trim().at(0) === "!";
 }
 
-async function exitSession({ isTyped = false }: SpacingOpts = {}) {
-  stopLoadingState();
-  const rl = getState().terminal.rl;
-  assertAtBuildtime(rl !== null);
-  rl.close();
-  endSession({ isTyped, isExiting: true });
-  const closeErrors = await getState().mcp.close();
-  for (const { clientName, error } of closeErrors) {
-    print.error(
-      `Failed to close the \`${clientName}\` mcp server while exiting. Error: ${getMessageFromError(error, { forceSingleLine: true })}`,
-    );
-  }
-  process.exit(0);
-}
-
 async function resolveExitConfirmation() {
   const rl = getState().terminal.rl;
   assertAtBuildtime(rl !== null);
@@ -720,7 +703,7 @@ async function resolveExitConfirmation() {
       isAbortError(exitResult.error) ||
       isReadlineClosedError(exitResult.error)
     ) {
-      await exitSession({ isTyped: true });
+      await exit({ code: 0, isTyped: true });
     }
 
     print.error(getMessageFromError(exitResult.error));
@@ -732,7 +715,7 @@ async function resolveExitConfirmation() {
       `${getState().config.promptPrefix}${exitResult.value}\n`,
     );
 
-    await exitSession({ isTyped: true });
+    await exit({ code: 0, isTyped: true });
   }
 
   return;

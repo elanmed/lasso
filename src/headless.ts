@@ -5,6 +5,7 @@ import type { CliOptions } from "./cli.ts";
 import { initState } from "./app.ts";
 import { runTurn } from "./turn.ts";
 import { initInbox, waitForMailBatch } from "./inbox.ts";
+import { exit } from "./exit.ts";
 
 const SIGTERM_EXIT_CODE = 143;
 
@@ -25,18 +26,13 @@ function exitOnSigterm() {
   });
 }
 
-async function exitProcess(code: number): Promise<never> {
-  await getState().mcp.close();
-  process.exit(code);
-}
-
 export async function runMailLoop(): Promise<never> {
   const sessionId = getState().session.sessionId;
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
     const mailArrived = await waitForMailBatch(sessionId);
-    if (mailArrived === null) return await exitProcess(1);
+    if (mailArrived === null) return await exit({ code: 1, isTyped: false });
 
     const answer = await runTurn(null);
     if (answer === null) continue;
@@ -57,5 +53,5 @@ export async function runHeadlessAndExit(options: CliOptions): Promise<never> {
   if (answer !== null) print.headless(answer);
   if (options.mode === "listen") return await runMailLoop();
 
-  return await exitProcess(answer === null ? 1 : 0);
+  return await exit({ code: answer === null ? 1 : 0, isTyped: false });
 }
