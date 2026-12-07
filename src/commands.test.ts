@@ -2329,7 +2329,7 @@ second
 
 ## child-1
 
-**session**
+**session**:
 
 - _task_: port the parser
 - _read-only_: yes
@@ -2338,7 +2338,7 @@ second
 - _alive_: yes
 - _undelivered mail_: 1
 
-**process**
+**process**:
 
 - _pid_: 4242
 - _started_: 12 minutes ago
@@ -2346,7 +2346,7 @@ second
 
 ## child-2
 
-**session**
+**session**:
 
 - _task_: draft the docs
 - _read-only_: no
@@ -2355,7 +2355,7 @@ second
 - _alive_: yes
 - _undelivered mail_: 0
 
-**process**
+**process**:
 
 - _pid_: 4243
 - _started_: 12 minutes ago
@@ -2364,7 +2364,7 @@ second
 
 ## child-3
 
-**session**
+**session**:
 
 - _task_: none
 - _read-only_: no
@@ -2373,7 +2373,7 @@ second
 - _alive_: no
 - _undelivered mail_: 0
 
-**process**
+**process**:
 
 - _process_: none
 
@@ -2498,7 +2498,7 @@ ping
 **→ sent to other-session** · _Jan 1, 1970, 12:00:02 AM_
 pong
 
-**← received from other-session** · _Jan 1, 1970, 12:00:03 AM_ · not yet delivered
+**← received from other-session** · _Jan 1, 1970, 12:00:03 AM_ · _not yet delivered_
 still there?
 
 `,
@@ -2530,7 +2530,7 @@ still there?
 **→ background process** · _Jan 1, 1970, 12:00:01 AM_
 Process 4242 "pnpm test" exited with code 0.
 
-**→ background process** · _Jan 1, 1970, 12:00:02 AM_ · not yet delivered
+**→ background process** · _Jan 1, 1970, 12:00:02 AM_ · _not yet delivered_
 Process 4243 "pnpm test" was killed by signal SIGKILL.
 
 `,
@@ -4875,7 +4875,6 @@ editor input
         const result = await resolveSlashCommand("/mcps");
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
-          "\n",
           `${YELLOW}▲ No available MCP servers${RESET}\n`,
           "\n",
         ]);
@@ -5807,9 +5806,9 @@ custom command content`,
           `# [lasso] Follow the skill below along with the provided context:
 
 ## [lasso] Skill metadata
-- **name**: analyze
-- **dir**: /skills/analyze
-- **description**: Analyze a task
+- name: analyze
+- dir: /skills/analyze
+- description: Analyze a task
 
 ## [lasso] Context
 some   task
