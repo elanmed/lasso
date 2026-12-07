@@ -209,7 +209,7 @@ describe("sessions", () => {
     it("removes the session from the registry", () => {
       registerSession("test-uuid");
 
-      endSession({ isTyped: false });
+      endSession({ isTyped: false, isExiting: true });
 
       assert.deepStrictEqual(listSessions(), []);
     });
@@ -220,7 +220,7 @@ describe("sessions", () => {
       registerSession("test-uuid");
       startSessionHeartbeat("test-uuid");
 
-      endSession({ isTyped: false });
+      endSession({ isTyped: false, isExiting: true });
 
       assert.deepStrictEqual(callbacks, []);
       assert.strictEqual(getState().session.heartbeatTimeout, null);
@@ -232,7 +232,7 @@ describe("sessions", () => {
       registerSession("test-uuid");
       startBackgroundProcess("sleep 10");
 
-      endSession({ isTyped: false });
+      endSession({ isTyped: false, isExiting: true });
 
       assert.deepStrictEqual(listProcesses(), []);
       assert.deepStrictEqual(signals, [
@@ -252,7 +252,7 @@ describe("sessions", () => {
         transcript: [],
       });
 
-      endSession({ isTyped: false });
+      endSession({ isTyped: false, isExiting: true });
 
       assert.deepStrictEqual(getWrites(), [
         "\n",
@@ -261,10 +261,26 @@ describe("sessions", () => {
       ]);
     });
 
+    it("prints no fork hint when the session continues", () => {
+      mock.restoreAll();
+      setupTestContext({ now: 42_000 });
+      const getWrites = mockStdoutWrites();
+      insertSessionHistoryMessages({
+        sessionId: "test-uuid",
+        startedAt: 42_000,
+        messages: [{ role: "user", content: "hello" }],
+        transcript: [],
+      });
+
+      endSession({ isTyped: true, isExiting: false });
+
+      assert.deepStrictEqual(getWrites(), []);
+    });
+
     it("prints nothing when the session never wrote history", () => {
       const getWrites = mockStdoutWrites();
 
-      endSession({ isTyped: false });
+      endSession({ isTyped: false, isExiting: true });
 
       assert.deepStrictEqual(getWrites(), []);
     });
@@ -280,8 +296,8 @@ describe("sessions", () => {
         transcript: [],
       });
 
-      endSession({ isTyped: false });
-      endSession({ isTyped: false });
+      endSession({ isTyped: false, isExiting: true });
+      endSession({ isTyped: false, isExiting: true });
 
       assert.deepStrictEqual(getWrites(), [
         "\n",

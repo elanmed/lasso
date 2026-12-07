@@ -88,7 +88,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   main().catch(async (error: unknown) => {
     print.error(getMessageFromError(error));
     stopLoadingState();
-    endSession({ isTyped: false });
+    endSession({ isTyped: false, isExiting: true });
     const closeErrors = await getState().mcp.close();
     for (const { clientName, error } of closeErrors) {
       print.error(

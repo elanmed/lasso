@@ -689,7 +689,7 @@ async function exitSession({ isTyped = false }: SpacingOpts = {}) {
   const rl = getState().terminal.rl;
   assertAtBuildtime(rl !== null);
   rl.close();
-  endSession({ isTyped });
+  endSession({ isTyped, isExiting: true });
   const closeErrors = await getState().mcp.close();
   for (const { clientName, error } of closeErrors) {
     print.error(

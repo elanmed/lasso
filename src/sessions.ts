@@ -116,7 +116,13 @@ export function startSessionHeartbeat(sessionId: string) {
   };
 }
 
-export function endSession({ isTyped }: { isTyped: boolean }) {
+export function endSession({
+  isTyped,
+  isExiting,
+}: {
+  isTyped: boolean;
+  isExiting: boolean;
+}) {
   const { sessionId, hasEnded, heartbeatTimeout } = getState().session;
   if (hasEnded) return;
   actions.session.setHasEnded(true);
@@ -128,7 +134,7 @@ export function endSession({ isTyped }: { isTyped: boolean }) {
   deleteSessionRecord(sessionId);
   stopAllProcesses();
 
-  if (hasSessionHistory(sessionId) === true) {
+  if (isExiting && hasSessionHistory(sessionId) === true) {
     streamingSupportedWithSpacing(isTyped, () => printForkHint());
   }
 }

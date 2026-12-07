@@ -868,10 +868,13 @@ export function fork(args: string) {
     if (sessionId !== sessionIdOrIdx && String(idx) !== sessionIdOrIdx) {
       continue;
     }
+    const leftSessionId = getState().session.sessionId;
     const success = forkSession({ sourceSessionId: sessionId, isTyped: true });
     if (success) {
       print.doing("Forked session: ", { appendNewline: false });
-      print.infoSubtle(`${getState().session.sessionId} from ${sessionId}`);
+      print.infoSubtle(
+        `${getState().session.sessionId}, left ${leftSessionId}`,
+      );
       return "Continue";
     }
     return null;

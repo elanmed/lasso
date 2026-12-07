@@ -40,7 +40,7 @@ export function forkSession({
     return false;
   }
 
-  endSession({ isTyped });
+  endSession({ isTyped, isExiting: false });
   const sessionId = getShortId();
   const startedAt = Date.now();
   replaceSessionHistory({
@@ -57,7 +57,7 @@ export function forkSession({
 }
 
 export function startNewSession({ isTyped }: { isTyped: boolean }) {
-  endSession({ isTyped });
+  endSession({ isTyped, isExiting: false });
   beginSession({
     sessionId: getShortId(),
     startedAt: Date.now(),

@@ -8,7 +8,7 @@ const POLL_INTERVAL_MS = 1_000;
 export function initInbox() {
   startSession(getState().session.sessionId);
 
-  process.once("exit", () => endSession({ isTyped: false }));
+  process.once("exit", () => endSession({ isTyped: false, isExiting: true }));
 }
 
 export function stageMail(sessionId: string) {

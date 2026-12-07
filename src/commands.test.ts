@@ -1551,7 +1551,7 @@ second
       ]);
     });
 
-    it("prints the fork hint for the session it leaves when that session has history", () => {
+    it("prints no fork hint for the session it leaves", () => {
       replaceSessionHistory({
         sessionId: "test-uuid",
         startedAt: 0,
@@ -1563,8 +1563,6 @@ second
       newCommand();
 
       assert.deepStrictEqual(getWrites(), [
-        `${BLUE}Fork this session with /fork test-uuid${RESET}\n`,
-        "\n",
         `${PURPLE}⚗ Started a new session: ${RESET}`,
         `${GREY}test-uuid${RESET}\n`,
       ]);
@@ -1717,7 +1715,7 @@ second
       });
       assert.deepStrictEqual(getWrites(), [
         `${PURPLE}⚗ Forked session: ${RESET}`,
-        `${GREY}forked-session from saved-session${RESET}\n`,
+        `${GREY}forked-session, left test-uuid${RESET}\n`,
       ]);
     });
 
@@ -1742,7 +1740,7 @@ second
       ]);
       assert.deepStrictEqual(getWrites(), [
         `${PURPLE}⚗ Forked session: ${RESET}`,
-        `${GREY}forked-session from newer-session${RESET}\n`,
+        `${GREY}forked-session, left test-uuid${RESET}\n`,
       ]);
     });
 
@@ -1768,7 +1766,7 @@ second
       ]);
       assert.deepStrictEqual(getWrites(), [
         `${PURPLE}⚗ Forked session: ${RESET}`,
-        `${GREY}forked-session from cached-session${RESET}\n`,
+        `${GREY}forked-session, left test-uuid${RESET}\n`,
       ]);
     });
 
