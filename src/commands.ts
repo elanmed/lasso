@@ -1662,7 +1662,7 @@ export async function pageSubagents() {
         const sessionLines = [
           `## ${sessionId}`,
           "",
-          "**session**:",
+          "### Session:",
           "",
           `- _task_: ${prompt ?? "none"}`,
           `- _read-only_: ${isReadOnly ? "yes" : "no"}`,
@@ -1671,7 +1671,7 @@ export async function pageSubagents() {
           `- _alive_: ${isAlive ? "yes" : "no"}`,
           `- _undelivered mail_: ${String(unreadMailCount)}`,
           "",
-          "**process**:",
+          "### Process:",
           "",
         ];
         const processLines =

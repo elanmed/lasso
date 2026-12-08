@@ -2327,7 +2327,7 @@ second
 
 ## child-1
 
-**session**:
+### Session:
 
 - _task_: port the parser
 - _read-only_: yes
@@ -2336,7 +2336,7 @@ second
 - _alive_: yes
 - _undelivered mail_: 1
 
-**process**:
+### Process:
 
 - _pid_: 4242
 - _started_: 12 minutes ago
@@ -2344,7 +2344,7 @@ second
 
 ## child-2
 
-**session**:
+### Session:
 
 - _task_: draft the docs
 - _read-only_: no
@@ -2353,7 +2353,7 @@ second
 - _alive_: yes
 - _undelivered mail_: 0
 
-**process**:
+### Process:
 
 - _pid_: 4243
 - _started_: 12 minutes ago
@@ -2362,7 +2362,7 @@ second
 
 ## child-3
 
-**session**:
+### Session:
 
 - _task_: none
 - _read-only_: no
@@ -2371,7 +2371,7 @@ second
 - _alive_: no
 - _undelivered mail_: 0
 
-**process**:
+### Process:
 
 - _process_: none
 
