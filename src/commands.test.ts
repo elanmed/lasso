@@ -72,7 +72,6 @@ import {
   setMcpClients,
   batPagerCmd,
   mockSpawnSync,
-  assertConfigPage,
   mockPagerSpawn,
   mockReloadDiffs,
   mockReloadSnapshots,
@@ -115,6 +114,47 @@ import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
 import { defaultConfig, interruptContent, type Key } from "./schemas.ts";
 import { initState, resolveSlashCommand } from "./app.ts";
 import { getRequestInputCharLength } from "./tokens.ts";
+
+function assertConfigPage({
+  appliedJson,
+  argvYaml,
+  localYaml,
+  globalYaml,
+}: {
+  appliedJson: string;
+  argvYaml: string;
+  localYaml: string;
+  globalYaml: string;
+}) {
+  assert.deepStrictEqual(
+    testFs._files.get(getState().terminal.tempFilePaths.pager),
+    `# Applied config
+
+\`\`\`json
+${appliedJson}
+\`\`\`
+
+# Config from argv
+
+\`\`\`yaml
+${argvYaml}
+\`\`\`
+
+# Local config from path: /test-cwd/.lasso/settings.yaml
+
+\`\`\`yaml
+${localYaml}
+\`\`\`
+
+# Global config from path: /fake-home/.config/lasso/settings.yaml
+
+\`\`\`yaml
+${globalYaml}
+\`\`\`
+
+`,
+  );
+}
 
 afterEach(() => {
   stdin.pause();
