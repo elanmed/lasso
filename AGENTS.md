@@ -49,8 +49,8 @@ The README states approximate source and test line counts. Run `./agent-pnpm-run
 - Functions that touch the database catch their errors, print them, and return `value | null` when they produce a value or `true | false` when they perform an action
 - Avoid optional parameters with defaults; make arguments required and let callers pass the value, so no function reads hidden state a caller could have supplied
 - For string assertions with newlines: use template literals when the string contains any newline that is not a single trailing one. If it's just a single trailing newline, use `"...\n"` instead
-- For fs, import `fsDeps` directly from `deps.ts`. In tests, use `setupFakeDeps()` from `test-helpers.ts` to mock all fs methods, `processEnv`, and `processStdout` globally. Use `testFs._files` / `testFs._dirs` / `testFs._globResults` to set up fixture state. Import `testFs` and `setupFakeDeps` from `./test-helpers.ts`.
-- `processEnv.get` and `processStdout.write` are also in `deps.ts` and mocked by `setupFakeDeps()`. Use `testProcessEnv._set(key, value)` for env vars. Override `processStdout.write` with an additional `mock.method(processStdout, "write", ...)` if you need to capture output.
+- For fs, import `fsDeps` directly from `deps.ts`. In tests, use `setupTestContext()` from `test-helpers.ts` to mock all fs methods, `processDeps.env`, `processDeps.argv`, `processDeps.stdout` and `processDeps.stderr` globally. Use `testFs._files` / `testFs._dirs` / `testFs._globResults` to set up fixture state. Import `testFs` and `setupTestContext` from `./test-helpers.ts`.
+- `processDeps.env.get` and `processDeps.stdout.write` are also in `deps.ts` and mocked by `setupTestContext()`. Use `testProcessEnv._set(key, value)` for env vars and `testProcessArgv._set(argv)` for argv. Override `processDeps.stdout.write` with an additional `mock.method(processDeps.stdout, "write", ...)` if you need to capture output.
 - Pure utility functions do not need deps — import and call them directly in tests.
 
 ### fs mocking example
@@ -69,11 +69,11 @@ export function readConfig() {
 Test code:
 
 ```ts
-import { testFs, setupFakeDeps } from "./test-helpers.ts";
+import { testFs, setupTestContext } from "./test-helpers.ts";
 
 describe("readConfig", () => {
   beforeEach(() => {
-    setupFakeDeps();
+    setupTestContext();
   });
 
   it("returns config when file exists", () => {
