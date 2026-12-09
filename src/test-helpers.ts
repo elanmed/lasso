@@ -279,6 +279,20 @@ export const testFs = makeFakeFsDeps();
 export const testProcessEnv = makeFakeProcessEnv();
 const testCwd = makeFakeCwd();
 
+function makeFakeArgv() {
+  let argv: string[] = [];
+  return {
+    _set(val: string[]) {
+      argv = val;
+    },
+    get() {
+      return argv;
+    },
+  };
+}
+
+export const testProcessArgv = makeFakeArgv();
+
 export function addStoredSession({
   sessionId,
   startedAt,
@@ -519,6 +533,8 @@ export function setupTestContext({
     }),
   );
   mock.method(processDeps, "cwd", () => testCwd.get());
+  testProcessArgv._set([]);
+  mock.method(processDeps, "argv", () => testProcessArgv.get());
   mock.method(processDeps.stdout, "write", () => true);
   mock.method(processDeps.stdout, "isTTY", () => true);
   mock.method(processDeps.stderr, "write", () => true);
@@ -1458,8 +1474,8 @@ export function mockFailingDatabase(message = "database is locked") {
 export function makeCliOptions(overrides: Partial<CliOptions> = {}) {
   return {
     mode: "oneshot" as const,
-    model: "main-model",
     readOnly: false,
+    cliConfig: {},
     ...overrides,
   };
 }

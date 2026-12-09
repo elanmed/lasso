@@ -30,6 +30,7 @@ import {
   setupTestContext,
   testConfig,
   testFs,
+  testProcessArgv,
   testProcessEnv,
   waitUntil,
 } from "./test-helpers.ts";
@@ -44,33 +45,21 @@ describe("applyCliOptions", () => {
   });
 
   it("marks the session headless in oneshot mode", () => {
-    applyCliOptions(makeCliOptions({ model: null }));
+    applyCliOptions(makeCliOptions());
 
     assert.strictEqual(getState().terminal.isHeadless, true);
   });
 
   it("marks the session read-only when asked", () => {
-    applyCliOptions(makeCliOptions({ model: null, readOnly: true }));
+    applyCliOptions(makeCliOptions({ readOnly: true }));
 
     assert.strictEqual(getState().terminal.isReadOnly, true);
   });
 
   it("marks a listening session silent", () => {
-    applyCliOptions(makeCliOptions({ mode: "listen", model: null }));
+    applyCliOptions(makeCliOptions({ mode: "listen" }));
 
     assert.strictEqual(getState().terminal.isSilent, true);
-  });
-
-  it("sets the model when one is given", () => {
-    applyCliOptions(makeCliOptions({ model: "other-model" }));
-
-    assert.strictEqual(getState().config.model, "other-model");
-  });
-
-  it("leaves the configured model alone when none is given", () => {
-    applyCliOptions(makeCliOptions({ model: null }));
-
-    assert.strictEqual(getState().config.model, "main-model");
   });
 });
 
@@ -99,6 +88,20 @@ describe("runHeadlessAndExit", () => {
     mock.restoreAll();
   });
 
+  it("runs with the model argv supplies", async () => {
+    const exitMock = mockProcessExit();
+    mockHeadlessTask();
+    testProcessArgv._set(["--model", "flag-model"]);
+
+    await assert.rejects(
+      runHeadlessAndExit(makeCliOptions()),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
+    assert.strictEqual(getState().config.model, "flag-model");
+  });
+
   it("writes the answer to stdout and exits zero", async () => {
     const getWrites = mockStdoutWrites();
     const getStderrWrites = mockStderrWrites();
@@ -113,7 +116,7 @@ describe("runHeadlessAndExit", () => {
     assert.deepStrictEqual(getWrites(), ["the answer"]);
     assert.deepStrictEqual(getStderrWrites(), []);
     assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
-    assert.strictEqual(getState().config.model, "main-model");
+    assert.strictEqual(getState().config.model, "claude-sonnet-4-6");
   });
 
   it("reports its changes and its finish to the parent", async () => {

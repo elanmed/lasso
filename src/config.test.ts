@@ -17,6 +17,7 @@ import {
 import { actions, getState } from "./state.ts";
 import {
   setupTestContext,
+  testProcessArgv,
   testProcessEnv,
   testFs,
   mockExec,
@@ -38,10 +39,16 @@ import {
   getGlobalConfigPath,
   getLocalConfigPath,
 } from "./paths.ts";
-import { DefaultedConfigSchema, defaultConfig, MISSING } from "./schemas.ts";
-import { initState } from "./app.ts";
+import {
+  ConfigSchema,
+  DefaultedConfigSchema,
+  defaultConfig,
+  MISSING,
+  type DefaultedConfig,
+} from "./schemas.ts";
+import { initState, initStateRepeatable } from "./app.ts";
 import { appendModelUsage } from "./usage.ts";
-import { fsDeps } from "./deps.ts";
+import { fsDeps, processDeps } from "./deps.ts";
 
 describe("getBaseProviderOptions", () => {
   afterEach(() => {
@@ -218,7 +225,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.equal(getState().config.model, "claude-haiku-4-5");
       });
@@ -233,7 +240,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().config.subagentModels, [
           "main-model",
@@ -256,7 +263,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().config.subagentModels, [
           "local-model",
@@ -279,7 +286,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.equal(getState().config.sdkProvider, "anthropic");
       });
@@ -303,7 +310,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().content.configErrorMessages, [
           "Set the `LASSO_API_KEY` environment variable, e.g. `export LASSO_API_KEY=...`",
@@ -324,7 +331,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.equal(getState().config.model, testConfig.model);
         assert.equal(getState().config.promptPrefix, ">>> ");
@@ -350,7 +357,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.equal(getState().config.transcriptionSdkProvider, "openai");
       });
@@ -373,7 +380,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.equal(getState().config.transcriptionModel, "local-transcribe");
       });
@@ -387,7 +394,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.equal(
           getState().config.transcriptionBaseURL,
@@ -401,7 +408,7 @@ describe("config", () => {
           JSON.stringify({ ...testConfig }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.equal(getState().config.transcriptionSdkProvider, undefined);
         assert.equal(getState().config.transcriptionModel, undefined);
@@ -419,7 +426,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.equal(getState().config.gateway, "opencode");
       });
@@ -427,7 +434,7 @@ describe("config", () => {
       it("leaves gateway undefined when not configured", async () => {
         testFs._files.set(getLocalConfigPath(), JSON.stringify(testConfig));
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.equal(getState().config.gateway, undefined);
       });
@@ -468,8 +475,10 @@ describe("config", () => {
           }),
         );
 
-        const { globalConfig, localConfig } = await initStateFirst();
-        initStateFromConfig({ globalConfig, localConfig });
+        const { globalConfig, localConfig } = await initStateFirst({
+          argv: [],
+        });
+        initStateFromConfig({ globalConfig, localConfig, cliConfig: {} });
 
         assert.deepStrictEqual(getState().config.mcps, {
           global: { type: "stdio", command: "global-mcp" },
@@ -495,7 +504,7 @@ describe("config", () => {
       it("defaults mcps to an empty object", async () => {
         testFs._files.set(getLocalConfigPath(), JSON.stringify(testConfig));
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().config.mcps, {});
       });
@@ -538,7 +547,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepEqual(getState().config.pricingPerModel, {
           "global-model": {
@@ -583,7 +592,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepEqual(getState().config.pricingPerModel, {
           "kept-model": {
@@ -615,7 +624,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepEqual(getState().config.contextWindowPerModel, {
           "global-model": 100_000,
@@ -645,7 +654,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepEqual(getState().config.contextWindowPerModel, {
           "kept-model": 100_000,
@@ -679,7 +688,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepEqual(getState().config.keymaps.edit, {
           name: "e",
@@ -718,7 +727,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepEqual(getState().config.keymaps.edit, {
           name: "v",
@@ -741,7 +750,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const messages = getState().content.configErrorMessages.filter(
           (message) => message.includes("`keymaps` must be unique"),
         );
@@ -764,7 +773,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const messages = getState().content.configErrorMessages;
         const keymapMessages = messages.filter((message) =>
           message.includes("`keymaps` must be unique"),
@@ -794,7 +803,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().config.customSlashCommandDirs, [
           "/local-dir",
@@ -817,7 +826,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().config.customSkillDirs, [
           "/local-skills",
@@ -840,7 +849,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().config.loadingStateFrames, [
           "⠋",
@@ -866,7 +875,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.strictEqual(getState().config.loadingStateFrameDuration, 200);
       });
@@ -889,7 +898,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.strictEqual(getState().config.promptPrefix, "🤖 ");
       });
@@ -910,7 +919,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.strictEqual(getState().config.suppressStartupDurations, false);
       });
@@ -931,7 +940,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.strictEqual(getState().config.suppressConfigWarnings, false);
       });
@@ -952,7 +961,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.strictEqual(getState().config.suppressToolEditDiffs, false);
       });
@@ -973,7 +982,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.strictEqual(getState().config.messageQueueDelimiter, "L--");
       });
@@ -994,7 +1003,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.strictEqual(getState().config.asciiOnly, false);
       });
@@ -1015,7 +1024,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.strictEqual(getState().config.reasoning, "high");
       });
@@ -1031,7 +1040,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1055,7 +1064,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1095,7 +1104,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.strictEqual(getState().config.promptPrefix, "> ");
         assert.strictEqual(getState().config.messageQueueDelimiter, "..");
@@ -1116,7 +1125,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1143,7 +1152,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().config.usageLimit, {
           duration: "60m",
@@ -1166,7 +1175,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().config.usageLimit, {
           duration: "2h",
@@ -1189,7 +1198,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1216,7 +1225,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1239,7 +1248,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1260,7 +1269,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1281,7 +1290,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1302,7 +1311,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1323,7 +1332,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1344,7 +1353,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1367,7 +1376,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1388,7 +1397,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1409,7 +1418,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1430,7 +1439,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const invalidOptionMessages =
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
@@ -1456,7 +1465,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
           assert.equal(getState().config.model, "claude-haiku-4-5");
         });
 
@@ -1469,7 +1478,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
           assert.equal(getState().config.sdkProvider, "anthropic");
         });
 
@@ -1483,7 +1492,7 @@ describe("config", () => {
           );
 
           const getWrites = mockStdoutWrites();
-          await initState();
+          await initState({ argv: [] });
           assert.deepStrictEqual(getState().content.configWarningMessages, [
             "A default context window of 128,000 tokens is used because there is no `contextWindowPerModel` entry for the current model `claude-sonnet-4-6`",
           ]);
@@ -1510,7 +1519,7 @@ describe("config", () => {
           );
 
           const getWrites = mockStdoutWrites();
-          await initState();
+          await initState({ argv: [] });
           assert.deepStrictEqual(getState().content.configWarningMessages, [
             "A default context window of 128,000 tokens is used because there is no `contextWindowPerModel` entry for the current model `claude-sonnet-4-6`",
           ]);
@@ -1532,7 +1541,7 @@ describe("config", () => {
           mockExec({ stdout: "", error: new Error("bat: command not found") });
 
           const getWrites = mockStdoutWrites();
-          await initState();
+          await initState({ argv: [] });
           assert.deepStrictEqual(getState().content.configWarningMessages, [
             "`bat` is not available; consider installing it to properly render markdown responses",
           ]);
@@ -1551,7 +1560,7 @@ describe("config", () => {
           );
 
           const getWrites = mockStdoutWrites();
-          await initState();
+          await initState({ argv: [] });
           assert.deepStrictEqual(getWrites(), []);
         });
 
@@ -1567,7 +1576,7 @@ describe("config", () => {
           );
 
           const getWrites = mockStdoutWrites();
-          await initState();
+          await initState({ argv: [] });
           assert.deepStrictEqual(getState().content.configWarningMessages, [
             "Usage limit is disabled because there is no `pricingPerModel` entry for the current model `claude-sonnet-4-6`",
           ]);
@@ -1593,7 +1602,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
           assert.deepEqual(getState().config.pricingPerModel, globalPricing);
         });
       });
@@ -1617,7 +1626,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.deepEqual(getState().config.keymaps.edit, {
             name: "v",
@@ -1648,7 +1657,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.deepStrictEqual(getState().config.loadingStateFrames, [
             "⣾",
@@ -1667,7 +1676,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.strictEqual(getState().config.loadingStateFrameDuration, 150);
         });
@@ -1687,7 +1696,7 @@ describe("config", () => {
 
           actions.terminal.setIsInitializing(true);
           const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-          await initState();
+          await initState({ argv: [] });
           assert.deepStrictEqual(getWrites(), [
             "\r| Initializing… (type to queue a message)",
             "\r                                         \r",
@@ -1703,7 +1712,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.strictEqual(getState().config.promptPrefix, "❯ ");
         });
@@ -1717,7 +1726,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.strictEqual(getState().config.suppressStartupDurations, true);
         });
@@ -1731,7 +1740,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.strictEqual(getState().config.suppressConfigWarnings, true);
         });
@@ -1745,7 +1754,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.strictEqual(getState().config.asciiOnly, true);
         });
@@ -1759,7 +1768,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.strictEqual(getState().config.reasoning, "medium");
         });
@@ -1773,7 +1782,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.deepStrictEqual(getState().config.customSkillDirs, [
             "/global-skills",
@@ -1791,7 +1800,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.deepStrictEqual(getState().config.usageLimit, {
             duration: "2h",
@@ -1807,7 +1816,7 @@ describe("config", () => {
             }),
           );
 
-          await initState();
+          await initState({ argv: [] });
 
           assert.strictEqual(getState().config.usageLimit, undefined);
         });
@@ -1820,7 +1829,7 @@ describe("config", () => {
           getGlobalConfigPath(),
           JSON.stringify({ baseURL: "https://api.example.com" }),
         );
-        await initState();
+        await initState({ argv: [] });
         assert.strictEqual(getState().config.model, MISSING);
       });
 
@@ -1832,7 +1841,7 @@ describe("config", () => {
             sdkProvider: "openai-compatible",
           }),
         );
-        await initState();
+        await initState({ argv: [] });
         const messages = getState().content.configErrorMessages;
         assert.strictEqual(messages.length, 1);
         assert.match(
@@ -1840,6 +1849,297 @@ describe("config", () => {
           /A `baseURL` is required when `sdkProvider` is `openai-compatible`/,
         );
       });
+    });
+  });
+
+  describe("the argv config layer", () => {
+    const configFlagCases: {
+      key: keyof DefaultedConfig;
+      argv: string[];
+      expected: unknown;
+    }[] = [
+      {
+        key: "model",
+        argv: ["--model", "flag-model"],
+        expected: "flag-model",
+      },
+      {
+        key: "baseURL",
+        argv: ["--baseURL", "https://flag.example.com"],
+        expected: "https://flag.example.com",
+      },
+      {
+        key: "sdkProvider",
+        argv: ["--sdkProvider", "openai"],
+        expected: "openai",
+      },
+      {
+        key: "transcriptionSdkProvider",
+        argv: ["--transcriptionSdkProvider", "google"],
+        expected: "google",
+      },
+      {
+        key: "transcriptionModel",
+        argv: ["--transcriptionModel", "flag-transcription-model"],
+        expected: "flag-transcription-model",
+      },
+      {
+        key: "transcriptionBaseURL",
+        argv: [
+          "--transcriptionBaseURL",
+          "https://flag-transcription.example.com",
+        ],
+        expected: "https://flag-transcription.example.com",
+      },
+      {
+        key: "gateway",
+        argv: ["--gateway", "opencode"],
+        expected: "opencode",
+      },
+      {
+        key: "pricingPerModel",
+        argv: [
+          "--pricingPerModel",
+          '{"flag-model":{"inputPerMillion":1,"outputPerMillion":2}}',
+        ],
+        expected: {
+          "flag-model": { inputPerMillion: 1, outputPerMillion: 2 },
+        },
+      },
+      {
+        key: "contextWindowPerModel",
+        argv: ["--contextWindowPerModel", '{"flag-model":200000}'],
+        expected: { "flag-model": 200000 },
+      },
+      {
+        key: "keymaps",
+        argv: ["--keymaps", '{"open":{"name":"o"}}'],
+        expected: { edit: { name: "g", ctrl: true }, open: { name: "o" } },
+      },
+      {
+        key: "customSlashCommandDirs",
+        argv: ["--customSlashCommandDirs", '["/flag/commands"]'],
+        expected: ["/flag/commands"],
+      },
+      {
+        key: "customSkillDirs",
+        argv: ["--customSkillDirs", '["/flag/skills"]'],
+        expected: ["/flag/skills"],
+      },
+      {
+        key: "subagentModels",
+        argv: ["--subagentModels", '["flag-subagent-model"]'],
+        expected: ["flag-subagent-model"],
+      },
+      {
+        key: "loadingStateFrameDuration",
+        argv: ["--loadingStateFrameDuration", "50"],
+        expected: 50,
+      },
+      {
+        key: "loadingStateFrames",
+        argv: ["--loadingStateFrames", '["a","b"]'],
+        expected: ["a", "b"],
+      },
+      {
+        key: "promptPrefix",
+        argv: ["--promptPrefix", "flag> "],
+        expected: "flag> ",
+      },
+      {
+        key: "suppressConfigWarnings",
+        argv: ["--suppressConfigWarnings", "true"],
+        expected: true,
+      },
+      {
+        key: "asciiOnly",
+        argv: ["--asciiOnly", "true"],
+        expected: true,
+      },
+      {
+        key: "suppressStartupDurations",
+        argv: ["--suppressStartupDurations", "true"],
+        expected: true,
+      },
+      {
+        key: "suppressToolEditDiffs",
+        argv: ["--suppressToolEditDiffs", "true"],
+        expected: true,
+      },
+      {
+        key: "messageQueueDelimiter",
+        argv: ["--messageQueueDelimiter", ";;"],
+        expected: ";;",
+      },
+      {
+        key: "reasoning",
+        argv: ["--reasoning", "high"],
+        expected: "high",
+      },
+      {
+        key: "mcps",
+        argv: ["--mcps", '{"flag":{"type":"stdio","command":"flag-mcp"}}'],
+        expected: { flag: { type: "stdio", command: "flag-mcp" } },
+      },
+      {
+        key: "usageLimit",
+        argv: ["--usageLimit", '{"duration":"1h","dollarAmount":5}'],
+        expected: { duration: "1h", dollarAmount: 5 },
+      },
+    ];
+
+    it("puts every config key in state from a flag of its own name", async () => {
+      for (const { key, argv, expected } of configFlagCases) {
+        setupTestContext();
+
+        await initState({ argv });
+
+        assert.deepStrictEqual(getState().config[key], expected);
+      }
+    });
+
+    it("has a flag case for every config key and no others", () => {
+      assert.deepStrictEqual(
+        configFlagCases.map(({ key }) => key).sort(),
+        Object.keys(ConfigSchema.shape).sort(),
+      );
+    });
+
+    it("uses argv over both config files", async () => {
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({ ...testConfig, model: "global-model" }),
+      );
+      testFs._files.set(
+        getLocalConfigPath(),
+        JSON.stringify({ ...testConfig, model: "local-model" }),
+      );
+
+      await initState({ argv: ["--model", "cli-model"] });
+
+      assert.strictEqual(getState().config.model, "cli-model");
+    });
+
+    it("computes the subagent models from the argv model", async () => {
+      testFs._files.set(
+        getLocalConfigPath(),
+        JSON.stringify({
+          ...testConfig,
+          model: "local-model",
+          subagentModels: [],
+        }),
+      );
+
+      await initState({ argv: ["--model", "cli-model"] });
+
+      assert.deepStrictEqual(getState().config.subagentModels, ["cli-model"]);
+    });
+
+    it("names the argv model in the pricing and context window warnings", async () => {
+      testFs._files.set(
+        getLocalConfigPath(),
+        JSON.stringify({
+          ...testConfig,
+          model: "local-model",
+          usageLimit: { duration: "2h", dollarAmount: 10 },
+          pricingPerModel: {
+            "local-model": { inputPerMillion: 1, outputPerMillion: 2 },
+          },
+          contextWindowPerModel: { "local-model": 200_000 },
+        }),
+      );
+
+      await initState({ argv: ["--model", "cli-model"] });
+
+      assert.deepStrictEqual(getState().content.configWarningMessages, [
+        "Usage limit is disabled because there is no `pricingPerModel` entry for the current model `cli-model`",
+        "A default context window of 128,000 tokens is used because there is no `contextWindowPerModel` entry for the current model `cli-model`",
+      ]);
+    });
+
+    it("satisfies the baseURL requirement from argv", async () => {
+      testFs._files.set(
+        getLocalConfigPath(),
+        JSON.stringify({
+          model: "local-model",
+          sdkProvider: "openai-compatible",
+        }),
+      );
+
+      await initState({ argv: ["--baseURL", "https://cli.example.com"] });
+
+      assert.deepStrictEqual(getState().content.configErrorMessages, []);
+      assert.strictEqual(getState().config.baseURL, "https://cli.example.com");
+    });
+
+    it("adds an mcp server without wiping the files' servers", async () => {
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({
+          ...testConfig,
+          mcps: { global: { type: "stdio", command: "global-mcp" } },
+        }),
+      );
+      testFs._files.set(
+        getLocalConfigPath(),
+        JSON.stringify({
+          ...testConfig,
+          mcps: { local: { type: "http", url: "https://local.example.com" } },
+        }),
+      );
+
+      await initState({
+        argv: ["--mcps", '{"cli":{"type":"stdio","command":"cli-mcp"}}'],
+      });
+
+      assert.deepStrictEqual(getState().config.mcps, {
+        global: { type: "stdio", command: "global-mcp" },
+        local: { type: "http", url: "https://local.example.com" },
+        cli: { type: "stdio", command: "cli-mcp" },
+      });
+    });
+
+    it("unsets one pricing entry with null", async () => {
+      testFs._files.set(
+        getLocalConfigPath(),
+        JSON.stringify({
+          ...testConfig,
+          pricingPerModel: {
+            kept: { inputPerMillion: 1, outputPerMillion: 2 },
+            dropped: { inputPerMillion: 3, outputPerMillion: 4 },
+          },
+        }),
+      );
+
+      await initState({ argv: ["--pricingPerModel", '{"dropped":null}'] });
+
+      assert.deepStrictEqual(getState().config.pricingPerModel, {
+        kept: { inputPerMillion: 1, outputPerMillion: 2 },
+      });
+    });
+
+    it("sets suppressStartupDurations from argv", async () => {
+      testFs._files.set(
+        getLocalConfigPath(),
+        JSON.stringify({ ...testConfig, suppressStartupDurations: false }),
+      );
+
+      await initState({ argv: ["--suppressStartupDurations", "true"] });
+
+      assert.strictEqual(getState().config.suppressStartupDurations, true);
+    });
+
+    it("replays the layer when the state is re-initialized", async () => {
+      testFs._files.set(
+        getLocalConfigPath(),
+        JSON.stringify({ ...testConfig, model: "local-model" }),
+      );
+      testProcessArgv._set(["--model", "cli-model"]);
+      await initState({ argv: processDeps.argv() });
+
+      await initStateRepeatable({ argv: processDeps.argv() });
+
+      assert.strictEqual(getState().config.model, "cli-model");
     });
   });
 
@@ -1853,7 +2153,7 @@ describe("config", () => {
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       const invalidOptionMessages =
         getState().content.configErrorMessages.filter((message) =>
           message.includes("Failed to validate"),
@@ -1874,7 +2174,7 @@ describe("config", () => {
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       const invalidOptionMessages =
         getState().content.configErrorMessages.filter((message) =>
           message.includes("Failed to validate"),
@@ -1895,7 +2195,7 @@ describe("config", () => {
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       const invalidOptionMessages =
         getState().content.configErrorMessages.filter((message) =>
           message.includes("Failed to validate"),
@@ -1916,7 +2216,7 @@ describe("config", () => {
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.deepStrictEqual(getState().config.loadingStateFrames, [
         "..",
         "..",
@@ -1929,7 +2229,7 @@ describe("config", () => {
     it("throws on invalid YAML in global config", async () => {
       testFs._files.set(getGlobalConfigPath(), "key: [unclosed");
 
-      await initState();
+      await initState({ argv: [] });
       const messages = getState().content.configErrorMessages.filter(
         (message) => message.includes("Invalid YAML"),
       );
@@ -1943,7 +2243,7 @@ describe("config", () => {
     it("throws on invalid YAML in local config", async () => {
       testFs._files.set(getLocalConfigPath(), "key: [unclosed");
 
-      await initState();
+      await initState({ argv: [] });
       const messages = getState().content.configErrorMessages.filter(
         (message) => message.includes("Invalid YAML"),
       );
@@ -1964,7 +2264,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const messages = getState().content.configErrorMessages.filter(
           (message) => message.includes("Failed to validate"),
         );
@@ -1984,7 +2284,7 @@ describe("config", () => {
           }),
         );
 
-        await initState();
+        await initState({ argv: [] });
         const messages = getState().content.configErrorMessages.filter(
           (message) => message.includes("Failed to validate"),
         );
@@ -2006,7 +2306,7 @@ describe("config", () => {
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.equal(getState().debug.debugLog, true);
     });
 
@@ -2023,7 +2323,7 @@ describe("config", () => {
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.equal(
         getState().content.contextStr,
         `# [lasso] AGENTS.md context files
@@ -2045,7 +2345,7 @@ hello
         JSON.stringify({ model: "gpt-4", sdkProvider: "anthropic" }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.equal(
         getState().content.globalConfigStr,
         JSON.stringify({ model: "gpt-4" }),
@@ -2064,7 +2364,7 @@ hello
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.equal(getState().content.localConfigStr, "{}");
     });
 
@@ -2076,7 +2376,7 @@ hello
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.equal(getState().content.skillsStr, "");
     });
 
@@ -2089,7 +2389,7 @@ hello
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.strictEqual(getState().session.startedAt, startedAt);
     });
 
@@ -2101,7 +2401,7 @@ hello
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.strictEqual(
         getState().debug.debugLogPath,
         "/fake-home/.local/state/lasso/debug/debug-test-uuid.log",
@@ -2117,7 +2417,7 @@ hello
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
 
       assert.deepStrictEqual(
         getState().debug.debugLogPath,
@@ -2128,7 +2428,7 @@ hello
     it("wires the tools content string for token counting", async () => {
       testFs._files.set(getLocalConfigPath(), JSON.stringify(testConfig));
 
-      await initState();
+      await initState({ argv: [] });
 
       assert.strictEqual(getToolsContentStr(), stringifyTools());
     });
@@ -2143,7 +2443,7 @@ hello
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {});
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
     });
@@ -2187,7 +2487,7 @@ hello
 
       mock.method(Date, "now", () => 4_000_000);
       actions.resetState();
-      await initState();
+      await initState({ argv: [] });
 
       assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {
         "claude-sonnet-4-6": [
@@ -2208,13 +2508,13 @@ hello
       testProcessEnv._clear();
       testProcessEnv._set("DEBUG", "1");
 
-      await initStateFirst();
+      await initStateFirst({ argv: [] });
 
       assert.strictEqual(getState().debug.debugLog, true);
     });
 
     it("keeps debug flag off when DEBUG is not set", async () => {
-      await initStateFirst();
+      await initStateFirst({ argv: [] });
 
       assert.strictEqual(getState().debug.debugLog, false);
     });
@@ -2233,7 +2533,7 @@ hello
         return testFs.readFile(path, "utf8");
       });
 
-      const { globalConfig, localConfig } = await initStateFirst();
+      const { globalConfig, localConfig } = await initStateFirst({ argv: [] });
 
       assert.strictEqual(globalReads, 1);
       assert.strictEqual(localReads, 1);

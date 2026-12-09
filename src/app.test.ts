@@ -1471,6 +1471,7 @@ describe("config", () => {
       let editorPath = "";
 
       await initState({
+        argv: [],
         onEditorReady: () => {
           editorPath = getState().terminal.tempFilePaths.editor;
         },
@@ -1482,7 +1483,7 @@ describe("config", () => {
     it("initializes distinct temp file paths", async () => {
       testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
 
-      await initState();
+      await initState({ argv: [] });
 
       assert.deepStrictEqual(getState().terminal.tempFilePaths, {
         editor: "/tmp/lasso-editor-test-uuid.txt",
@@ -1508,7 +1509,7 @@ describe("config", () => {
         }),
       );
 
-      await initState();
+      await initState({ argv: [] });
       assert.strictEqual(getState().session.startedAt, startedAt);
       const tempFilePaths = getState().terminal.tempFilePaths;
 
@@ -1518,7 +1519,7 @@ describe("config", () => {
       });
       testFs._files.set(getGlobalConfigPath(), globalConfigStr);
 
-      await initStateRepeatable();
+      await initStateRepeatable({ argv: [] });
 
       assert.strictEqual(getState().session.startedAt, startedAt);
       assert.strictEqual(getState().content.globalConfigStr, globalConfigStr);
@@ -1533,7 +1534,7 @@ describe("config", () => {
       addSavedSessionRows("session two", 999_999_000_000);
       testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
 
-      await initState();
+      await initState({ argv: [] });
 
       assert.deepStrictEqual(getState().session.savedSessions, [
         { sessionId: "session one", startedAt: 1_000_000_000_000 },
@@ -1543,7 +1544,7 @@ describe("config", () => {
 
       addSavedSessionRows("session three", 1_000_000_500_000);
 
-      await initStateRepeatable();
+      await initStateRepeatable({ argv: [] });
 
       assert.deepStrictEqual(getState().session.savedSessions, [
         { sessionId: "session three", startedAt: 1_000_000_500_000 },
@@ -1561,7 +1562,7 @@ describe("config", () => {
         }),
       );
 
-      await initStateRepeatable();
+      await initStateRepeatable({ argv: [] });
 
       assert.strictEqual(getState().session.startedAt, startedAt);
       assert.strictEqual(getState().debug.debugLogPath, "");
@@ -1570,7 +1571,7 @@ describe("config", () => {
     it("wires the tools content string for token counting", async () => {
       testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
 
-      await initStateRepeatable();
+      await initStateRepeatable({ argv: [] });
 
       assert.strictEqual(getToolsContentStr(), stringifyTools());
     });
@@ -1587,7 +1588,7 @@ describe("config", () => {
         );
         const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getWrites(), [
           "\r| Initializing… (type to queue a message)",
@@ -1601,9 +1602,9 @@ describe("config", () => {
         actions.terminal.setIsInitializing(true);
         const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
 
-        await initState();
+        await initState({ argv: [] });
         actions.terminal.setIsInitializing(false);
-        await initStateRepeatable();
+        await initStateRepeatable({ argv: [] });
 
         assert.deepStrictEqual(getWrites(), [
           "\r| Initializing… (type to queue a message)",
@@ -1623,7 +1624,7 @@ describe("config", () => {
         actions.terminal.setIsInitializing(true);
         const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getWrites(), [
           "\r| Initializing… (type to queue a message)",
@@ -1636,7 +1637,7 @@ describe("config", () => {
         actions.terminal.setIsHeadless(true);
         const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
 
-        await initState();
+        await initState({ argv: [] });
 
         assert.deepStrictEqual(getWrites(), []);
       });

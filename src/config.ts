@@ -23,6 +23,7 @@ import {
   type Config,
 } from "./schemas.ts";
 import { print, printNewline } from "./printing.ts";
+import { parseCliArgs } from "./cli.ts";
 
 export function getHeaders() {
   const headers: Record<string, string> = {};
@@ -221,31 +222,45 @@ function filterNulls<T>(entries: Record<string, T | null>): Record<string, T> {
 export function initStateFromConfig({
   localConfig,
   globalConfig,
+  cliConfig,
 }: {
   localConfig: Partial<Config>;
   globalConfig: Partial<Config>;
+  cliConfig: Partial<Config>;
 }) {
   const defaultedModel =
-    localConfig.model ?? globalConfig.model ?? defaultConfig.model;
+    cliConfig.model ??
+    localConfig.model ??
+    globalConfig.model ??
+    defaultConfig.model;
 
   const defaultedSdkProvider =
+    cliConfig.sdkProvider ??
     localConfig.sdkProvider ??
     globalConfig.sdkProvider ??
     defaultConfig.sdkProvider;
   const defaultedGateway =
-    localConfig.gateway ?? globalConfig.gateway ?? defaultConfig.gateway;
-  const defaultedBaseURL = localConfig.baseURL ?? globalConfig.baseURL;
+    cliConfig.gateway ??
+    localConfig.gateway ??
+    globalConfig.gateway ??
+    defaultConfig.gateway;
+  const defaultedBaseURL =
+    cliConfig.baseURL ?? localConfig.baseURL ?? globalConfig.baseURL;
 
   const defaultedTranscriptionSdkProvider =
+    cliConfig.transcriptionSdkProvider ??
     localConfig.transcriptionSdkProvider ??
     globalConfig.transcriptionSdkProvider ??
     defaultConfig.transcriptionSdkProvider;
   const defaultedTranscriptionModel =
+    cliConfig.transcriptionModel ??
     localConfig.transcriptionModel ??
     globalConfig.transcriptionModel ??
     defaultConfig.transcriptionModel;
   const defaultedTranscriptionBaseURL =
-    localConfig.transcriptionBaseURL ?? globalConfig.transcriptionBaseURL;
+    cliConfig.transcriptionBaseURL ??
+    localConfig.transcriptionBaseURL ??
+    globalConfig.transcriptionBaseURL;
 
   if (
     defaultedBaseURL === undefined &&
@@ -277,26 +292,31 @@ export function initStateFromConfig({
     ...defaultConfig.pricingPerModel,
     ...globalConfig.pricingPerModel,
     ...localConfig.pricingPerModel,
+    ...cliConfig.pricingPerModel,
   });
   actions.config.setPricingPerModel(defaultedPricingPerModel);
   const defaultedContextWindowPerModel = filterNulls({
     ...defaultConfig.contextWindowPerModel,
     ...globalConfig.contextWindowPerModel,
     ...localConfig.contextWindowPerModel,
+    ...cliConfig.contextWindowPerModel,
   });
   actions.config.setContextWindowPerModel(defaultedContextWindowPerModel);
   actions.config.setCustomSlashCommandDirs(
-    localConfig.customSlashCommandDirs ??
+    cliConfig.customSlashCommandDirs ??
+      localConfig.customSlashCommandDirs ??
       globalConfig.customSlashCommandDirs ??
       defaultConfig.customSlashCommandDirs,
   );
   actions.config.setCustomSkillDirs(
-    localConfig.customSkillDirs ??
+    cliConfig.customSkillDirs ??
+      localConfig.customSkillDirs ??
       globalConfig.customSkillDirs ??
       defaultConfig.customSkillDirs,
   );
   actions.config.setSubagentModels(
-    localConfig.subagentModels ??
+    cliConfig.subagentModels ??
+      localConfig.subagentModels ??
       globalConfig.subagentModels ??
       defaultConfig.subagentModels,
   );
@@ -308,6 +328,7 @@ export function initStateFromConfig({
     ...defaultConfig.keymaps,
     ...globalConfig.keymaps,
     ...localConfig.keymaps,
+    ...cliConfig.keymaps,
   };
   const keyedCommands = Object.entries(defaultedKeymaps);
   for (const [i, [commandA, keymapA]] of keyedCommands.entries()) {
@@ -321,49 +342,63 @@ export function initStateFromConfig({
 
   actions.config.setKeymaps(defaultedKeymaps);
   actions.config.setLoadingStateFrames(
-    localConfig.loadingStateFrames ??
+    cliConfig.loadingStateFrames ??
+      localConfig.loadingStateFrames ??
       globalConfig.loadingStateFrames ??
       defaultConfig.loadingStateFrames,
   );
   actions.config.setLoadingStateFrameDuration(
-    localConfig.loadingStateFrameDuration ??
+    cliConfig.loadingStateFrameDuration ??
+      localConfig.loadingStateFrameDuration ??
       globalConfig.loadingStateFrameDuration ??
       defaultConfig.loadingStateFrameDuration,
   );
   actions.config.setPromptPrefix(
-    localConfig.promptPrefix ??
+    cliConfig.promptPrefix ??
+      localConfig.promptPrefix ??
       globalConfig.promptPrefix ??
       defaultConfig.promptPrefix,
   );
   actions.config.setSuppressConfigWarnings(
-    localConfig.suppressConfigWarnings ??
+    cliConfig.suppressConfigWarnings ??
+      localConfig.suppressConfigWarnings ??
       globalConfig.suppressConfigWarnings ??
       defaultConfig.suppressConfigWarnings,
   );
   actions.config.setSuppressToolEditDiffs(
-    localConfig.suppressToolEditDiffs ??
+    cliConfig.suppressToolEditDiffs ??
+      localConfig.suppressToolEditDiffs ??
       globalConfig.suppressToolEditDiffs ??
       defaultConfig.suppressToolEditDiffs,
   );
   actions.config.setAsciiOnly(
-    localConfig.asciiOnly ?? globalConfig.asciiOnly ?? defaultConfig.asciiOnly,
+    cliConfig.asciiOnly ??
+      localConfig.asciiOnly ??
+      globalConfig.asciiOnly ??
+      defaultConfig.asciiOnly,
   );
   actions.config.setMessageQueueDelimiter(
-    localConfig.messageQueueDelimiter ??
+    cliConfig.messageQueueDelimiter ??
+      localConfig.messageQueueDelimiter ??
       globalConfig.messageQueueDelimiter ??
       defaultConfig.messageQueueDelimiter,
   );
   actions.config.setReasoning(
-    localConfig.reasoning ?? globalConfig.reasoning ?? defaultConfig.reasoning,
+    cliConfig.reasoning ??
+      localConfig.reasoning ??
+      globalConfig.reasoning ??
+      defaultConfig.reasoning,
   );
   const defaultedMcps = {
     ...defaultConfig.mcps,
     ...globalConfig.mcps,
     ...localConfig.mcps,
+    ...cliConfig.mcps,
   };
   actions.config.setMcps(defaultedMcps);
 
-  const defaultedUsageLimit = localConfig.usageLimit ?? globalConfig.usageLimit;
+  const defaultedUsageLimit =
+    cliConfig.usageLimit ?? localConfig.usageLimit ?? globalConfig.usageLimit;
 
   if (
     defaultedUsageLimit !== undefined &&
@@ -403,7 +438,11 @@ export function initStateFromConfig({
   }
 }
 
-export async function initStateFirst() {
+function getCliConfig(argv: string[]): Partial<Config> {
+  return parseCliArgs(argv)?.cliConfig ?? {};
+}
+
+export async function initStateFirst({ argv }: { argv: string[] }) {
   actions.debug.setLog(processDeps.env.get("DEBUG") === "1");
 
   const globalConfigStr = await readConfigFileStr(getGlobalConfigPath());
@@ -417,13 +456,16 @@ export async function initStateFirst() {
   const localConfig = parseConfigFileStr(localConfigStr, getLocalConfigPath());
   actions.content.setLocalConfigStr(localConfigStr);
 
+  const cliConfig = getCliConfig(argv);
+
   actions.config.setSuppressStartupDurations(
-    localConfig.suppressStartupDurations ??
+    cliConfig.suppressStartupDurations ??
+      localConfig.suppressStartupDurations ??
       globalConfig.suppressStartupDurations ??
       defaultConfig.suppressStartupDurations,
   );
 
-  return { globalConfig, localConfig };
+  return { globalConfig, localConfig, cliConfig };
 }
 
 export function getAllPrettyConfig() {

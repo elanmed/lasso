@@ -76,7 +76,7 @@ export const fencePrint = createFencePrint({
 });
 
 const commands = createCommands({
-  reloadState: () => initStateRepeatable(),
+  reloadState: () => initStateRepeatable({ argv: processDeps.argv() }),
   onExitRequested: () => exit({ code: 0, isTyped: false }),
 });
 export const { resolveSlashCommand, initKeypress } = commands;
@@ -293,9 +293,11 @@ export async function initStateFromFs() {
   actions.content.setSlashCommands(slashCommands);
 }
 
-export async function initStateRepeatable() {
-  const { globalConfig, localConfig } = await initStateFirst();
-  initStateFromConfig({ globalConfig, localConfig });
+export async function initStateRepeatable({ argv }: { argv: string[] }) {
+  const { globalConfig, localConfig, cliConfig } = await initStateFirst({
+    argv,
+  });
+  initStateFromConfig({ globalConfig, localConfig, cliConfig });
 
   const startTime = startInitializingLoadingState();
 
@@ -326,15 +328,19 @@ function initTempFilePaths() {
 }
 
 export async function initState({
+  argv,
   onEditorReady,
 }: {
+  argv: string[];
   onEditorReady?: () => void;
-} = {}) {
-  const { globalConfig, localConfig } = await initStateFirst();
+}) {
+  const { globalConfig, localConfig, cliConfig } = await initStateFirst({
+    argv,
+  });
   const debugLogPath = join(getDebugLogDir(), `debug-${getShortId()}.log`);
   actions.debug.setLogPath(debugLogPath);
 
-  initStateFromConfig({ globalConfig, localConfig });
+  initStateFromConfig({ globalConfig, localConfig, cliConfig });
 
   const startTime = startInitializingLoadingState();
 

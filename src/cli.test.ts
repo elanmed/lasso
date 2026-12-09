@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { getCliOptionsOrExit, parseCliArgs } from "./cli.ts";
+import { ConfigSchema, type Config } from "./schemas.ts";
 import {
   mockProcessExit,
   mockStderrWrites,
@@ -8,44 +9,134 @@ import {
   setupTestContext,
 } from "./test-helpers.ts";
 
+const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
+  { argv: ["--model", "flag-model"], cliConfig: { model: "flag-model" } },
+  {
+    argv: ["--baseURL", "https://flag.example.com/v1?a=b#frag"],
+    cliConfig: { baseURL: "https://flag.example.com/v1?a=b#frag" },
+  },
+  { argv: ["--sdkProvider", "openai"], cliConfig: { sdkProvider: "openai" } },
+  {
+    argv: ["--transcriptionSdkProvider", "google"],
+    cliConfig: { transcriptionSdkProvider: "google" },
+  },
+  {
+    argv: ["--transcriptionModel", "flag-transcription-model"],
+    cliConfig: { transcriptionModel: "flag-transcription-model" },
+  },
+  {
+    argv: ["--transcriptionBaseURL", "https://flag-transcription.example.com"],
+    cliConfig: {
+      transcriptionBaseURL: "https://flag-transcription.example.com",
+    },
+  },
+  { argv: ["--gateway", "opencode"], cliConfig: { gateway: "opencode" } },
+  {
+    argv: [
+      "--pricingPerModel",
+      '{"flag-model":{"inputPerMillion":1,"outputPerMillion":2}}',
+    ],
+    cliConfig: {
+      pricingPerModel: {
+        "flag-model": { inputPerMillion: 1, outputPerMillion: 2 },
+      },
+    },
+  },
+  {
+    argv: ["--contextWindowPerModel", '{"flag-model":200000}'],
+    cliConfig: { contextWindowPerModel: { "flag-model": 200000 } },
+  },
+  {
+    argv: ["--keymaps", '{"edit":{"name":"e","ctrl":true}}'],
+    cliConfig: { keymaps: { edit: { name: "e", ctrl: true } } },
+  },
+  {
+    argv: ["--customSlashCommandDirs", '["/flag/commands"]'],
+    cliConfig: { customSlashCommandDirs: ["/flag/commands"] },
+  },
+  {
+    argv: ["--customSkillDirs", '["/flag/skills"]'],
+    cliConfig: { customSkillDirs: ["/flag/skills"] },
+  },
+  {
+    argv: ["--subagentModels", '["flag-subagent-model"]'],
+    cliConfig: { subagentModels: ["flag-subagent-model"] },
+  },
+  {
+    argv: ["--loadingStateFrameDuration", "50"],
+    cliConfig: { loadingStateFrameDuration: 50 },
+  },
+  {
+    argv: ["--loadingStateFrames", '["a","b"]'],
+    cliConfig: { loadingStateFrames: ["a", "b"] },
+  },
+  { argv: ["--promptPrefix", "> "], cliConfig: { promptPrefix: "> " } },
+  {
+    argv: ["--suppressConfigWarnings", "true"],
+    cliConfig: { suppressConfigWarnings: true },
+  },
+  { argv: ["--asciiOnly", "false"], cliConfig: { asciiOnly: false } },
+  {
+    argv: ["--suppressStartupDurations", "true"],
+    cliConfig: { suppressStartupDurations: true },
+  },
+  {
+    argv: ["--suppressToolEditDiffs", "true"],
+    cliConfig: { suppressToolEditDiffs: true },
+  },
+  {
+    argv: ["--messageQueueDelimiter", ";;"],
+    cliConfig: { messageQueueDelimiter: ";;" },
+  },
+  { argv: ["--reasoning", "high"], cliConfig: { reasoning: "high" } },
+  {
+    argv: ["--mcps", '{"flag":{"type":"stdio","command":"flag-mcp"}}'],
+    cliConfig: { mcps: { flag: { type: "stdio", command: "flag-mcp" } } },
+  },
+  {
+    argv: ["--usageLimit", '{"duration":"1h","dollarAmount":5}'],
+    cliConfig: { usageLimit: { duration: "1h", dollarAmount: 5 } },
+  },
+];
+
 describe("parseCliArgs", () => {
   it("returns the interactive defaults with no arguments", () => {
     assert.deepStrictEqual(parseCliArgs([]), {
       mode: "interactive",
-      model: null,
       readOnly: false,
+      cliConfig: {},
     });
   });
 
   it("reads oneshot mode", () => {
     assert.deepStrictEqual(parseCliArgs(["--mode", "oneshot"]), {
       mode: "oneshot",
-      model: null,
       readOnly: false,
+      cliConfig: {},
     });
   });
 
   it("reads listen mode", () => {
     assert.deepStrictEqual(parseCliArgs(["--mode", "listen"]), {
       mode: "listen",
-      model: null,
       readOnly: false,
+      cliConfig: {},
     });
   });
 
   it("reads interactive mode", () => {
     assert.deepStrictEqual(parseCliArgs(["--mode", "interactive"]), {
       mode: "interactive",
-      model: null,
       readOnly: false,
+      cliConfig: {},
     });
   });
 
   it("reads the value of --model", () => {
     assert.deepStrictEqual(parseCliArgs(["--model", "other-model"]), {
       mode: "interactive",
-      model: "other-model",
       readOnly: false,
+      cliConfig: { model: "other-model" },
     });
   });
 
@@ -60,8 +151,8 @@ describe("parseCliArgs", () => {
       ]),
       {
         mode: "listen",
-        model: "other-model",
         readOnly: true,
+        cliConfig: { model: "other-model" },
       },
     );
   });
@@ -69,8 +160,8 @@ describe("parseCliArgs", () => {
   it("reads --readOnly", () => {
     assert.deepStrictEqual(parseCliArgs(["--readOnly"]), {
       mode: "interactive",
-      model: null,
       readOnly: true,
+      cliConfig: {},
     });
   });
 
@@ -78,16 +169,96 @@ describe("parseCliArgs", () => {
     assert.strictEqual(parseCliArgs(["--read-only"]), null);
   });
 
-  it("reads --readOnly", () => {
-    assert.deepStrictEqual(parseCliArgs(["--readOnly"]), {
+  it("parses a flag of its own name for every config key", () => {
+    for (const { argv, cliConfig } of flagCases) {
+      const options = parseCliArgs(argv);
+      if (options === null) assert.fail(`${String(argv[0])} did not parse`);
+      assert.deepStrictEqual(options.cliConfig, cliConfig);
+    }
+  });
+
+  it("has a flag case for every config key and no others", () => {
+    assert.deepStrictEqual(
+      flagCases.map(({ argv }) => argv[0]?.slice(2)).sort(),
+      Object.keys(ConfigSchema.shape).sort(),
+    );
+  });
+
+  it("keeps a string value verbatim rather than reading it as YAML", () => {
+    assert.deepStrictEqual(
+      parseCliArgs([
+        "--model",
+        "007",
+        "--promptPrefix",
+        "> ",
+        "--messageQueueDelimiter",
+        "true",
+      ]),
+      {
+        mode: "interactive",
+        readOnly: false,
+        cliConfig: {
+          model: "007",
+          promptPrefix: "> ",
+          messageQueueDelimiter: "true",
+        },
+      },
+    );
+  });
+
+  it("reads a string key as YAML when its own schema rejects the token", () => {
+    assert.deepStrictEqual(parseCliArgs(["--messageQueueDelimiter", " x"]), {
       mode: "interactive",
-      model: null,
-      readOnly: true,
+      readOnly: false,
+      cliConfig: { messageQueueDelimiter: "x" },
     });
   });
 
-  it("returns null for the old --read-only spelling", () => {
-    assert.strictEqual(parseCliArgs(["--read-only"]), null);
+  it("takes a structure as one token", () => {
+    assert.deepStrictEqual(
+      parseCliArgs([
+        "--customSkillDirs",
+        '["/a","/b"]',
+        "--mcps",
+        '{"fs":{"type":"stdio","command":"node"}}',
+      ]),
+      {
+        mode: "interactive",
+        readOnly: false,
+        cliConfig: {
+          customSkillDirs: ["/a", "/b"],
+          mcps: { fs: { type: "stdio", command: "node" } },
+        },
+      },
+    );
+  });
+
+  it("reads a boolean and a number from their tokens", () => {
+    assert.deepStrictEqual(
+      parseCliArgs([
+        "--asciiOnly",
+        "false",
+        "--loadingStateFrameDuration",
+        "100",
+      ]),
+      {
+        mode: "interactive",
+        readOnly: false,
+        cliConfig: { asciiOnly: false, loadingStateFrameDuration: 100 },
+      },
+    );
+  });
+
+  it("returns null for a bare boolean config flag", () => {
+    assert.strictEqual(parseCliArgs(["--asciiOnly"]), null);
+  });
+
+  it("returns null for a value the schema rejects", () => {
+    assert.strictEqual(parseCliArgs(["--reasoning", "bogus"]), null);
+  });
+
+  it("returns null for an unparseable structure", () => {
+    assert.strictEqual(parseCliArgs(["--mcps", '{"fs":']), null);
   });
 
   it("returns null for an unknown mode", () => {
@@ -133,8 +304,8 @@ describe("getCliOptionsOrExit", () => {
       getCliOptionsOrExit(["--mode", "oneshot", "--model", "other-model"]),
       {
         mode: "oneshot",
-        model: "other-model",
         readOnly: false,
+        cliConfig: { model: "other-model" },
       },
     );
   });
@@ -166,6 +337,34 @@ describe("getCliOptionsOrExit", () => {
     assert.deepStrictEqual(getWrites(), []);
     assert.deepStrictEqual(getStderrWrites(), [
       "Unknown mode 'serve': expected interactive, listen or oneshot\n",
+    ]);
+  });
+
+  it("writes a rejected value to stderr and exits one", () => {
+    const getStderrWrites = mockStderrWrites();
+    mockProcessExit();
+
+    assert.throws(
+      () => getCliOptionsOrExit(["--reasoning", "bogus"]),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(getStderrWrites(), [
+      'Invalid value for `--reasoning`: Invalid option: expected one of "provider-default"|"none"|"minimal"|"low"|"medium"|"high"|"xhigh"\n',
+    ]);
+  });
+
+  it("writes an unparseable value as one stderr line and exits one", () => {
+    const getStderrWrites = mockStderrWrites();
+    mockProcessExit();
+
+    assert.throws(
+      () => getCliOptionsOrExit(["--mcps", '{"fs":']),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(getStderrWrites(), [
+      'Flow map must end with a } at line 1, column 7:  {"fs":       ^ \n',
     ]);
   });
 

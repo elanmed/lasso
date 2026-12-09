@@ -18,6 +18,7 @@ import {
 } from "./app.ts";
 import { runTurn } from "./turn.ts";
 import { getCliOptionsOrExit } from "./cli.ts";
+import { processDeps } from "./deps.ts";
 import { runHeadlessAndExit } from "./headless.ts";
 import { exit } from "./exit.ts";
 
@@ -25,7 +26,7 @@ async function runInteractive() {
   actions.terminal.setIsInitializing(true);
   initStdin();
   initStdout();
-  await initState({ onEditorReady: initReadline });
+  await initState({ argv: processDeps.argv(), onEditorReady: initReadline });
   printMissingConfigErrors();
   printMissingConfigWarnings();
   printLargeContextOverheadWarning();
@@ -71,7 +72,7 @@ async function runInteractive() {
 }
 
 async function main() {
-  const options = getCliOptionsOrExit(process.argv.slice(2));
+  const options = getCliOptionsOrExit(processDeps.argv());
   if (options.mode !== "interactive") {
     await runHeadlessAndExit(options);
   }

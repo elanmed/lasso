@@ -130,6 +130,7 @@ export const processDeps = {
     },
   },
   cwd: () => process.cwd(),
+  argv: () => process.argv.slice(2),
   execPath: () => process.execPath,
   scriptPath: () => process.argv[1] ?? "",
   kill: (pid: number, signal: NodeJS.Signals | number) =>

@@ -14,7 +14,6 @@ export function applyCliOptions(options: CliOptions) {
   actions.terminal.setIsHeadless(true);
   actions.terminal.setIsReadOnly(options.readOnly);
   actions.terminal.setIsSilent(options.mode === "listen");
-  if (options.model !== null) actions.config.setModel(options.model);
 }
 
 export function readStdin() {
@@ -44,7 +43,7 @@ export async function runMailLoop(): Promise<never> {
 
 export async function runHeadlessAndExit(options: CliOptions): Promise<never> {
   actions.terminal.setIsHeadless(true);
-  await initState();
+  await initState({ argv: processDeps.argv() });
   applyCliOptions(options);
   startSession();
   if (options.mode === "listen") exitOnSigterm();

@@ -1,19 +1,26 @@
 import { parseArgs } from "node:util";
+import * as YAML from "yaml";
 import { getMessageFromError, tryCatch } from "./utils.ts";
 import { processDeps } from "./deps.ts";
+import { assertAtBuildtime } from "./asserts.ts";
+import { ConfigSchema, type Config } from "./schemas.ts";
 
 export type CliMode = "interactive" | "listen" | "oneshot";
 
 export interface CliOptions {
   mode: CliMode;
-  model: string | null;
   readOnly: boolean;
+  cliConfig: Partial<Config>;
 }
+
+const configFlagDefs = Object.fromEntries(
+  Object.keys(ConfigSchema.shape).map((key) => [key, { type: "string" }]),
+) as Record<keyof Config, { type: "string" }>;
 
 const cliOptionDefs = {
   mode: { type: "string" },
-  model: { type: "string" },
   readOnly: { type: "boolean" },
+  ...configFlagDefs,
 } as const;
 
 function parseMode(value: string | undefined): CliMode {
@@ -27,6 +34,31 @@ function parseMode(value: string | undefined): CliMode {
   );
 }
 
+function parseFlagToken(key: keyof Config, token: string): unknown {
+  return ConfigSchema.shape[key].safeParse(token).success
+    ? token
+    : YAML.parse(token);
+}
+
+function parseConfigFlags(values: Record<string, unknown>): Partial<Config> {
+  const flags: Record<string, unknown> = {};
+  for (const key of Object.keys(ConfigSchema.shape)) {
+    const token = values[key];
+    if (typeof token !== "string") continue;
+    flags[key] = parseFlagToken(key as keyof Config, token);
+  }
+
+  const result = ConfigSchema.safeParse(flags);
+  if (!result.success) {
+    const issue = result.error.issues[0];
+    assertAtBuildtime(issue !== undefined);
+    const key = issue.path[0];
+    throw new Error(`Invalid value for \`--${String(key)}\`: ${issue.message}`);
+  }
+
+  return result.data;
+}
+
 function parseCliOptions(argv: string[]): CliOptions {
   const { values } = parseArgs({
     args: argv,
@@ -37,8 +69,8 @@ function parseCliOptions(argv: string[]): CliOptions {
 
   return {
     mode: parseMode(values.mode),
-    model: values.model ?? null,
     readOnly: values.readOnly === true,
+    cliConfig: parseConfigFlags(values),
   };
 }
 
