@@ -291,7 +291,7 @@ describe("subagents", () => {
         ],
       );
       assert.deepStrictEqual(
-        spawnCalls.map((call) => Object.keys(call.options.env)),
+        spawnCalls.map((call) => Object.keys(call.options.env ?? {})),
         [
           [
             "LASSO_API_KEY",

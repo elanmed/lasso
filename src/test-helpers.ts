@@ -723,18 +723,25 @@ export interface FakeBackgroundChild extends EventEmitter {
   unref: () => void;
 }
 
+export interface FakeSpawnOptions {
+  shell: string;
+  detached: boolean;
+  stdio: string[];
+  env?: Record<string, string>;
+}
+
 export function mockBackgroundSpawn({
   pid = 4_242,
   withPid = true,
   pidStep = 1,
 }: { pid?: number; withPid?: boolean; pidStep?: number } = {}) {
-  const spawnCalls: { command: string; options: unknown }[] = [];
+  const spawnCalls: { command: string; options: FakeSpawnOptions }[] = [];
   const children: FakeBackgroundChild[] = [];
   mock.method(
     childProcessDeps,
     "spawn",
     (command: string, options: unknown) => {
-      spawnCalls.push({ command, options });
+      spawnCalls.push({ command, options: options as FakeSpawnOptions });
       const stdin: FakeBackgroundStdin = Object.assign(new EventEmitter(), {
         writes: [] as string[],
         ended: false,
