@@ -17,9 +17,13 @@ const configFlagDefs = Object.fromEntries(
   Object.keys(ConfigSchema.shape).map((key) => [key, { type: "string" }]),
 ) as Record<keyof Config, { type: "string" }>;
 
-const cliOptionDefs = {
+const handWrittenFlagDefs = {
   mode: { type: "string" },
   readOnly: { type: "boolean" },
+} as const;
+
+const cliOptionDefs = {
+  ...handWrittenFlagDefs,
   ...configFlagDefs,
 } as const;
 
@@ -80,7 +84,32 @@ export function parseCliArgs(argv: string[]): CliOptions | null {
   return parsed.value;
 }
 
+function getHelpStr(): string {
+  const names = [
+    ...Object.keys(configFlagDefs).map((key) => `--${key}`),
+    ...Object.keys(handWrittenFlagDefs).map((key) => `--${key}`),
+    "--help",
+  ];
+  return `Flags:
+${names.map((name) => `  ${name}\n`).join("")}`;
+}
+
+function hasHelpFlag(argv: string[]): boolean {
+  const { values } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { ...cliOptionDefs, help: { type: "boolean" } },
+    strict: false,
+  });
+  return values.help === true;
+}
+
 export function getCliOptionsOrExit(argv: string[]): CliOptions {
+  if (hasHelpFlag(argv)) {
+    processDeps.stdout.write(getHelpStr());
+    process.exit(0);
+  }
+
   const parsed = tryCatch(() => parseCliOptions(argv));
   if (!parsed.ok) {
     processDeps.stderr.write(`${getMessageFromError(parsed.error)}\n`);

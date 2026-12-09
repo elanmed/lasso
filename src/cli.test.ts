@@ -9,6 +9,48 @@ import {
   setupTestContext,
 } from "./test-helpers.ts";
 
+function assertHelpExit(argv: string[]) {
+  const getWrites = mockStdoutWrites();
+  const getStderrWrites = mockStderrWrites();
+  const exitMock = mockProcessExit();
+
+  assert.throws(() => getCliOptionsOrExit(argv), /process.exit called/);
+
+  assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
+  assert.deepStrictEqual(getWrites(), [
+    `Flags:
+  --model
+  --baseURL
+  --sdkProvider
+  --transcriptionSdkProvider
+  --transcriptionModel
+  --transcriptionBaseURL
+  --gateway
+  --pricingPerModel
+  --contextWindowPerModel
+  --keymaps
+  --customSlashCommandDirs
+  --customSkillDirs
+  --subagentModels
+  --loadingStateFrameDuration
+  --loadingStateFrames
+  --promptPrefix
+  --suppressConfigWarnings
+  --asciiOnly
+  --suppressStartupDurations
+  --suppressToolEditDiffs
+  --messageQueueDelimiter
+  --reasoning
+  --mcps
+  --usageLimit
+  --mode
+  --readOnly
+  --help
+`,
+  ]);
+  assert.deepStrictEqual(getStderrWrites(), []);
+}
+
 const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
   { argv: ["--model", "flag-model"], cliConfig: { model: "flag-model" } },
   {
@@ -351,6 +393,41 @@ describe("getCliOptionsOrExit", () => {
 
     assert.deepStrictEqual(getStderrWrites(), [
       'Invalid value for `--reasoning`: Invalid option: expected one of "provider-default"|"none"|"minimal"|"low"|"medium"|"high"|"xhigh"\n',
+    ]);
+  });
+
+  it("prints the help text and exits zero", () => {
+    assertHelpExit(["--help"]);
+  });
+
+  it("prints the help text rather than failing on an unknown flag", () => {
+    assertHelpExit(["--help", "--bogus"]);
+  });
+
+  it("prints the help text rather than failing on a rejected value", () => {
+    assertHelpExit(["--help", "--reasoning", "bogus"]);
+  });
+
+  it("reads --help as the value of another flag", () => {
+    assert.deepStrictEqual(parseCliArgs(["--model=--help"]), {
+      mode: "interactive",
+      readOnly: false,
+      cliConfig: { model: "--help" },
+    });
+  });
+
+  it("does not print help when --help follows a flag awaiting its value", () => {
+    const getStderrWrites = mockStderrWrites();
+    const exitMock = mockProcessExit();
+
+    assert.throws(
+      () => getCliOptionsOrExit(["--model", "--help"]),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [1]);
+    assert.deepStrictEqual(getStderrWrites(), [
+      "Option '--model' argument is ambiguous. Did you forget to specify the option argument for '--model'? To specify an option argument starting with a dash use '--model=-XYZ'.\n",
     ]);
   });
 
