@@ -442,6 +442,10 @@ function getCliConfig(argv: string[]): Partial<Config> {
   return parseCliArgs(argv)?.cliConfig ?? {};
 }
 
+function getCliConfigStr() {
+  return YAML.stringify(getCliConfig(processDeps.argv())).trimEnd();
+}
+
 export async function initStateFirst({ argv }: { argv: string[] }) {
   actions.debug.setLog(processDeps.env.get("DEBUG") === "1");
 
@@ -476,13 +480,17 @@ export function getAllPrettyConfig() {
 
 ${markdownFence("json", stringify(getState().config, { space: 2 }))}
 
-# ${globalConfigTitle}
+# Config from argv
 
-${markdownFence("yaml", getState().content.globalConfigStr)}
+${markdownFence("yaml", getCliConfigStr())}
 
 # ${localConfigTitle}
 
-${markdownFence("yaml", getState().content.localConfigStr)}`;
+${markdownFence("yaml", getState().content.localConfigStr)}
+
+# ${globalConfigTitle}
+
+${markdownFence("yaml", getState().content.globalConfigStr)}`;
 }
 
 export function resetConfigMessages() {

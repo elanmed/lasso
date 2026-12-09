@@ -57,6 +57,7 @@ import {
   makeMcpTool,
   makeFakeRl,
   makeAbortError,
+  testProcessArgv,
   testProcessEnv,
   makeFakeMcpClient,
   GREEN,
@@ -71,6 +72,7 @@ import {
   setMcpClients,
   batPagerCmd,
   mockSpawnSync,
+  assertConfigPage,
   mockPagerSpawn,
   mockReloadDiffs,
   mockReloadSnapshots,
@@ -111,7 +113,7 @@ import { print } from "./printing.ts";
 import { sleep } from "./utils.ts";
 import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
 import { defaultConfig, interruptContent, type Key } from "./schemas.ts";
-import { resolveSlashCommand } from "./app.ts";
+import { initState, resolveSlashCommand } from "./app.ts";
 import { getRequestInputCharLength } from "./tokens.ts";
 
 afterEach(() => {
@@ -5130,17 +5132,141 @@ log content
       });
 
       it("handles /config command by opening combined config in a pager", async () => {
-        mockPagerSpawn();
-        testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
+        mockPager();
+        testProcessArgv._set(["--model", "flag-model", "--reasoning", "high"]);
         actions.terminal.resetStdout();
         const result = await resolveSlashCommand("/config");
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), []);
-        const tempContent = testFs._files.get("/tmp/lasso-test-uuid.txt");
-        assert.ok(tempContent !== undefined);
-        assert.match(tempContent, /^# Applied config\n/);
-        assert.match(tempContent, /\n# Global config from path: /);
-        assert.match(tempContent, /\n# Local config from path: /);
+        assertConfigPage({
+          appliedJson: `{
+  "model": "main-model",
+  "sdkProvider": "anthropic",
+  "pricingPerModel": {},
+  "contextWindowPerModel": {},
+  "keymaps": {
+    "edit": {
+      "name": "g",
+      "ctrl": true
+    }
+  },
+  "customSlashCommandDirs": [],
+  "customSkillDirs": [],
+  "subagentModels": [],
+  "loadingStateFrameDuration": 80,
+  "loadingStateFrames": [
+    "|",
+    "/",
+    "-",
+    "\\\\"
+  ],
+  "promptPrefix": "> ",
+  "suppressConfigWarnings": false,
+  "asciiOnly": false,
+  "suppressStartupDurations": false,
+  "suppressToolEditDiffs": false,
+  "messageQueueDelimiter": "..",
+  "reasoning": "provider-default",
+  "mcps": {}
+}`,
+          argvYaml: `model: flag-model
+reasoning: high`,
+          localYaml: "",
+          globalYaml: "",
+        });
+      });
+
+      it("shows the argv override that the applied config was resolved from", async () => {
+        mockPager();
+        testProcessArgv._set(["--model", "flag-model", "--reasoning", "high"]);
+        await initState({ argv: processDeps.argv() });
+        const getPostInitWrites = mockStdoutWrites();
+        actions.terminal.resetStdout();
+        const result = await resolveSlashCommand("/config");
+        assert.strictEqual(result, null);
+        assert.deepStrictEqual(getPostInitWrites(), []);
+        assertConfigPage({
+          appliedJson: `{
+  "model": "flag-model",
+  "sdkProvider": "__MISSING__",
+  "pricingPerModel": {},
+  "contextWindowPerModel": {},
+  "keymaps": {
+    "edit": {
+      "name": "g",
+      "ctrl": true
+    }
+  },
+  "customSlashCommandDirs": [],
+  "customSkillDirs": [],
+  "subagentModels": [
+    "flag-model"
+  ],
+  "loadingStateFrameDuration": 80,
+  "loadingStateFrames": [
+    "|",
+    "/",
+    "-",
+    "\\\\"
+  ],
+  "promptPrefix": "> ",
+  "suppressConfigWarnings": false,
+  "asciiOnly": false,
+  "suppressStartupDurations": false,
+  "suppressToolEditDiffs": false,
+  "messageQueueDelimiter": "..",
+  "reasoning": "high",
+  "mcps": {}
+}`,
+          argvYaml: `model: flag-model
+reasoning: high`,
+          localYaml: "{}",
+          globalYaml: "{}",
+        });
+      });
+
+      it("renders an empty argv section when argv carries no config flags", async () => {
+        mockPager();
+        testProcessArgv._set(["--mode", "oneshot", "--readOnly"]);
+        actions.terminal.resetStdout();
+        const result = await resolveSlashCommand("/config");
+        assert.strictEqual(result, null);
+        assert.deepStrictEqual(getWrites(), []);
+        assertConfigPage({
+          appliedJson: `{
+  "model": "main-model",
+  "sdkProvider": "anthropic",
+  "pricingPerModel": {},
+  "contextWindowPerModel": {},
+  "keymaps": {
+    "edit": {
+      "name": "g",
+      "ctrl": true
+    }
+  },
+  "customSlashCommandDirs": [],
+  "customSkillDirs": [],
+  "subagentModels": [],
+  "loadingStateFrameDuration": 80,
+  "loadingStateFrames": [
+    "|",
+    "/",
+    "-",
+    "\\\\"
+  ],
+  "promptPrefix": "> ",
+  "suppressConfigWarnings": false,
+  "asciiOnly": false,
+  "suppressStartupDurations": false,
+  "suppressToolEditDiffs": false,
+  "messageQueueDelimiter": "..",
+  "reasoning": "provider-default",
+  "mcps": {}
+}`,
+          argvYaml: "{}",
+          localYaml: "",
+          globalYaml: "",
+        });
       });
 
       it("handles /keymaps command", async () => {

@@ -1285,6 +1285,23 @@ export function mockPager() {
   return { spawned };
 }
 
+export function assertConfigPage({
+  appliedJson,
+  argvYaml,
+  localYaml,
+  globalYaml,
+}: {
+  appliedJson: string;
+  argvYaml: string;
+  localYaml: string;
+  globalYaml: string;
+}) {
+  assert.deepStrictEqual(
+    testFs._files.get(getState().terminal.tempFilePaths.pager),
+    `# Applied config\n\n\`\`\`json\n${appliedJson}\n\`\`\`\n\n# Config from argv\n\n\`\`\`yaml\n${argvYaml}\n\`\`\`\n\n# Local config from path: /test-cwd/.lasso/settings.yaml\n\n\`\`\`yaml\n${localYaml}\n\`\`\`\n\n# Global config from path: /fake-home/.config/lasso/settings.yaml\n\n\`\`\`yaml\n${globalYaml}\n\`\`\`\n\n`,
+  );
+}
+
 export function mockEditorSpawn(
   onSpawn?: (cmd: string, child: EventEmitter) => void,
 ) {
