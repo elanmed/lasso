@@ -5182,6 +5182,8 @@ log content
           appliedJson: `{
   "model": "main-model",
   "sdkProvider": "anthropic",
+  "apiKeyEnv": "LASSO_API_KEY",
+  "transcriptionApiKeyEnv": "LASSO_TRANSCRIPTION_API_KEY",
   "pricingPerModel": {},
   "contextWindowPerModel": {},
   "keymaps": {
@@ -5229,6 +5231,8 @@ reasoning: high`,
           appliedJson: `{
   "model": "flag-model",
   "sdkProvider": "__MISSING__",
+  "apiKeyEnv": "LASSO_API_KEY",
+  "transcriptionApiKeyEnv": "LASSO_TRANSCRIPTION_API_KEY",
   "pricingPerModel": {},
   "contextWindowPerModel": {},
   "keymaps": {
@@ -5276,6 +5280,8 @@ reasoning: high`,
           appliedJson: `{
   "model": "main-model",
   "sdkProvider": "anthropic",
+  "apiKeyEnv": "LASSO_API_KEY",
+  "transcriptionApiKeyEnv": "LASSO_TRANSCRIPTION_API_KEY",
   "pricingPerModel": {},
   "contextWindowPerModel": {},
   "keymaps": {
@@ -6165,6 +6171,19 @@ Analyze carefully.`,
 `,
       ]);
       assert.strictEqual(getState().abortControllers.recordProcess, null);
+    });
+
+    it("names the configured transcription api key variable in the warning", async () => {
+      actions.config.setTranscriptionApiKeyEnv("CUSTOM_TRANSCRIPTION_KEY");
+      actions.terminal.resetStdout();
+      const result = await recordAndTranscribeInput();
+      assert.strictEqual(result, null);
+      assert.deepStrictEqual(getWrites(), [
+        `${YELLOW}▲ Warning! You're missing required configuration options for /record.
+- Set the \`CUSTOM_TRANSCRIPTION_KEY\` environment variable, e.g. \`export CUSTOM_TRANSCRIPTION_KEY=...\`
+- Set \`transcriptionSdkProvider\` in your config file (\`openai\` or \`google\`)
+- Set \`transcriptionModel\` in your config file${RESET}\n`,
+      ]);
     });
 
     it("prints the configuration warning while stdout is muted", async () => {

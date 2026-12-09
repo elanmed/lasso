@@ -217,7 +217,9 @@ const createInitialState = (): State => ({
     model: MISSING,
     baseURL: undefined,
     sdkProvider: defaultConfig.sdkProvider,
+    apiKeyEnv: defaultConfig.apiKeyEnv,
     transcriptionSdkProvider: defaultConfig.transcriptionSdkProvider,
+    transcriptionApiKeyEnv: defaultConfig.transcriptionApiKeyEnv,
     transcriptionModel: defaultConfig.transcriptionModel,
     transcriptionBaseURL: defaultConfig.transcriptionBaseURL,
     gateway: undefined,
@@ -465,6 +467,12 @@ export const actions = {
     },
     setSdkProvider(sdkProvider: SdkProvider) {
       state.config.sdkProvider = sdkProvider;
+    },
+    setApiKeyEnv(apiKeyEnv: string) {
+      state.config.apiKeyEnv = apiKeyEnv;
+    },
+    setTranscriptionApiKeyEnv(transcriptionApiKeyEnv: string) {
+      state.config.transcriptionApiKeyEnv = transcriptionApiKeyEnv;
     },
     setGateway(gateway: "opencode" | undefined) {
       state.config.gateway = gateway;

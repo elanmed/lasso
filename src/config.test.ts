@@ -146,6 +146,25 @@ describe("model", () => {
         },
       );
     });
+
+    it("reads the key from the configured environment variable", () => {
+      actions.config.setApiKeyEnv("CUSTOM_API_KEY");
+      testProcessEnv._set("CUSTOM_API_KEY", "test-key");
+
+      const model = getLanguageModel();
+
+      assert.deepStrictEqual(
+        { modelId: model.modelId, provider: model.provider },
+        { modelId: "claude-sonnet-4-20250514", provider: "anthropic.messages" },
+      );
+    });
+
+    it("does not fall back to LASSO_API_KEY when another variable is configured", () => {
+      actions.config.setApiKeyEnv("CUSTOM_API_KEY");
+      testProcessEnv._set("LASSO_API_KEY", "test-key");
+
+      assert.throws(() => getLanguageModel());
+    });
   });
 
   describe("getTranscriptionProvider", () => {
@@ -164,6 +183,18 @@ describe("model", () => {
       actions.config.setTranscriptionSdkProvider("google");
       const model =
         getTranscriptionProvider().transcription("gemini-2.0-flash");
+      assert.equal(model.provider, "google.generative-ai.transcription");
+    });
+
+    it("reads the key from the configured environment variable", () => {
+      actions.config.setTranscriptionApiKeyEnv("CUSTOM_TRANSCRIPTION_KEY");
+      testProcessEnv._clear();
+      testProcessEnv._set("CUSTOM_TRANSCRIPTION_KEY", "test-key");
+      actions.config.setTranscriptionSdkProvider("google");
+
+      const model =
+        getTranscriptionProvider().transcription("gemini-2.0-flash");
+
       assert.equal(model.provider, "google.generative-ai.transcription");
     });
   });
@@ -314,6 +345,23 @@ describe("config", () => {
 
         assert.deepStrictEqual(getState().content.configErrorMessages, [
           "Set the `LASSO_API_KEY` environment variable, e.g. `export LASSO_API_KEY=...`",
+        ]);
+      });
+
+      it("names the configured api key variable in the missing key error", async () => {
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            sdkProvider: "anthropic",
+            apiKeyEnv: "CUSTOM_API_KEY",
+          }),
+        );
+
+        await initState({ argv: [] });
+
+        assert.deepStrictEqual(getState().content.configErrorMessages, [
+          "Set the `CUSTOM_API_KEY` environment variable, e.g. `export CUSTOM_API_KEY=...`",
         ]);
       });
 
@@ -507,6 +555,109 @@ describe("config", () => {
         await initState({ argv: [] });
 
         assert.deepStrictEqual(getState().config.mcps, {});
+      });
+    });
+
+    describe("api key environment variable settings", () => {
+      it("uses the local variable names over the global ones", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            apiKeyEnv: "GLOBAL_API_KEY",
+            transcriptionApiKeyEnv: "GLOBAL_TRANSCRIPTION_API_KEY",
+          }),
+        );
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            apiKeyEnv: "LOCAL_API_KEY",
+            transcriptionApiKeyEnv: "LOCAL_TRANSCRIPTION_API_KEY",
+          }),
+        );
+
+        await initState({ argv: [] });
+
+        assert.deepStrictEqual(
+          {
+            apiKeyEnv: getState().config.apiKeyEnv,
+            transcriptionApiKeyEnv: getState().config.transcriptionApiKeyEnv,
+          },
+          {
+            apiKeyEnv: "LOCAL_API_KEY",
+            transcriptionApiKeyEnv: "LOCAL_TRANSCRIPTION_API_KEY",
+          },
+        );
+      });
+
+      it("uses the variable names from argv over both config files", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            apiKeyEnv: "GLOBAL_API_KEY",
+          }),
+        );
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            apiKeyEnv: "LOCAL_API_KEY",
+            transcriptionApiKeyEnv: "LOCAL_TRANSCRIPTION_API_KEY",
+          }),
+        );
+
+        await initState({
+          argv: ["--apiKeyEnv", "FLAG_API_KEY"],
+        });
+
+        assert.deepStrictEqual(
+          {
+            apiKeyEnv: getState().config.apiKeyEnv,
+            transcriptionApiKeyEnv: getState().config.transcriptionApiKeyEnv,
+          },
+          {
+            apiKeyEnv: "FLAG_API_KEY",
+            transcriptionApiKeyEnv: "LOCAL_TRANSCRIPTION_API_KEY",
+          },
+        );
+      });
+
+      it("rejects an empty variable name", async () => {
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({ ...testConfig, apiKeyEnv: "" }),
+        );
+
+        await initState({ argv: [] });
+
+        const invalidOptionMessages =
+          getState().content.configErrorMessages.filter((message) =>
+            message.includes("Failed to validate"),
+          );
+        assert.strictEqual(invalidOptionMessages.length, 1);
+        assert.match(
+          first(invalidOptionMessages),
+          /Too small: expected string to have >=1 characters/,
+        );
+      });
+
+      it("defaults both keys to the stock variable names", async () => {
+        testFs._files.set(getLocalConfigPath(), JSON.stringify(testConfig));
+
+        await initState({ argv: [] });
+
+        assert.deepStrictEqual(
+          {
+            apiKeyEnv: getState().config.apiKeyEnv,
+            transcriptionApiKeyEnv: getState().config.transcriptionApiKeyEnv,
+          },
+          {
+            apiKeyEnv: "LASSO_API_KEY",
+            transcriptionApiKeyEnv: "LASSO_TRANSCRIPTION_API_KEY",
+          },
+        );
       });
     });
 
@@ -1877,6 +2028,16 @@ describe("config", () => {
         key: "transcriptionSdkProvider",
         argv: ["--transcriptionSdkProvider", "google"],
         expected: "google",
+      },
+      {
+        key: "apiKeyEnv",
+        argv: ["--apiKeyEnv", "FLAG_API_KEY"],
+        expected: "FLAG_API_KEY",
+      },
+      {
+        key: "transcriptionApiKeyEnv",
+        argv: ["--transcriptionApiKeyEnv", "FLAG_TRANSCRIPTION_API_KEY"],
+        expected: "FLAG_TRANSCRIPTION_API_KEY",
       },
       {
         key: "transcriptionModel",

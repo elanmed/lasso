@@ -118,6 +118,8 @@ const LoadingStateFramesSchema = z
 
 const PromptPrefixSchema = z.string();
 
+const ApiKeyEnvSchema = z.string().min(1);
+
 const SuppressConfigWarningsSchema = z.boolean();
 
 const SuppressToolEditDiffsSchema = z.boolean();
@@ -180,7 +182,9 @@ export const ConfigSchema = z.strictObject({
   model: ModelSchema.optional(),
   baseURL: BaseURLSchema.optional(),
   sdkProvider: SdkProviderSchema.optional(),
+  apiKeyEnv: ApiKeyEnvSchema.optional(),
   transcriptionSdkProvider: TranscriptionSdkProviderSchema.optional(),
+  transcriptionApiKeyEnv: ApiKeyEnvSchema.optional(),
   transcriptionModel: ModelSchema.optional(),
   transcriptionBaseURL: BaseURLSchema.optional(),
   gateway: GatewaySchema.optional(),
@@ -209,7 +213,9 @@ export const DefaultedConfigSchema = z.strictObject({
   model: ModelSchema,
   baseURL: BaseURLSchema.optional(),
   sdkProvider: SdkProviderSchema,
+  apiKeyEnv: ApiKeyEnvSchema,
   transcriptionSdkProvider: TranscriptionSdkProviderSchema.optional(),
+  transcriptionApiKeyEnv: ApiKeyEnvSchema,
   transcriptionModel: ModelSchema.optional(),
   transcriptionBaseURL: BaseURLSchema.optional(),
   gateway: GatewaySchema.optional(),
@@ -248,7 +254,9 @@ export function isSameKey(a: Key, b: Key) {
 export const defaultConfig: DefaultedConfig = {
   model: MISSING,
   sdkProvider: MISSING,
+  apiKeyEnv: "LASSO_API_KEY",
   transcriptionSdkProvider: undefined,
+  transcriptionApiKeyEnv: "LASSO_TRANSCRIPTION_API_KEY",
   transcriptionModel: undefined,
   transcriptionBaseURL: undefined,
   gateway: undefined,

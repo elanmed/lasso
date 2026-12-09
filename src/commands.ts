@@ -1248,16 +1248,18 @@ export function warnOnMissingTranscribeConfig() {
   const rl = getState().terminal.rl;
   assertAtBuildtime(rl !== null);
 
-  const transcriptionApiKey = processDeps.env.get(
-    "LASSO_TRANSCRIPTION_API_KEY",
-  );
-  const { transcriptionModel, transcriptionSdkProvider } = getState().config;
+  const {
+    transcriptionModel,
+    transcriptionSdkProvider,
+    transcriptionApiKeyEnv,
+  } = getState().config;
+  const transcriptionApiKey = processDeps.env.get(transcriptionApiKeyEnv);
 
   const warningMessages: string[] = [];
 
   if (transcriptionApiKey === undefined) {
     warningMessages.push(
-      "Set the `LASSO_TRANSCRIPTION_API_KEY` environment variable, e.g. `export LASSO_TRANSCRIPTION_API_KEY=...`",
+      `Set the \`${transcriptionApiKeyEnv}\` environment variable, e.g. \`export ${transcriptionApiKeyEnv}=...\``,
     );
   }
 

@@ -22,7 +22,9 @@ function assertHelpExit(argv: string[]) {
   --model
   --baseURL
   --sdkProvider
+  --apiKeyEnv
   --transcriptionSdkProvider
+  --transcriptionApiKeyEnv
   --transcriptionModel
   --transcriptionBaseURL
   --gateway
@@ -59,8 +61,16 @@ const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
   },
   { argv: ["--sdkProvider", "openai"], cliConfig: { sdkProvider: "openai" } },
   {
+    argv: ["--apiKeyEnv", "FLAG_API_KEY"],
+    cliConfig: { apiKeyEnv: "FLAG_API_KEY" },
+  },
+  {
     argv: ["--transcriptionSdkProvider", "google"],
     cliConfig: { transcriptionSdkProvider: "google" },
+  },
+  {
+    argv: ["--transcriptionApiKeyEnv", "FLAG_TRANSCRIPTION_API_KEY"],
+    cliConfig: { transcriptionApiKeyEnv: "FLAG_TRANSCRIPTION_API_KEY" },
   },
   {
     argv: ["--transcriptionModel", "flag-transcription-model"],

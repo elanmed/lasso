@@ -51,7 +51,7 @@ export function getTurnProviderOptions() {
 }
 
 export function getLanguageModel(model = getState().config.model) {
-  const apiKey = processDeps.env.get("LASSO_API_KEY");
+  const apiKey = processDeps.env.get(getState().config.apiKeyEnv);
   const sdkProvider = getState().config.sdkProvider;
 
   assertAtBuildtime(apiKey !== undefined);
@@ -102,7 +102,7 @@ export function getLanguageModel(model = getState().config.model) {
 }
 
 export function getTranscriptionProvider() {
-  const apiKey = processDeps.env.get("LASSO_TRANSCRIPTION_API_KEY");
+  const apiKey = processDeps.env.get(getState().config.transcriptionApiKeyEnv);
   assertAtBuildtime(apiKey !== undefined);
 
   const { transcriptionBaseURL, transcriptionSdkProvider } = getState().config;
@@ -247,6 +247,12 @@ export function initStateFromConfig({
   const defaultedBaseURL =
     cliConfig.baseURL ?? localConfig.baseURL ?? globalConfig.baseURL;
 
+  const defaultedApiKeyEnv =
+    cliConfig.apiKeyEnv ??
+    localConfig.apiKeyEnv ??
+    globalConfig.apiKeyEnv ??
+    defaultConfig.apiKeyEnv;
+
   const defaultedTranscriptionSdkProvider =
     cliConfig.transcriptionSdkProvider ??
     localConfig.transcriptionSdkProvider ??
@@ -261,6 +267,11 @@ export function initStateFromConfig({
     cliConfig.transcriptionBaseURL ??
     localConfig.transcriptionBaseURL ??
     globalConfig.transcriptionBaseURL;
+  const defaultedTranscriptionApiKeyEnv =
+    cliConfig.transcriptionApiKeyEnv ??
+    localConfig.transcriptionApiKeyEnv ??
+    globalConfig.transcriptionApiKeyEnv ??
+    defaultConfig.transcriptionApiKeyEnv;
 
   if (
     defaultedBaseURL === undefined &&
@@ -275,6 +286,7 @@ export function initStateFromConfig({
   if (defaultedBaseURL !== undefined)
     actions.config.setBaseURL(defaultedBaseURL);
   actions.config.setSdkProvider(defaultedSdkProvider);
+  actions.config.setApiKeyEnv(defaultedApiKeyEnv);
   actions.config.setGateway(defaultedGateway);
   if (defaultedTranscriptionSdkProvider !== undefined) {
     actions.config.setTranscriptionSdkProvider(
@@ -287,6 +299,7 @@ export function initStateFromConfig({
   if (defaultedTranscriptionBaseURL !== undefined) {
     actions.config.setTranscriptionBaseURL(defaultedTranscriptionBaseURL);
   }
+  actions.config.setTranscriptionApiKeyEnv(defaultedTranscriptionApiKeyEnv);
 
   const defaultedPricingPerModel = filterNulls({
     ...defaultConfig.pricingPerModel,
@@ -431,9 +444,10 @@ export function initStateFromConfig({
   }
   actions.content.setIncludeConfigInitMessage(includeConfigCommand);
 
-  if (processDeps.env.get("LASSO_API_KEY") === undefined) {
+  const apiKeyEnv = getState().config.apiKeyEnv;
+  if (processDeps.env.get(apiKeyEnv) === undefined) {
     actions.content.appendConfigErrorMessage(
-      "Set the `LASSO_API_KEY` environment variable, e.g. `export LASSO_API_KEY=...`",
+      `Set the \`${apiKeyEnv}\` environment variable, e.g. \`export ${apiKeyEnv}=...\``,
     );
   }
 }

@@ -6,7 +6,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] `docs/adr/0019-config-names-the-secret-never-holds-it.md` records the rule (a config file, an argv flag and a tool argument carry a variable name, never a value), the precedence, and the launcher forwarding only the name
+- [ ] `docs/adr/0020-config-names-the-secret-never-holds-it.md` records the rule (a config file, an argv flag and a tool argument carry a variable name, never a value), the precedence, and the launcher forwarding only the name
 - [ ] The README settings table documents `apiKeyEnv` and `transcriptionApiKeyEnv` with their defaults
 - [ ] The README `launch_subagent` section shows `config` and no longer a top-level `model`
 - [ ] `CHANGELOG.md` records the new keys and the breaking tool-surface change
