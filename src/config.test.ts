@@ -27,7 +27,6 @@ import {
   PURPLE,
   RED,
   makeErrnoError,
-  first,
   testConfig,
   makeLanguageModelUsage,
   mockShortId,
@@ -49,6 +48,12 @@ import {
 import { initState, initStateRepeatable } from "./app.ts";
 import { appendModelUsage } from "./usage.ts";
 import { fsDeps, processDeps } from "./deps.ts";
+
+function first<T>(array: T[]): T {
+  const [item] = array;
+  assert(item !== undefined);
+  return item;
+}
 
 describe("getBaseProviderOptions", () => {
   afterEach(() => {

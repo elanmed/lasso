@@ -22,14 +22,17 @@ import {
 import { closeDatabase, insertSession, listNewMail } from "./storage.ts";
 import { initKeypress } from "./app.ts";
 import type { ToolCall } from "./tools.ts";
-import {} from "./commands.ts";
 import {
   runInBackground,
   stopAllProcesses,
   type RunInBackgroundOptions,
 } from "./supervisor.ts";
 import { actions, type MCPToolSet, type MCPToolSets } from "./state.ts";
-import { type Key, type Mcp, type SdkProvider } from "./schemas.ts";
+import { type Key, type SdkProvider } from "./schemas.ts";
+
+export function makeSubagentLaunchInput(prompt: string, model: string) {
+  return { prompt, config: { model } };
+}
 
 export const testConfig = {
   model: "claude-sonnet-4-6",
@@ -778,12 +781,6 @@ export function mockEditorSpawn(
   return { spawned };
 }
 
-export function first<T>(array: T[]): T {
-  const [item] = array;
-  assert(item !== undefined);
-  return item;
-}
-
 export function setupKeypressTests() {
   const { rl, writes } = makeFakeRlWithWrites();
   actions.terminal.setRl(rl);
@@ -949,14 +946,6 @@ export function setMcpClients({
 
 export function makeFakeMcpToolSet(tools: Record<string, unknown>) {
   return tools as unknown as MCPToolSet;
-}
-
-export function setMcps(...names: string[]) {
-  const mcps: Record<string, Mcp> = {};
-  for (const name of names) {
-    mcps[name] = { type: "http", url: "not-a-url" };
-  }
-  actions.config.setMcps(mcps);
 }
 
 export function mockMcpClients(...clients: (MCPClient | Error)[]) {

@@ -1,5 +1,6 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import type { Mcp } from "./schemas.ts";
 import { getMcpStr, initMcpState, printMcps } from "./mcp.ts";
 import { actions, getState } from "./state.ts";
 import {
@@ -11,10 +12,17 @@ import {
   makeFakeMcpToolSet,
   mockMcpClients,
   setMcpClients,
-  setMcps,
   testFs,
   YELLOW,
 } from "./test-helpers.ts";
+
+function setMcps(...names: string[]) {
+  const mcps: Record<string, Mcp> = {};
+  for (const name of names) {
+    mcps[name] = { type: "http", url: "not-a-url" };
+  }
+  actions.config.setMcps(mcps);
+}
 
 describe("mcp", () => {
   afterEach(() => {

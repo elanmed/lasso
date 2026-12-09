@@ -20,11 +20,7 @@
 
 ## Comments
 
-Filed after the `cli-config-args` work, where two helpers written during that feature (`assertHelpExit`, `assertConfigPage`) were moved back into `cli.test.ts` and `commands.test.ts` for this reason. `AGENTS.md` gained the rule in the same change: helpers shared by more than one test file go in `test-helpers.ts`, a helper one file uses stays in that file.
-
-## Comments
-
-Done in one pass over the ten files, cut and pasted rather than rewritten: `test-helpers.ts` went from 114 exports to 69, every moved helper is a non-exported `function` above its first use in the file that calls it, and no behaviour, name or assertion changed. `./agent-pnpm-run.sh ci` passes with 1469 tests after every file, not only at the end.
+Done in one pass over the ten files, cut and pasted rather than rewritten: `test-helpers.ts` went from 116 to 68 `export` lines, every moved helper is a non-exported top-level declaration in the file that calls it, in the order it had in the shared module, and no behaviour, name or assertion changed. `./agent-pnpm-run.sh ci` passes with 1469 tests.
 
 Three helpers the list names did not move, because the reference count over `src/*.test.ts` is not the whole count:
 
@@ -32,9 +28,8 @@ Three helpers the list names did not move, because the reference count over `src
 - `makeFakeRlWithWrites` is called by the shared `setupKeypressTests`, which both `commands.test.ts` and `app.test.ts` use, for the same reason.
 - `CR` is an ANSI escape constant rather than a helper, and `AGENTS.md` keeps those in the shared module so tests can interpolate them.
 
-Two helpers not on the list moved anyway, because they cost more to keep than to move:
+One helper not on the list moved anyway: `makeTerminalRl`, which `setupMailWait` calls and nothing else does. A second pass took the last two single-consumer exports — `first` into `config.test.ts` and `setMcps` into `mcp.test.ts` — and dropped the empty `import {} from "./commands.ts";` the `initSigInt` and `mutedStdout` moves left behind.
 
-- `getCapturedTool` was referenced only by `turn.test.ts` once its callers moved, and the private `executeTurnTool` that wraps it went along.
-- `makeTerminalRl` and `getTestRl` followed `setupMailWait` and `mockAbortableQuestion`, and `addSavedSessionInfo` followed `addSavedSession`, each being useless alone.
+Moves that pulled an import across with them: `ANSI_ESCAPE_PATTERN` went to `commands.test.ts` with `stripAnsi`, while `turn.test.ts` gained `ToolCall`, `ToolSet` and `listProcesses`, `headless.test.ts` `CliOptions`, `compaction.test.ts` `SchemasModelMessage`, `sessions.test.ts` `ModelMessage`, `TranscriptEntry` and `replaceSessionHistory`, `storage.test.ts` `DatabaseSync`, and `supervisor.test.ts` `EndedProcess`. `app.test.ts` picked up `readline`, `EventEmitter`, `PassThrough`, `ChildProcess`, `childProcessDeps` and `mutedStdout`, `commands.test.ts` `baseBatFlags`, `markdownBatFlags`, `shellQuote`, `PagerAnchor` and `SessionHistory`, and `printing.test.ts` `stdin`.
 
-Moves that pulled an import across with them: `ANSI_ESCAPE_PATTERN` went to `commands.test.ts` with `stripAnsi`, while `turn.test.ts` gained `ToolCall` and `listProcesses`, `headless.test.ts` gained `CliOptions`, `compaction.test.ts` `SchemasModelMessage`, `sessions.test.ts` `ModelMessage`, `TranscriptEntry` and `replaceSessionHistory`, `storage.test.ts` `DatabaseSync`, and `supervisor.test.ts` `EndedProcess`. `test-helpers.ts` lost the imports those helpers had needed, including `baseBatFlags`, `markdownBatFlags`, `shellQuote`, `PassThrough`, `runTurn`, `splitMessagesToCompact`, `mutedStdout` and `initSigInt`.
+`test-helpers.ts` lost the imports those helpers had needed, including `baseBatFlags`, `markdownBatFlags`, `shellQuote`, `PassThrough`, `runTurn`, `splitMessagesToCompact`, `mutedStdout`, `initSigInt` and `Mcp`. Prettier dropped a trailing parameter comma from four moved signatures; no body differs from its old text.
