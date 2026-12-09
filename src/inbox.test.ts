@@ -7,6 +7,8 @@ import { listNewMail } from "./storage.ts";
 import { registerSession } from "./sessions.ts";
 import {
   BLUE,
+  BOLD,
+  BOLD_RESET,
   GREY,
   mockClearInterval,
   mockFailingDatabase,
@@ -55,10 +57,8 @@ second`,
     );
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}⚑ You got Mail from 1 session${RESET}\n`,
-      `${GREY}other-session
-first
-other-session
-second${RESET}
+      `${GREY}${BOLD}other-session${BOLD_RESET}: first
+${BOLD}other-session${BOLD_RESET}: second${RESET}
 `,
     ]);
     assert.deepStrictEqual(listNewMail("test-uuid"), []);
@@ -76,12 +76,9 @@ second${RESET}
 
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
-      `${GREY}other-session
-first
-other-session
-second
-third-session
-third${RESET}
+      `${GREY}${BOLD}other-session${BOLD_RESET}: first
+${BOLD}other-session${BOLD_RESET}: second
+${BOLD}third-session${BOLD_RESET}: third${RESET}
 `,
     ]);
   });
@@ -109,10 +106,8 @@ Process 4242 "pnpm test" exited with code 0.`,
     );
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}⚑ You got Mail from 1 session and a background process${RESET}\n`,
-      `${GREY}other-session
-first
-other-session
-second
+      `${GREY}${BOLD}other-session${BOLD_RESET}: first
+${BOLD}other-session${BOLD_RESET}: second
 Process 4242 "pnpm test" exited with code 0.${RESET}
 `,
     ]);

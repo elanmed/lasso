@@ -138,10 +138,8 @@ describe("print", () => {
       });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
-        `${GREY}session-a
-first letter
-session-b
-second letter${RESET}
+        `${GREY}${BOLD}session-a${BOLD_RESET}: first letter
+${BOLD}session-b${BOLD_RESET}: second letter${RESET}
 `,
       ]);
     });
@@ -157,10 +155,8 @@ second letter${RESET}
       });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
-        `${GREY}session-a
-on it
-session-b
-on it${RESET}
+        `${GREY}${BOLD}session-a${BOLD_RESET}: on it
+${BOLD}session-b${BOLD_RESET}: on it${RESET}
 `,
       ]);
     });
@@ -178,7 +174,7 @@ on it${RESET}
       ]);
     });
 
-    it("cuts each letter after two lines", () => {
+    it("cuts each letter after three lines", () => {
       const getWrites = mockStdoutWrites();
       mailPrint({
         direction: "received",
@@ -195,11 +191,10 @@ four`,
       });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 2 sessions${RESET}\n`,
-        `${GREY}session-a
-one
-two…
-session-b
-next${RESET}
+        `${GREY}${BOLD}session-a${BOLD_RESET}: one
+two
+three…
+${BOLD}session-b${BOLD_RESET}: next${RESET}
 `,
       ]);
     });
@@ -248,8 +243,7 @@ next${RESET}
       });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}⚑ You got Mail from 1 session and 2 background processes${RESET}\n`,
-        `${GREY}session-a
-Changed a.ts.
+        `${GREY}${BOLD}session-a${BOLD_RESET}: Changed a.ts.
 first process
 second process${RESET}
 `,
@@ -265,7 +259,7 @@ second process${RESET}
       });
       assert.deepStrictEqual(getWrites(), [
         `${BLUE}@ You got Mail from 1 session${RESET}\n`,
-        `${GREY}session-a\non it${RESET}\n`,
+        `${GREY}${BOLD}session-a${BOLD_RESET}: on it${RESET}\n`,
       ]);
     });
   });

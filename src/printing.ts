@@ -480,7 +480,7 @@ export interface MailLetter {
   body: string;
 }
 
-const MAIL_LETTER_MAX_LINES = 2;
+const MAIL_LETTER_MAX_LINES = 3;
 
 export type MailPrintRequest =
   | { direction: "sent"; recipientCount: number; letters: MailLetter[] }
@@ -528,7 +528,7 @@ export function mailPrint(request: MailPrintRequest) {
       if (request.direction === "sent") return letterText;
       return letter.senderSessionId === sessionId
         ? letterText
-        : `${letter.senderSessionId}\n${letterText}`;
+        : `${bold(letter.senderSessionId)}: ${letterText}`;
     })
     .join("\n");
 
