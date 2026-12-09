@@ -7,7 +7,6 @@ import { stdin, stdout } from "node:process";
 import { Writable } from "node:stream";
 import { type AssistantContent, type Tool } from "ai";
 import {
-  assertAtBuildtime,
   isAbortError,
   tryCatchAsync,
   getMessageFromError,
@@ -24,6 +23,7 @@ import {
   type Option,
   bold,
 } from "./utils.ts";
+import { assertAtBuildtime } from "./asserts.ts";
 import { listSubagents } from "./subagents.ts";
 import { listProcesses } from "./supervisor.ts";
 import {

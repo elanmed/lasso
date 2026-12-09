@@ -1,7 +1,6 @@
 import { aiDeps } from "./deps.ts";
 import { actions, getState } from "./state.ts";
 import {
-  assertAtBuildtime,
   getMessageFromError,
   isAbortError,
   markdownFence,
@@ -9,6 +8,7 @@ import {
   stringify,
   tryCatchAsync,
 } from "./utils.ts";
+import { assertAtBuildtime } from "./asserts.ts";
 import {
   getConversationSummaryPrompt,
   getMergeSummariesPrompt,

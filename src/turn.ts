@@ -2,12 +2,12 @@ import { type ModelMessage as AiModelMessage } from "ai";
 import { actions, getState } from "./state.ts";
 import { aiDeps } from "./deps.ts";
 import {
-  assertAtBuildtime,
   getMessageFromError,
   isAbortError,
   stringify,
   tryCatchAsync,
 } from "./utils.ts";
+import { assertAtBuildtime } from "./asserts.ts";
 import {
   getUnicodeChar,
   print,

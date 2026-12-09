@@ -1,7 +1,8 @@
 import os from "node:os";
 import { join } from "node:path";
 import { processDeps } from "./deps.ts";
-import { assertAtRuntime, getShortId, isShellSafePath } from "./utils.ts";
+import { getShortId, isShellSafePath } from "./utils.ts";
+import { assertAtRuntime } from "./asserts.ts";
 
 export function getTempFilePath({
   pathPrefix,

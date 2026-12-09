@@ -5,13 +5,13 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createGoogle } from "@ai-sdk/google";
 import {
-  assertAtBuildtime,
   tryCatchAsync,
   getMessageFromError,
   markdownFence,
   tryCatch,
   stringify,
 } from "./utils.ts";
+import { assertAtBuildtime } from "./asserts.ts";
 import { actions, getState } from "./state.ts";
 import { fsDeps, processDeps } from "./deps.ts";
 import { getGlobalConfigPath, getLocalConfigPath } from "./paths.ts";

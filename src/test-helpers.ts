@@ -19,6 +19,7 @@ import {
   fsDeps,
   mcpDeps,
   processDeps,
+  randomDeps,
 } from "./deps.ts";
 import type { CliOptions } from "./cli.ts";
 import {
@@ -459,6 +460,19 @@ export function setupFakeDatabase() {
   return database;
 }
 
+export function mockSessionId(sessionId: string) {
+  mock.method(randomDeps, "sessionId", () => sessionId);
+}
+
+export function mockSessionIds(sessionIds: string[]) {
+  const remaining = [...sessionIds];
+  mock.method(randomDeps, "sessionId", () => {
+    const sessionId = remaining.shift();
+    if (sessionId === undefined) throw new Error("ran out of session ids");
+    return sessionId;
+  });
+}
+
 export function mockShortId(shortId: string) {
   mock.method(
     crypto,
@@ -522,6 +536,7 @@ export function setupTestContext({
   mock.method(os, "homedir", () => "/fake-home");
   mock.method(os, "tmpdir", () => "/tmp");
   mockShortId("test-uuid");
+  mockSessionId("test-uuid");
   mock.method(Date, "now", () => now);
   mock.method(process.hrtime, "bigint", () => BigInt(0));
   mock.method(

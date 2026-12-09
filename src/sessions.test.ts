@@ -19,7 +19,8 @@ import {
   mockFailingDatabase,
   mockProcessKill,
   mockSetInterval,
-  mockShortId,
+  mockSessionId,
+  mockSessionIds,
   setupTestContext,
   startBackgroundProcess,
   testProcessEnv,
@@ -49,7 +50,7 @@ describe("forkSession", () => {
   });
 
   it("copies the stored conversation into a new session", () => {
-    mockShortId("forked-session");
+    mockSessionId("forked-session");
     addStoredSession({
       sessionId: "saved-session",
       startedAt: 1_000,
@@ -87,7 +88,7 @@ describe("forkSession", () => {
   });
 
   it("writes the copy under the new id before returning", () => {
-    mockShortId("forked-session");
+    mockSessionId("forked-session");
     addStoredSession({
       sessionId: "saved-session",
       startedAt: 1_000,
@@ -113,7 +114,7 @@ describe("forkSession", () => {
   });
 
   it("leaves the source session's rows untouched", () => {
-    mockShortId("forked-session");
+    mockSessionId("forked-session");
     addStoredSession({
       sessionId: "saved-session",
       startedAt: 1_000,
@@ -150,7 +151,7 @@ describe("forkSession", () => {
   });
 
   it("forks the conversation the process is in, including unpersisted messages", () => {
-    mockShortId("forked-session");
+    mockSessionId("forked-session");
     appendConversation({
       messages: [{ role: "user", content: "mine" }],
       transcript: [{ timestamp: 1, role: "user", message: "mine" }],
@@ -176,13 +177,13 @@ describe("forkSession", () => {
       messages: [{ role: "user", content: "hello" }],
       transcript: [],
     });
-    mockShortId("first-fork");
+    mockSessionId("first-fork");
     forkSession("saved-session");
     appendConversation({
       messages: [{ role: "user", content: "only in the first branch" }],
       transcript: [],
     });
-    mockShortId("second-fork");
+    mockSessionId("second-fork");
     forkSession("saved-session");
 
     assert.deepStrictEqual(loadSessionHistory("first-fork"), {
@@ -201,7 +202,7 @@ describe("forkSession", () => {
   });
 
   it("prints the error and returns false when the session has no rows", () => {
-    mockShortId("forked-session");
+    mockSessionId("forked-session");
     const getWrites = mockStdoutWrites();
 
     const result = forkSession("missing-session");
@@ -215,7 +216,7 @@ describe("forkSession", () => {
   });
 
   it("forks a session that is live in another process", () => {
-    mockShortId("forked-session");
+    mockSessionId("forked-session");
     addSessionRow({
       sessionId: "other-process-session",
       cwd: "/other",
@@ -241,7 +242,7 @@ describe("forkSession", () => {
   });
 
   it("zeroes the per-session usage and registers the fork with its source", () => {
-    mockShortId("forked-session");
+    mockSessionId("forked-session");
     registerSession("test-uuid");
     addStoredSession({
       sessionId: "saved-session",
@@ -458,6 +459,54 @@ describe("startSession", () => {
     ]);
   });
 
+  it("draws a new id when the store already holds its own", () => {
+    addSessionRow({
+      sessionId: "test-uuid",
+      cwd: "/other-cwd",
+      startedAt: 0,
+      lastAliveAt: 0,
+      parentSessionId: null,
+    });
+    mockSessionIds(["test-uuid", "amber-tiger-lantern"]);
+
+    startSession();
+
+    assert.deepStrictEqual(
+      listSessions()?.map((session) => session.sessionId),
+      ["amber-tiger-lantern", "test-uuid"],
+    );
+    assert.deepStrictEqual(getState().session.sessionId, "amber-tiger-lantern");
+  });
+
+  it("draws a new id when a finished session still holds its own", () => {
+    insertSessionHistoryMessages({
+      sessionId: "test-uuid",
+      startedAt: 1_000,
+      messages: [{ role: "user", content: "hello" }],
+      transcript: [],
+    });
+    mockSessionIds(["test-uuid", "amber-tiger-lantern"]);
+
+    startSession();
+
+    assert.deepStrictEqual(getState().session.sessionId, "amber-tiger-lantern");
+  });
+
+  it("keeps the id a parent handed it even when the store holds that id", () => {
+    addSessionRow({
+      sessionId: "test-uuid",
+      cwd: "/other-cwd",
+      startedAt: 0,
+      lastAliveAt: 0,
+      parentSessionId: null,
+    });
+    testProcessEnv._set("LASSO_SESSION_ID", "test-uuid");
+
+    startSession();
+
+    assert.deepStrictEqual(getState().session.sessionId, "test-uuid");
+  });
+
   it("prints the errors and stops the heartbeat when the database fails", () => {
     mockFailingDatabase();
     const getWrites = mockStdoutWrites();
@@ -471,6 +520,7 @@ describe("startSession", () => {
     callbacks[0]?.();
 
     assert.deepStrictEqual(getWrites(), [
+      `${RED}‼ Failed to check the session id. Error: database is locked${RESET}\n`,
       `${RED}‼ Failed to register the session. Error: database is locked${RESET}\n`,
       `${RED}‼ Failed to update the session heartbeat. Error: database is locked${RESET}\n`,
     ]);
@@ -685,7 +735,7 @@ describe("startNewSession", () => {
   });
 
   it("begins a session with its own identity and an empty conversation", () => {
-    mockShortId("new-session-id");
+    mockSessionId("new-session-id");
     const previousSessionId = getState().session.sessionId;
     actions.conversation.setMessages([{ role: "user", content: "hello" }]);
     actions.conversation.setTranscript([
@@ -716,7 +766,7 @@ describe("startNewSession", () => {
   it("restarts the heartbeat under the new session", () => {
     const callbacks = mockSetInterval();
     registerSession(getState().session.sessionId);
-    mockShortId("new-session-id");
+    mockSessionId("new-session-id");
     mock.method(Date, "now", () => 99_000);
 
     startNewSession();
@@ -742,6 +792,7 @@ describe("startNewSession", () => {
   });
 
   it("leaves the session it ended registered nowhere and its history intact", () => {
+    mockSessionIds(["test-uuid", "new-session-id"]);
     const previousSessionId = getState().session.sessionId;
     addStoredSession({
       sessionId: previousSessionId,

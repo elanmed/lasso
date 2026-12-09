@@ -4,11 +4,9 @@ import { once } from "node:events";
 import { stdin, stdout } from "node:process";
 import { z } from "zod";
 import {
-  assertAtBuildtime,
   isAbortError,
   tryCatchAsync,
   getMessageFromError,
-  assertAtRuntime,
   tryCatch,
   normalizeNewline,
   getShortId,
@@ -21,6 +19,7 @@ import {
   bold,
   wrapInColor,
 } from "./utils.ts";
+import { assertAtBuildtime, assertAtRuntime } from "./asserts.ts";
 import { purgeExpiredMail } from "./mail.ts";
 import { waitForMail } from "./inbox.ts";
 import { actions, getState, type ContextEntry, type Skill } from "./state.ts";

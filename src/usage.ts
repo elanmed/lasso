@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { type LanguageModelUsage } from "ai";
-import { assertAtBuildtime, getPrettyMoney } from "./utils.ts";
+import { getPrettyMoney } from "./utils.ts";
+import { assertAtBuildtime } from "./asserts.ts";
 import { actions, getState } from "./state.ts";
 import { type ModelPricing, type ModelUsage } from "./schemas.ts";
 import {

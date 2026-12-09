@@ -1,11 +1,11 @@
-import { processDeps } from "./deps.ts";
+import { processDeps, randomDeps } from "./deps.ts";
 import { formatSubagentExitBody, reportProcessExit } from "./mail.ts";
 import { getSubagentPrompt } from "./prompts.ts";
 import { getState } from "./state.ts";
 import { listSessionRecords } from "./storage.ts";
 import { toSessionSummary, type SessionSummary } from "./sessions.ts";
 import { listProcesses, runInBackground } from "./supervisor.ts";
-import { getShortId, shellQuote, stringify } from "./utils.ts";
+import { shellQuote, stringify } from "./utils.ts";
 
 export interface SubagentTask {
   prompt: string;
@@ -75,7 +75,7 @@ export function buildSubagentCommand({
 }
 
 export function launchSubagent({ prompt, model, readOnly }: SubagentTask) {
-  const sessionId = getShortId();
+  const sessionId = randomDeps.sessionId();
   const parentSessionId = getState().session.sessionId;
   const pid = runInBackground(buildSubagentCommand({ model, readOnly }), {
     kind: "subagent",

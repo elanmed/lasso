@@ -417,6 +417,20 @@ export function insertSession(record: Omit<SessionRecord, "unreadMailCount">) {
   });
 }
 
+export function sessionIdExists(sessionId: string) {
+  return runValue("check the session id", () => {
+    const row = getDatabase()
+      .prepare(
+        `SELECT 1 FROM sessions WHERE session_id = ?
+         UNION ALL
+         SELECT 1 FROM session_history WHERE session_id = ?
+         LIMIT 1`,
+      )
+      .get(sessionId, sessionId);
+    return row !== undefined;
+  });
+}
+
 export function listSessionRecords() {
   return runValue("list sessions", () =>
     getDatabase()

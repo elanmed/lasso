@@ -11,6 +11,8 @@ import { stopAllProcesses } from "./supervisor.ts";
 import {
   addSessionRow,
   mockBackgroundSpawn,
+  mockSessionId,
+  mockShortId,
   mockFailingDatabase,
   mockSubagentPaths,
   setupTestContext,
@@ -169,6 +171,44 @@ describe("subagents", () => {
           recipients: ["test-uuid"],
           body: "Subagent test-uuid (pid 4242) exited with code 1.",
           createdAt: 0,
+        },
+      ]);
+    });
+
+    it("gives the child a drawn session id rather than the random token", () => {
+      const { spawnCalls } = mockBackgroundSpawn();
+      mockSubagentPaths({
+        execPath: "/usr/local/bin/node",
+        scriptPath: "/repo/src/index.ts",
+      });
+      mockShortId("random-token");
+      mockSessionId("amber-tiger-lantern");
+
+      const id = launchSubagent({
+        prompt: "port the parser",
+        model: "test-model",
+        readOnly: false,
+      });
+
+      assert.deepStrictEqual(
+        id,
+        '{"pid":4242,"sessionId":"amber-tiger-lantern"}',
+      );
+      assert.deepStrictEqual(spawnCalls, [
+        {
+          command:
+            "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model'",
+          options: {
+            shell: "/bin/bash",
+            detached: true,
+            stdio: ["pipe", "pipe", "pipe"],
+            env: {
+              LASSO_API_KEY: "api-key",
+              LASSO_PARENT_SESSION_ID: "test-uuid",
+              LASSO_SESSION_ID: "amber-tiger-lantern",
+              LASSO_TASK: "port the parser",
+            },
+          },
         },
       ]);
     });

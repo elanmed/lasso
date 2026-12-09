@@ -15,13 +15,9 @@ import {
   type TranscriptEntry,
   type UsageLimit,
 } from "./schemas.ts";
-import {
-  assertAtRuntime,
-  getShortId,
-  isExisty,
-  tryCatchAsync,
-} from "./utils.ts";
-import { processDeps } from "./deps.ts";
+import { isExisty, tryCatchAsync } from "./utils.ts";
+import { assertAtRuntime } from "./asserts.ts";
+import { processDeps, randomDeps } from "./deps.ts";
 import type { SavedSession } from "./storage.ts";
 
 export interface ContextEntry {
@@ -163,7 +159,8 @@ const createInitialState = (): State => ({
   session: {
     savedSessions: [],
     startedAt: Date.now(),
-    sessionId: processDeps.env.get("LASSO_SESSION_ID") ?? getShortId(),
+    sessionId:
+      processDeps.env.get("LASSO_SESSION_ID") ?? randomDeps.sessionId(),
     forkedFromSessionId: null,
     hasEnded: false,
     heartbeatTimeout: null,

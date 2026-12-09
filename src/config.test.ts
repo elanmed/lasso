@@ -29,6 +29,7 @@ import {
   first,
   testConfig,
   makeLanguageModelUsage,
+  mockShortId,
 } from "./test-helpers.ts";
 import { stringifyTools } from "./tools.ts";
 import { getToolsContentStr } from "./tokens.ts";
@@ -2104,6 +2105,23 @@ hello
       assert.strictEqual(
         getState().debug.debugLogPath,
         "/fake-home/.local/state/lasso/debug/debug-test-uuid.log",
+      );
+    });
+
+    it("names the debug log with the random token", async () => {
+      mockShortId("random-token");
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({
+          ...testConfig,
+        }),
+      );
+
+      await initState();
+
+      assert.deepStrictEqual(
+        getState().debug.debugLogPath,
+        "/fake-home/.local/state/lasso/debug/debug-random-token.log",
       );
     });
 

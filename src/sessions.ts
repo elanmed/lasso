@@ -1,6 +1,5 @@
-import { getShortId } from "./utils.ts";
 import { actions, getState } from "./state.ts";
-import { processDeps } from "./deps.ts";
+import { processDeps, randomDeps } from "./deps.ts";
 import {
   print,
   errorWithSpacing,
@@ -14,6 +13,7 @@ import {
   listSavedSessions,
   listSessionRecords,
   loadSessionHistory,
+  sessionIdExists,
   replaceSessionHistory,
   updateSessionHeartbeat,
   type SavedSession,
@@ -62,8 +62,12 @@ export function registerSession(sessionId: string) {
 
 export function startSession() {
   const { sessionId } = getState().session;
-  registerSession(sessionId);
-  startHeartbeat(sessionId);
+  const registeredSessionId =
+    processDeps.env.get("LASSO_SESSION_ID") === undefined
+      ? adoptFreeSessionId(sessionId)
+      : sessionId;
+  registerSession(registeredSessionId);
+  startHeartbeat(registeredSessionId);
 
   process.once("exit", () => endSession({ isTyped: false, isExiting: true }));
 }
@@ -103,7 +107,7 @@ function switchTo({
 }) {
   releaseSession();
 
-  const sessionId = getShortId();
+  const sessionId = findFreeSessionId(randomDeps.sessionId());
   const startedAt = Date.now();
   if (history !== null) {
     replaceSessionHistory({
@@ -140,6 +144,20 @@ export function endSession({
   if (releaseSession() && isExiting && hasSessionHistory(sessionId) === true) {
     streamingSupportedWithSpacing(isTyped, () => printForkHint());
   }
+}
+
+function adoptFreeSessionId(sessionId: string) {
+  const freeSessionId = findFreeSessionId(sessionId);
+  if (freeSessionId !== sessionId) actions.session.setSessionId(freeSessionId);
+  return freeSessionId;
+}
+
+function findFreeSessionId(sessionId: string) {
+  let candidate = sessionId;
+  while (sessionIdExists(candidate) === true) {
+    candidate = randomDeps.sessionId();
+  }
+  return candidate;
 }
 
 function releaseSession() {

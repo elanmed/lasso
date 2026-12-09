@@ -3,7 +3,6 @@ import { stdin } from "node:process";
 import {
   tryCatchAsync,
   getMessageFromError,
-  assertAtRuntime,
   tryCatch,
   normalizeNewline,
   getMaxColLength,
@@ -15,6 +14,7 @@ import {
   wrapInColor,
   formatCount,
 } from "./utils.ts";
+import { assertAtRuntime } from "./asserts.ts";
 import { actions, getState, isApiStreamOngoing } from "./state.ts";
 import { getTempFilePath } from "./paths.ts";
 import { childProcessDeps, fsDeps, processDeps } from "./deps.ts";

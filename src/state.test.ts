@@ -11,6 +11,8 @@ import { defaultConfig, MISSING } from "./schemas.ts";
 import {
   makeFakeMcpClient,
   makeFakeRl,
+  mockSessionId,
+  mockShortId,
   setupTestContext,
   testProcessEnv,
 } from "./test-helpers.ts";
@@ -188,6 +190,18 @@ describe("state", () => {
       actions.resetState();
 
       assert.equal(getState().session.sessionId, "chosen-id");
+    });
+
+    it("draws the session id from the word generator, not the random token", () => {
+      mockShortId("random-token");
+      mockSessionId("amber-tiger-lantern");
+
+      actions.resetState();
+
+      assert.deepStrictEqual(
+        getState().session.sessionId,
+        "amber-tiger-lantern",
+      );
     });
   });
 

@@ -46,7 +46,7 @@ import {
   getTestRl,
   makeAbortError,
   mockReadlineQuestionResults,
-  mockShortId,
+  mockSessionId,
   RED,
   mockSetInterval,
   mockClearInterval,
@@ -1848,7 +1848,7 @@ second
       it("sends a queued message into the session a switch moved to", async () => {
         actions.terminal.setEditorInputValue("queued\n");
         actions.conversation.setMessages([{ role: "user", content: "old" }]);
-        mockShortId("new-session-id");
+        mockSessionId("new-session-id");
         mock.method(Date, "now", () => 5_000);
 
         newCommand();

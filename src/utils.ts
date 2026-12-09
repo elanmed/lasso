@@ -1,16 +1,7 @@
-import assert from "node:assert";
 import crypto from "node:crypto";
 import { dirname, isAbsolute } from "node:path";
 import * as YAML from "yaml";
 import { processDeps, fsDeps, childProcessDeps } from "./deps.ts";
-
-export function assertAtBuildtime(value: boolean): asserts value {
-  assert(value);
-}
-
-export function assertAtRuntime(value: boolean): asserts value {
-  assert(value);
-}
 
 interface OptionSuccess<T> {
   ok: true;

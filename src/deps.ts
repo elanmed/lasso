@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { existsSync } from "node:fs";
 import {
   appendFile,
@@ -17,6 +18,7 @@ import { promisify } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import { generateText, isLoopFinished, transcribe } from "ai";
 import { createMCPClient } from "@ai-sdk/mcp";
+import { drawSessionId } from "./sessionId.ts";
 
 type PromiseExecFile = (
   file: string,
@@ -49,6 +51,10 @@ export const childProcessDeps = {
 
 export const dbDeps = {
   open: (path: string) => new DatabaseSync(path),
+};
+
+export const randomDeps = {
+  sessionId: () => drawSessionId((length) => crypto.randomInt(0, length)),
 };
 
 export const fsDeps = {

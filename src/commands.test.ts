@@ -79,7 +79,8 @@ import {
   addSavedSession,
   addSessionRow,
   mockBackgroundSpawn,
-  mockShortId,
+  mockSessionId,
+  mockSessionIds,
   startBackgroundProcess,
   addSavedSessionInfo,
   setupKeypressTests,
@@ -1550,6 +1551,7 @@ second
     });
 
     it("prints no fork hint for the session it leaves", () => {
+      mockSessionIds(["test-uuid", "new-session-id"]);
       replaceSessionHistory({
         sessionId: "test-uuid",
         startedAt: 0,
@@ -1562,7 +1564,7 @@ second
 
       assert.deepStrictEqual(getWrites(), [
         `${PURPLE}⚗ Started a new session: ${RESET}`,
-        `${GREY}test-uuid${RESET}\n`,
+        `${GREY}new-session-id${RESET}\n`,
       ]);
     });
 
@@ -1685,7 +1687,7 @@ second
     });
 
     it("forks the session with the matching id and returns continue", () => {
-      mockShortId("forked-session");
+      mockSessionId("forked-session");
       actions.conversation.setMessages([{ role: "user", content: "old" }]);
       addSavedSession("saved-session", 1234567890000, {
         messages: [{ role: "user", content: "hello" }],
@@ -1718,7 +1720,7 @@ second
     });
 
     it("forks the session at the requested index", () => {
-      mockShortId("forked-session");
+      mockSessionId("forked-session");
       addSavedSession("older-session", 1234567890000, {
         messages: [{ role: "user", content: "older" }],
         summaries: [],
@@ -1743,7 +1745,7 @@ second
     });
 
     it("forks from the cached list even when a newer session is saved later", () => {
-      mockShortId("forked-session");
+      mockSessionId("forked-session");
       addSavedSession("cached-session", 1234567890000, {
         messages: [{ role: "user", content: "cached session" }],
         summaries: [],
@@ -1769,7 +1771,7 @@ second
     });
 
     it("forks the session a fork just created", () => {
-      mockShortId("first-fork");
+      mockSessionId("first-fork");
       addSavedSession("saved-session", 1234567890000, {
         messages: [{ role: "user", content: "hello" }],
         summaries: [],
@@ -1777,7 +1779,7 @@ second
       });
 
       const first = fork("saved-session");
-      mockShortId("second-fork");
+      mockSessionId("second-fork");
       const second = fork("first-fork");
 
       assert.strictEqual(first, "Continue");
@@ -5284,7 +5286,7 @@ log content
       });
 
       it("handles /fork with a session id", async () => {
-        mockShortId("forked-session");
+        mockSessionId("forked-session");
         addSavedSession("saved-session", 1234567890000, {
           messages: [{ role: "user", content: "hello" }],
           summaries: [],

@@ -8,6 +8,7 @@ import {
   insertMail,
   insertSession,
   hasSessionHistory,
+  sessionIdExists,
   insertSessionHistoryMessages,
   insertUsageEntry,
   listNewMail,
@@ -24,6 +25,7 @@ import {
   updateSessionHeartbeat,
 } from "./storage.ts";
 import {
+  addSessionRow,
   countTableRows,
   mockFailingDatabase,
   mockStdoutWrites,
@@ -802,6 +804,45 @@ describe("storage", () => {
       );
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Failed to save the session history. Error: database is locked${RESET}\n`,
+      ]);
+    });
+  });
+
+  describe("sessionIdExists", () => {
+    it("is true for a registered session", () => {
+      addSessionRow({
+        sessionId: "amber-tiger-lantern",
+        cwd: "/repo",
+        startedAt: 1_000,
+        lastAliveAt: 1_000,
+        parentSessionId: null,
+      });
+
+      assert.strictEqual(sessionIdExists("amber-tiger-lantern"), true);
+    });
+
+    it("is true for an id only a finished session ever held", () => {
+      insertSessionHistoryMessages({
+        sessionId: "amber-tiger-lantern",
+        startedAt: 1_000,
+        messages: [{ role: "user", content: "hello" }],
+        transcript: [],
+      });
+
+      assert.strictEqual(sessionIdExists("amber-tiger-lantern"), true);
+    });
+
+    it("is false for an id the store never held", () => {
+      assert.strictEqual(sessionIdExists("amber-tiger-lantern"), false);
+    });
+
+    it("returns null when the database fails", () => {
+      const getWrites = mockStdoutWrites();
+      mockFailingDatabase();
+
+      assert.strictEqual(sessionIdExists("amber-tiger-lantern"), null);
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}\u203c Failed to check the session id. Error: database is locked${RESET}\n`,
       ]);
     });
   });

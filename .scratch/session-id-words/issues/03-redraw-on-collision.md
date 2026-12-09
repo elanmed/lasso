@@ -1,7 +1,7 @@
 # Redraw the id when the store already holds it
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 02
 
 ## Goal
@@ -29,3 +29,9 @@ A session never registers under an id the store already holds, and the id it reg
 
 - `src/storage.ts`, `src/storage.test.ts` — `sessionIdExists`
 - `src/sessions.ts`, `src/sessions.test.ts` — the redraw loop
+
+## Comments
+
+2026-12-08 — Implemented. `storage.ts` gains `sessionIdExists` (a `runValue` read, so a failed read returns `null`); `sessions.ts` gains `findFreeSessionId`, which redraws while the store holds the id, and `adoptFreeSessionId`, which `setState`s the winner so the running session carries what registered. `startSession` skips the redraw when `LASSO_SESSION_ID` is set, and `switchTo` draws through the same check. Tests: `sessionIdExists` true, false and failing; `startSession` redrawing a stored id and leaving state on the redrawn one; and an env-supplied id kept even when the store already holds it. The failing-database `startSession` test gained the `Failed to check the session id` line its output now carries.
+
+Code review, two findings. **Fixed:** `sessionIdExists` queried only `sessions`, which `releaseSession` empties at exit, so a new session could take the id a finished one still owned in `session_history` — `/fork` then resolved to a conversation the new session never wrote. It now unions `sessions` and `session_history` under one `LIMIT 1`, with a storage case for an id only a finished session held and a `startSession` case for the redraw that follows. That fix made two tests hang, because they persist history under `test-uuid` and then switch sessions while the fixture mock returned `test-uuid` for every draw; both now mock a sequence, and the `/new` one now covers the `switchTo` redraw the Spec axis called untested. **Declined:** a subagent's id is drawn by `launchSubagent` and never checked — at a few thousand stored sessions the odds are around one in a million and the failure is a child that runs unregistered, which was judged not worth the extra query on every launch. The env-skip in `startSession` and the re-read of `LASSO_SESSION_ID` it needs were reviewed and deliberately left.
