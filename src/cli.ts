@@ -13,7 +13,7 @@ export interface CliOptions {
 const cliOptionDefs = {
   mode: { type: "string" },
   model: { type: "string" },
-  "read-only": { type: "boolean" },
+  readOnly: { type: "boolean" },
 } as const;
 
 function parseMode(value: string | undefined): CliMode {
@@ -38,7 +38,7 @@ function parseCliOptions(argv: string[]): CliOptions {
   return {
     mode: parseMode(values.mode),
     model: values.model ?? null,
-    readOnly: values["read-only"] === true,
+    readOnly: values.readOnly === true,
   };
 }
 

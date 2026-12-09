@@ -413,7 +413,7 @@ messageQueueDelimiter: "---"
 | ---------------- | ------------------------------------------------------------------------------------------------ |
 | `--mode <name>`  | `interactive` to prompt for input, `oneshot` to run one task from stdin, `listen` to answer Mail |
 | `--model <name>` | Model to run, overriding the configured one                                                      |
-| `--read-only`    | Narrow the tool set: `bash` may only read, and no subagent tool is offered                       |
+| `--readOnly`     | Narrow the tool set: `bash` may only read, and no subagent tool is offered                       |
 
 Flags are long-form only. An unrecognised flag, an unknown mode, or a positional argument exits `1` with the reason on stderr.
 

@@ -70,7 +70,7 @@ export function buildSubagentCommand({
     "listen",
     "--model",
     shellQuote(model),
-    ...(readOnly ? ["--read-only"] : []),
+    ...(readOnly ? ["--readOnly"] : []),
   ].join(" ");
 }
 

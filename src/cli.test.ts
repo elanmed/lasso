@@ -51,13 +51,31 @@ describe("parseCliArgs", () => {
 
   it("reads flags and the model in any order", () => {
     assert.deepStrictEqual(
-      parseCliArgs(["--readOnly", "--model", "other-model", "--mode", "listen"]),
+      parseCliArgs([
+        "--readOnly",
+        "--model",
+        "other-model",
+        "--mode",
+        "listen",
+      ]),
       {
         mode: "listen",
         model: "other-model",
         readOnly: true,
       },
     );
+  });
+
+  it("reads --readOnly", () => {
+    assert.deepStrictEqual(parseCliArgs(["--readOnly"]), {
+      mode: "interactive",
+      model: null,
+      readOnly: true,
+    });
+  });
+
+  it("returns null for the old --read-only spelling", () => {
+    assert.strictEqual(parseCliArgs(["--read-only"]), null);
   });
 
   it("reads --readOnly", () => {

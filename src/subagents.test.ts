@@ -45,10 +45,10 @@ describe("subagents", () => {
         );
       });
 
-      it("passes --read-only for a read-only task", () => {
+      it("passes --readOnly for a read-only task", () => {
         assert.strictEqual(
           buildSubagentCommand({ model: "test-model", readOnly: true }),
-          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --read-only",
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --readOnly",
         );
       });
     });
@@ -231,7 +231,7 @@ describe("subagents", () => {
       assert.deepStrictEqual(spawnCalls, [
         {
           command:
-            "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --read-only",
+            "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --readOnly",
           options: {
             shell: "/bin/bash",
             detached: true,

@@ -1517,7 +1517,7 @@ three`,
       ]);
     });
 
-    it("passes --read-only for a read-only task", async () => {
+    it("passes --readOnly for a read-only task", async () => {
       const { spawnCalls } = mockBackgroundSpawn();
 
       await harnessTools.launch_subagent.execute(
@@ -1528,7 +1528,7 @@ three`,
       assert.deepStrictEqual(
         spawnCalls.map((call) => call.command),
         [
-          "'/usr/local/bin/lasso' --mode listen --model 'subagent-model' --read-only",
+          "'/usr/local/bin/lasso' --mode listen --model 'subagent-model' --readOnly",
         ],
       );
     });
