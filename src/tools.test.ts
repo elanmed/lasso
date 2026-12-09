@@ -55,6 +55,7 @@ import {
   mockBackgroundSpawn,
   mockProcessKill,
   mockSubagentPaths,
+  makeSubagentLaunchInput,
   mockSetTimeout,
   mockSetInterval,
   mockClearInterval,
@@ -1527,7 +1528,7 @@ three`,
       const { spawnCalls } = mockBackgroundSpawn();
 
       const result = await harnessTools.launch_subagent.execute(
-        { prompt: "port the parser", model: "subagent-model" },
+        makeSubagentLaunchInput("port the parser", "subagent-model"),
         {} as never,
       );
 
@@ -1558,14 +1559,18 @@ three`,
       const { spawnCalls } = mockBackgroundSpawn();
 
       await harnessTools.launch_subagent.execute(
-        { prompt: "read the parser", model: "subagent-model", readOnly: true },
+        {
+          prompt: "read the parser",
+          config: { model: "subagent-model" },
+          readOnly: true,
+        },
         {} as never,
       );
 
       assert.deepStrictEqual(
         spawnCalls.map((call) => call.command),
         [
-          "'/usr/local/bin/lasso' --mode listen --model 'subagent-model' --readOnly",
+          "'/usr/local/bin/lasso' --mode listen --readOnly --model 'subagent-model'",
         ],
       );
     });
@@ -1574,7 +1579,7 @@ three`,
       mockBackgroundSpawn({ withPid: false });
 
       const result = await harnessTools.launch_subagent.execute(
-        { prompt: "port the parser", model: "subagent-model" },
+        makeSubagentLaunchInput("port the parser", "subagent-model"),
         {} as never,
       );
 
@@ -1591,7 +1596,7 @@ three`,
       controller.abort();
 
       const result = await harnessTools.launch_subagent.execute(
-        { prompt: "port the parser", model: "subagent-model" },
+        makeSubagentLaunchInput("port the parser", "subagent-model"),
         { abortSignal: controller.signal } as never,
       );
 
@@ -1606,7 +1611,7 @@ three`,
       mockBackgroundSpawn();
       mockProcessKill();
       await harnessTools.launch_subagent.execute(
-        { prompt: "port the parser", model: "subagent-model" },
+        makeSubagentLaunchInput("port the parser", "subagent-model"),
         {} as never,
       );
 
@@ -1739,68 +1744,123 @@ three`,
   });
 
   describe("launchSubagentToolSchema", () => {
-    it("accepts a configured subagent model", () => {
-      actions.config.setModel("model-a");
-      actions.config.setSubagentModels(["model-a"]);
-      assert.strictEqual(
-        launchSubagentToolSchema.safeParse({
+    beforeEach(() => {
+      actions.config.setModel("main-model");
+      actions.config.setSubagentModels(["model-a", "strong-model"]);
+    });
+
+    it("accepts a configured model and the config entries a child may take", () => {
+      assert.deepStrictEqual(
+        launchSubagentToolSchema.parse({
           prompt: "inspect",
           readOnly: true,
-          model: "model-a",
-        }).success,
-        true,
+          config: {
+            model: "model-a",
+            apiKeyEnv: "ANTHROPIC_KEY",
+            reasoning: "high",
+            mcps: { fs: { type: "stdio", command: "node" } },
+          },
+        }),
+        {
+          prompt: "inspect",
+          readOnly: true,
+          config: {
+            model: "model-a",
+            apiKeyEnv: "ANTHROPIC_KEY",
+            reasoning: "high",
+            mcps: { fs: { type: "stdio", command: "node" } },
+          },
+        },
       );
     });
 
-    it("requires and validates the model", () => {
-      actions.config.setModel("model-a");
-      actions.config.setSubagentModels(["model-a"]);
+    it("requires the model inside config", () => {
       assert.strictEqual(
         launchSubagentToolSchema.safeParse({ prompt: "inspect" }).success,
         false,
       );
       assert.strictEqual(
-        launchSubagentToolSchema.safeParse({
-          prompt: "inspect",
-          model: "model-a",
-        }).success,
-        true,
+        launchSubagentToolSchema.safeParse({ prompt: "inspect", config: {} })
+          .success,
+        false,
       );
       assert.strictEqual(
         launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          model: "unknown",
+          config: { model: "model-a" },
         }).success,
-        false,
+        true,
       );
     });
 
-    it("accepts configured subagent models from state", () => {
-      actions.config.setModel("main-model");
-      actions.config.setSubagentModels(["fast-model", "strong-model"]);
+    it("validates config.model against the configured subagent models", () => {
       assert.strictEqual(
         launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          model: "strong-model",
+          config: { model: "strong-model" },
         }).success,
         true,
       );
       assert.strictEqual(
         launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          model: "main-model",
+          config: { model: "main-model" },
+        }).success,
+        false,
+      );
+      assert.strictEqual(
+        launchSubagentToolSchema.safeParse({
+          prompt: "inspect",
+          config: { model: "unknown-model" },
         }).success,
         false,
       );
     });
 
     it("rejects models when configured subagent models are empty", () => {
-      actions.config.setModel("main-model");
       actions.config.setSubagentModels([]);
       assert.strictEqual(
         launchSubagentToolSchema.safeParse({
           prompt: "inspect",
-          model: "main-model",
+          config: { model: "main-model" },
+        }).success,
+        false,
+      );
+    });
+
+    it("rejects an unknown key inside config", () => {
+      assert.strictEqual(
+        launchSubagentToolSchema.safeParse({
+          prompt: "inspect",
+          config: { model: "model-a", temperature: 1 },
+        }).success,
+        false,
+      );
+    });
+
+    it("rejects a wrongly typed config value", () => {
+      assert.strictEqual(
+        launchSubagentToolSchema.safeParse({
+          prompt: "inspect",
+          config: { model: "model-a", reasoning: "loud" },
+        }).success,
+        false,
+      );
+      assert.strictEqual(
+        launchSubagentToolSchema.safeParse({
+          prompt: "inspect",
+          config: { model: "model-a", mcps: "fs" },
+        }).success,
+        false,
+      );
+    });
+
+    it("has no top-level model argument", () => {
+      assert.strictEqual(
+        launchSubagentToolSchema.safeParse({
+          prompt: "inspect",
+          model: "model-a",
+          config: { model: "model-a" },
         }).success,
         false,
       );
@@ -1939,7 +1999,7 @@ describe("presentToolCall", () => {
         toolName: "launch_subagent",
         input: {
           prompt: "read the package file",
-          model: "deepseek-v4.1-flash",
+          config: { model: "deepseek-v4.1-flash" },
           readOnly: true,
         },
       },

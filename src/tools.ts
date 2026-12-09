@@ -3,6 +3,7 @@ import { basename, extname, join } from "node:path";
 import TurndownService from "turndown";
 import { type FilePart, tool } from "ai";
 import { z } from "zod";
+import { ConfigSchema } from "./schemas.ts";
 import { childProcessDeps, fsDeps } from "./deps.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
@@ -676,9 +677,27 @@ const subagentModelSchema = z
     }
   });
 
-export const launchSubagentToolSchema = z.object({
+export const SubagentConfigSchema = ConfigSchema.pick({
+  model: true,
+  sdkProvider: true,
+  baseURL: true,
+  apiKeyEnv: true,
+  gateway: true,
+  reasoning: true,
+  mcps: true,
+  contextWindowPerModel: true,
+  pricingPerModel: true,
+  customSkillDirs: true,
+  usageLimit: true,
+}).extend({ model: subagentModelSchema });
+
+export type SubagentConfig = z.infer<typeof SubagentConfigSchema>;
+
+export const launchSubagentToolSchema = z.strictObject({
   prompt: z.string().describe("The task for the subagent"),
-  model: subagentModelSchema,
+  config: SubagentConfigSchema.describe(
+    "Config values the subagent runs with, each forwarded as a flag; only the variable holding the API key is named here, never the key itself",
+  ),
   readOnly: z
     .boolean()
     .optional()
@@ -1003,10 +1022,10 @@ const subagentTools = {
       description:
         "Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result",
       inputSchema: launchSubagentToolSchema,
-      execute: ({ prompt, model, readOnly }) => {
+      execute: ({ prompt, config, readOnly }) => {
         const launchResult = launchSubagent({
           prompt,
-          model,
+          config,
           readOnly: readOnly === true,
         });
         if (launchResult === null) {
@@ -1019,7 +1038,7 @@ const subagentTools = {
       const parsedInput = launchSubagentToolSchema.parse(input);
       toolPrint(
         "launch_subagent",
-        `[${parsedInput.model}] ${parsedInput.prompt}`,
+        `[${parsedInput.config.model}] ${parsedInput.prompt}`,
         { maxLines: 2 },
       );
     },

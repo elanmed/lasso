@@ -6,6 +6,7 @@ import {
   listSubagents,
 } from "./subagents.ts";
 import { getSubagentPrompt } from "./prompts.ts";
+import { actions } from "./state.ts";
 import { listNewMail } from "./storage.ts";
 import { stopAllProcesses } from "./supervisor.ts";
 import {
@@ -40,15 +41,65 @@ describe("subagents", () => {
 
       it("runs the headless entry point through the node binary", () => {
         assert.strictEqual(
-          buildSubagentCommand({ model: "test-model", readOnly: false }),
+          buildSubagentCommand({
+            config: { model: "test-model" },
+            readOnly: false,
+          }),
           "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model'",
         );
       });
 
       it("passes --readOnly for a read-only task", () => {
         assert.strictEqual(
-          buildSubagentCommand({ model: "test-model", readOnly: true }),
-          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --readOnly",
+          buildSubagentCommand({
+            config: { model: "test-model" },
+            readOnly: true,
+          }),
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --readOnly --model 'test-model'",
+        );
+      });
+
+      it("passes each config entry as a flag of its own name", () => {
+        assert.strictEqual(
+          buildSubagentCommand({
+            config: {
+              model: "test-model",
+              apiKeyEnv: "ANTHROPIC_KEY",
+              reasoning: "high",
+            },
+            readOnly: false,
+          }),
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --apiKeyEnv 'ANTHROPIC_KEY' --reasoning 'high'",
+        );
+      });
+
+      it("takes a string entry verbatim rather than as YAML", () => {
+        assert.strictEqual(
+          buildSubagentCommand({
+            config: { model: "test-model", apiKeyEnv: "yes" },
+            readOnly: false,
+          }),
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --apiKeyEnv 'yes'",
+        );
+      });
+
+      it("passes a structured entry as one shell-quoted token", () => {
+        assert.strictEqual(
+          buildSubagentCommand({
+            config: {
+              model: "test-model",
+              mcps: { fs: { type: "stdio", command: "node" } },
+            },
+            readOnly: false,
+          }),
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --mcps 'fs:\n  type: stdio\n  command: node'",
+        );
+      });
+
+      it("keeps the command shape when the config is empty", () => {
+        assert.strictEqual(
+          buildSubagentCommand({ config: {}, readOnly: false }),
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen",
         );
       });
     });
@@ -60,7 +111,10 @@ describe("subagents", () => {
       });
 
       assert.strictEqual(
-        buildSubagentCommand({ model: "test-model", readOnly: false }),
+        buildSubagentCommand({
+          config: { model: "test-model" },
+          readOnly: false,
+        }),
         "'/usr/local/bin/lasso' --mode listen --model 'test-model'",
       );
     });
@@ -146,7 +200,7 @@ describe("subagents", () => {
 
       const result = launchSubagent({
         prompt: "port the parser",
-        model: "test-model",
+        config: { model: "test-model" },
         readOnly: false,
       });
 
@@ -158,7 +212,7 @@ describe("subagents", () => {
       mockSubagentPaths();
       launchSubagent({
         prompt: "port the parser",
-        model: "test-model",
+        config: { model: "test-model" },
         readOnly: false,
       });
 
@@ -186,7 +240,7 @@ describe("subagents", () => {
 
       const id = launchSubagent({
         prompt: "port the parser",
-        model: "test-model",
+        config: { model: "test-model" },
         readOnly: false,
       });
 
@@ -213,6 +267,67 @@ describe("subagents", () => {
       ]);
     });
 
+    it("forwards nothing the parent resolved for itself", () => {
+      const { spawnCalls } = mockBackgroundSpawn();
+      mockSubagentPaths({
+        execPath: "/usr/local/bin/node",
+        scriptPath: "/repo/src/index.ts",
+      });
+      actions.config.setApiKeyEnv("PARENT_KEY");
+      actions.config.setReasoning("high");
+      actions.config.setModel("parent-model");
+      actions.config.setSubagentModels(["test-model"]);
+
+      launchSubagent({
+        prompt: "port the parser",
+        config: { model: "test-model" },
+        readOnly: false,
+      });
+
+      assert.deepStrictEqual(
+        spawnCalls.map((call) => call.command),
+        [
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model'",
+        ],
+      );
+      assert.deepStrictEqual(
+        spawnCalls.map((call) => Object.keys(call.options.env)),
+        [
+          [
+            "LASSO_API_KEY",
+            "LASSO_PARENT_SESSION_ID",
+            "LASSO_SESSION_ID",
+            "LASSO_TASK",
+          ],
+        ],
+      );
+    });
+
+    it("spawns the child with every config entry it was given", () => {
+      const { spawnCalls } = mockBackgroundSpawn();
+      mockSubagentPaths({
+        execPath: "/usr/local/bin/node",
+        scriptPath: "/repo/src/index.ts",
+      });
+
+      launchSubagent({
+        prompt: "port the parser",
+        config: {
+          model: "test-model",
+          apiKeyEnv: "ANTHROPIC_KEY",
+          sdkProvider: "anthropic",
+        },
+        readOnly: false,
+      });
+
+      assert.deepStrictEqual(
+        spawnCalls.map((call) => call.command),
+        [
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --apiKeyEnv 'ANTHROPIC_KEY' --sdkProvider 'anthropic'",
+        ],
+      );
+    });
+
     it("starts a headless child with the coordinated task on stdin", () => {
       const { spawnCalls, children } = mockBackgroundSpawn();
       mockSubagentPaths({
@@ -222,7 +337,7 @@ describe("subagents", () => {
 
       const id = launchSubagent({
         prompt: "port the parser",
-        model: "test-model",
+        config: { model: "test-model" },
         readOnly: true,
       });
 
@@ -231,7 +346,7 @@ describe("subagents", () => {
       assert.deepStrictEqual(spawnCalls, [
         {
           command:
-            "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --readOnly",
+            "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --readOnly --model 'test-model'",
           options: {
             shell: "/bin/bash",
             detached: true,

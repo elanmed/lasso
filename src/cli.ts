@@ -44,6 +44,10 @@ function parseFlagToken(key: keyof Config, token: string): unknown {
     : YAML.parse(token);
 }
 
+export function getFlagValueStr(value: unknown): string {
+  return typeof value === "string" ? value : YAML.stringify(value).trimEnd();
+}
+
 function parseConfigFlags(values: Record<string, unknown>): Partial<Config> {
   const flags: Record<string, unknown> = {};
   for (const key of Object.keys(ConfigSchema.shape)) {

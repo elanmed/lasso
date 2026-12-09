@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { getCliOptionsOrExit, parseCliArgs } from "./cli.ts";
+import { getCliOptionsOrExit, getFlagValueStr, parseCliArgs } from "./cli.ts";
 import { ConfigSchema, type Config } from "./schemas.ts";
 import {
   mockProcessExit,
@@ -150,6 +150,19 @@ const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
     cliConfig: { usageLimit: { duration: "1h", dollarAmount: 5 } },
   },
 ];
+
+describe("getFlagValueStr", () => {
+  it("returns a string value verbatim", () => {
+    assert.strictEqual(getFlagValueStr("yes"), "yes");
+  });
+
+  it("serializes a structured value as one YAML token", () => {
+    assert.strictEqual(
+      getFlagValueStr({ fs: { type: "stdio", command: "node" } }),
+      "fs:\n  type: stdio\n  command: node",
+    );
+  });
+});
 
 describe("parseCliArgs", () => {
   it("returns the interactive defaults with no arguments", () => {

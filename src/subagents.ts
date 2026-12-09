@@ -6,10 +6,12 @@ import { listSessionRecords } from "./storage.ts";
 import { toSessionSummary, type SessionSummary } from "./sessions.ts";
 import { listProcesses, runInBackground } from "./supervisor.ts";
 import { shellQuote, stringify } from "./utils.ts";
+import { getFlagValueStr } from "./cli.ts";
+import type { SubagentConfig } from "./tools.ts";
 
 export interface SubagentTask {
   prompt: string;
-  model: string;
+  config: SubagentConfig;
   readOnly: boolean;
 }
 
@@ -54,30 +56,33 @@ export function listSubagents(): SubagentSummary[] | null {
 }
 
 export function buildSubagentCommand({
-  model,
+  config,
   readOnly,
 }: {
-  model: string;
+  config: Partial<SubagentConfig>;
   readOnly: boolean;
 }) {
   const execPath = shellQuote(processDeps.execPath());
   const scriptPath = processDeps.scriptPath();
   const script = scriptPath.endsWith(".ts") ? [shellQuote(scriptPath)] : [];
+  const configFlags = Object.entries(config).flatMap(([key, value]) => [
+    `--${key}`,
+    shellQuote(getFlagValueStr(value)),
+  ]);
   return [
     execPath,
     ...script,
     "--mode",
     "listen",
-    "--model",
-    shellQuote(model),
     ...(readOnly ? ["--readOnly"] : []),
+    ...configFlags,
   ].join(" ");
 }
 
-export function launchSubagent({ prompt, model, readOnly }: SubagentTask) {
+export function launchSubagent({ prompt, config, readOnly }: SubagentTask) {
   const sessionId = randomDeps.sessionId();
   const parentSessionId = getState().session.sessionId;
-  const pid = runInBackground(buildSubagentCommand({ model, readOnly }), {
+  const pid = runInBackground(buildSubagentCommand({ config, readOnly }), {
     kind: "subagent",
     ownerSessionId: parentSessionId,
     onExit: (ended) => {

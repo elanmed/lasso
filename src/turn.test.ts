@@ -35,6 +35,7 @@ import {
   RED,
   mockBackgroundSpawn,
   mockProcessKill,
+  makeSubagentLaunchInput,
 } from "./test-helpers.ts";
 import { aiDeps } from "./deps.ts";
 import { sendMail } from "./mail.ts";
@@ -85,10 +86,11 @@ async function expectChildSurvivesAbortedTurn({
     aiDeps,
     "generateText",
     async (options: Record<string, unknown>) => {
-      await executeTurnTool(options, "launch_subagent", {
-        prompt: "port the parser",
-        model: "subagent-model",
-      });
+      await executeTurnTool(
+        options,
+        "launch_subagent",
+        makeSubagentLaunchInput("port the parser", "subagent-model"),
+      );
       if (cancelForSteering) cancelApiStreamForSteering();
       return failGenerateTextStep(options, makeAbortError());
     },
@@ -561,7 +563,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 49,
           stale: false,
-          charLength: 9025,
+          charLength: 20701,
         });
       });
 
@@ -627,7 +629,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 9017,
+          charLength: 20693,
         });
       });
 
@@ -662,7 +664,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 55,
           stale: false,
-          charLength: 9019,
+          charLength: 20695,
         });
       });
 
@@ -687,7 +689,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 8982,
+          charLength: 20658,
         });
       });
 
@@ -711,7 +713,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 54,
           stale: false,
-          charLength: 8982,
+          charLength: 20658,
         });
       });
     });
