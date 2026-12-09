@@ -62,7 +62,7 @@ node src/index.ts
 
 Settings live in `$XDG_CONFIG_HOME/lasso/settings.yaml` (global) and `./.lasso/settings.yaml` (local overrides).
 
-If `model`, `baseURL`, or `LASSO_API_KEY` are missing at startup, lasso warns and suggests running `/initlocal` or `/initglobal` to create a starter `settings.yaml`.
+If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startup, lasso warns and suggests running `/initlocal` or `/initglobal` to create a starter `settings.yaml`. The warning names the variable you configured, not a fixed one.
 
 ### Config Options
 
@@ -72,9 +72,11 @@ If `model`, `baseURL`, or `LASSO_API_KEY` are missing at startup, lasso warns an
 | `sdkProvider`               | `"anthropic"` \| `"openai"` \| `"google"` \| `"openai-compatible"`                   | -                        | AI SDK provider                                                            | Overwrite      |
 | `gateway`                   | `"opencode"`                                                                         | —                        | Used to append gateway-specific headers                                    | Overwrite      |
 | `baseURL`                   | `string`                                                                             | `null`                   | API base URL (required for `openai-compatible`)                            | Overwrite      |
+| `apiKeyEnv`                 | `string`                                                                             | `"LASSO_API_KEY"`        | Environment variable holding the provider API key                          | Overwrite      |
 | `transcriptionSdkProvider`  | `"google" \| "openai"`                                                               | `google`                 | AI SDK provider for audio transcription                                    | Overwrite      |
 | `transcriptionModel`        | `string`                                                                             | —                        | Transcription model name                                                   | Overwrite      |
 | `transcriptionBaseURL`      | `string`                                                                             | `null`                   | API base URL for audio transcription                                       | Overwrite      |
+| `transcriptionApiKeyEnv`    | `string`                                                                             | `"LASSO_TRANSCRIPTION_API_KEY"` | Environment variable holding the transcription API key              | Overwrite      |
 | `pricingPerModel`           | `object`                                                                             | `{}`                     | Token pricing per model per million                                        | Extend         |
 | `contextWindowPerModel`     | `object`                                                                             | `{}`                     | Context window per model (default: 128,000 tokens)                         | Extend         |
 | `keymaps`                   | `object`                                                                             | see below                | Custom keybindings                                                         | Extend         |
@@ -272,6 +274,8 @@ baseURL: https://api.example.com/v1
 transcriptionSdkProvider: openai
 transcriptionModel: gpt-4o-transcribe
 transcriptionBaseURL: https://api.openai.com/v1
+apiKeyEnv: LASSO_API_KEY # default
+transcriptionApiKeyEnv: LASSO_TRANSCRIPTION_API_KEY # default
 keymaps:
   edit:
     name: x
@@ -320,7 +324,7 @@ usageLimit:
 
 | Variable                | Description                                                                                                                                                                                                                |
 | ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LASSO_API_KEY`         | API key for the configured provider (required)                                                                                                                                                                             |
+| `LASSO_API_KEY`         | API key for the configured provider (required); the default name, which `apiKeyEnv` renames                                                                                                                                |
 | `LASSO_EDIT`            | Editor command with `__FILE__` placeholder for multi-line input (fallback: `$EDITOR __FILE__`)                                                                                                                             |
 | `LASSO_PAGER`           | Pager command for all pager views with `__FILE__` and `__ANCHOR__` placeholders, the latter becoming `+G` for a view opened at its end and empty for one opened at its start (fallback: `$PAGER`, then `bat`, then `less`) |
 | `LASSO_CLIPBOARD_PASTE` | Paste command (macOS: `pbpaste`; Linux: `xclip -selection clipboard -o`)                                                                                                                                                   |
@@ -531,7 +535,7 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 
 A subagent is a Lasso session started by another Lasso session. It gets its own headless process, its own conversation, and the parent's working directory and environment.
 
-`launch_subagent({ prompt, model, readOnly })` starts one headless process — `--mode listen` — and hands back its **pid** and its **session id** straight away, so the parent can already address it by **Mail**. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Its answer comes back as mail rather than as the result of the launch call, and `stop_process` is how it is stopped. The child's registry row records the parent's session id, so `list_subagents` and `/subagents` report it as that session's child, while `list_sessions` and `/sessions` show every session on the machine.
+`launch_subagent({ prompt, config, readOnly })` starts one headless process — `--mode listen` — and hands back its **pid** and its **session id** straight away, so the parent can already address it by **Mail**. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Its answer comes back as mail rather than as the result of the launch call, and `stop_process` is how it is stopped. The child's registry row records the parent's session id, so `list_subagents` and `/subagents` report it as that session's child, while `list_sessions` and `/sessions` show every session on the machine. `config` is a sparse set of settings the child runs with — `model` is required and must come from `subagentModels`, and any other key of the settings table may be named — each forwarded as `--<key> <value>`; nothing the parent resolved for itself is passed down, so the child reads its own files and defaults for the rest. Naming `apiKeyEnv` is how one subagent runs on a different provider's key: only the variable name crosses the process boundary, and the child reads the value from the environment it inherits.
 
 ### Mail
 

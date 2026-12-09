@@ -1,0 +1,33 @@
+# Config names the secret, never holds it
+
+The provider API key was read from a hardcoded `LASSO_API_KEY`, in the one place that builds the language model and the one that reports it missing; transcription had the same pair for `LASSO_TRANSCRIPTION_API_KEY`. A user whose key already lives under a name they chose — in 1Password, in direnv, in a CI secret, in a config shared across machines — had to copy the value into a second environment variable and keep the two in sync, and no setting could point Lasso at the variable they already had.
+
+The obvious fix, an `apiKey` key holding the value, is the one that must not be taken. `.lasso/settings.yaml` is not gitignored, `/config` and the `/reload` diff print the applied config to a pager, and a value that reaches output is a value in a shell history, a log or a screenshot of its own. So the rule is: **a config file, an argv flag and a tool argument carry the name of an environment variable, never its value.**
+
+`apiKeyEnv` and `transcriptionApiKeyEnv` are ordinary **Config** keys holding a variable name, defaulting to `"LASSO_API_KEY"` and `"LASSO_TRANSCRIPTION_API_KEY"` in `defaultConfig`. They resolve through the precedence every other key does — `cli ?? local ?? global ?? default`, per key in `initStateFromConfig` beside `model` and `sdkProvider` — so `--apiKeyEnv FOO` is not a special flag but the schema key surfacing as a flag like every other key, and `/config` shows the name in effect, which is not a secret and needs no redaction. The two read sites ask the environment for the resolved name, and the startup check and the recording warning interpolate it, including in the `export …` line they suggest, so a missing key is reported against the variable the user configured rather than one they stopped using.
+
+**There is no second chance at a read site.** A configured name that resolves to nothing is an error naming that variable. The default is the only fallback, and it is a value in `defaultConfig`, not a retry against `LASSO_API_KEY` in each read path — otherwise renaming the variable would silently keep working until the day the default was changed.
+
+**Nothing accepts a value.** `ConfigSchema` is a `strictObject` and has no `apiKey`, so a key value in a settings file is rejected rather than ignored, and no code path prints one.
+
+**A subagent can be pointed elsewhere.** `launch_subagent` loses its top-level `model` and gains one sparse `config` argument, `ConfigSchema.pick({ model, sdkProvider, baseURL, apiKeyEnv, gateway, reasoning, mcps, contextWindowPerModel, pricingPerModel, customSkillDirs, usageLimit })` so value types and validators cannot drift from the real schema. `model` stays required inside it and keeps the `subagentModels` refinement. Each entry the call names is forwarded to the child as `--<key> <value>`, serialized by the argv layer's own per-key rule and `shellQuote`d, so `config: { apiKeyEnv: "ANTHROPIC_KEY", sdkProvider: "anthropic", model: "…" }` runs the child against a key it inherits from the parent's environment. Only the name crosses the process boundary, and nothing the parent resolved for itself is serialized into the child.
+
+## Considered Options
+
+- **An `apiKey` key in the settings file** — the shortest path from "point it at my key". Rejected: the file is the one artifact a user shares, commits and pastes into an issue, and a secret in it is a secret in every copy; an `apiKey` that also accepted a variable name would be two spellings of one field with only one of them safe.
+- **A keychain or secret-manager integration** — read the value from `security`, `pass` or `op` at startup. Rejected: it makes Lasso a dependency of a specific tool, and the variable a user's key already sits in is the integration every one of those tools already offers.
+- **Reading `env(apiKeyEnv) ?? env("LASSO_API_KEY")`** — forgiving for a user who renamed the variable in one place. Rejected: a configured name that resolves to nothing reports a working session until the default is edited, and the error message names a variable the user did not choose.
+- **`--apiKeyEnv` as a hand-written flag** — it is the flag a user reaches for. Rejected: [ADR-0019](./0019-argv-is-a-config-layer.md) derives one flag per schema key, so the key existing is the flag existing; a hand-written pair is the drift that ADR removed.
+- **A string-keyed `config` record on `launch_subagent`**, validated against `ConfigSchema` at call time — 765 characters of schema instead of 12,190. Rejected: the pick states each key's value rule where the model can see it, so a launch is written against the schema rather than against a prose description of it; the cost is paid per request and is recorded below.
+- **Redacting a key wherever a config value is printed** — would make any future `apiKey` safe. Rejected: redaction is a rule every printer has to remember, and a schema that cannot hold the value never needs one.
+- **Forwarding the parent's environment variables explicitly to the child** — the child would then be a function of how its parent was invoked. Rejected: a child already inherits the parent's environment, which is precisely where the named variable is, so forwarding it would pass a value rather than a name.
+- **Adding every config key to `SubagentConfigSchema`** — `subagentModels`, the three `transcription*` keys and the pager, editor and terminal keys included. Rejected: a child runs `subagentSafeTools` and spawns nothing, records no audio, and has no prompt or editor surface, so those keys would be settings a launch can set and nothing can read.
+- **Warning when a launch names a key a child cannot use** — feedback for a typo. Rejected: the schema already rejects an unknown key inside `config`, which is the same mistake one step earlier and a failing tool call rather than a warning the model may ignore.
+
+## Consequences
+
+`defaultConfig` holds the two variable names, and both are ordinary settings: they appear in the settings table, accept a flag, and print in `/config` like the rest. Renaming a variable is therefore one edit or one flag, and the error a missing key produces names it.
+
+The breaking half is `launch_subagent`'s surface: `model` moved inside `config`, and the tool is a `strictObject` of `prompt`, `config` and `readOnly`, so an old call with a top-level `model` fails as an unknown key rather than silently spawning a child on the wrong model.
+
+The cost of the pick is schema size: `launch_subagent` went from 171 to 4,063 tokens in every request, of which `mcps` is 7,593 characters and `pricingPerModel` 1,403. That is the price of showing each key's shape, and it moved every token fixture and the context-window percentages they print.
