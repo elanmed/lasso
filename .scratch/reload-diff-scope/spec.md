@@ -1,5 +1,7 @@
 # What `/reload` diffs
 
+**Status:** resolved
+
 `/reload` re-runs `initStateRepeatable()` and shows the session what changed. The diff answers one question — *what does the model see differently now* — and every slice in it is a model-visible input that `initStateRepeatable()` re-derives. That is the whole scope rule: a slice earns its place by being both reloadable and model-visible.
 
 The current list is missing the MCP servers and their tools, which reload genuinely rebuilds. This spec adds them and leaves the rest of the machinery alone.

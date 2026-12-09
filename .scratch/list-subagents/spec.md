@@ -1,5 +1,7 @@
 # Session, process and subagent lists
 
+**Status:** resolved
+
 The harness shows three lists, and each answers a different question.
 
 - `list_sessions` shows every **Session** on the machine, alive or dead. It reads the **Session registry**, so it survives a restart.

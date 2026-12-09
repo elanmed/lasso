@@ -1,6 +1,6 @@
 # `/clear` starts a new session
 
-Status: needs-triage
+Status: resolved
 
 ## Problem
 
