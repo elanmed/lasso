@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { DatabaseSync } from "node:sqlite";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import {
   deleteExpiredMail,
@@ -26,7 +27,6 @@ import {
 } from "./storage.ts";
 import {
   addSessionRow,
-  countTableRows,
   mockFailingDatabase,
   mockStdoutWrites,
   setupFakeDatabase,
@@ -35,6 +35,11 @@ import {
   RESET,
 } from "./test-helpers.ts";
 import { interruptContent } from "./schemas.ts";
+
+function countTableRows(database: DatabaseSync, table: string) {
+  const row = database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get();
+  return Number(row?.["count"]);
+}
 
 describe("storage", () => {
   beforeEach(() => {

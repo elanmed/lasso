@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
-import type { ModelMessage } from "ai";
+import type { ModelMessage, ToolSet } from "ai";
 import { getSystemContent } from "./tokens.ts";
 import { cancelApiStreamForSteering } from "./commands.ts";
 import { actions, getState } from "./state.ts";
@@ -10,9 +10,6 @@ import {
   makeBashWriteCall,
   setupTestContext,
   getCapturedMessages,
-  getCapturedTool,
-  getCapturedToolNames,
-  getToolExecutionStartCallback,
   getToolExecutionEndCallback,
   testFs,
   mockExec,
@@ -32,18 +29,110 @@ import {
   makeFakeRl,
   getPrepareStep,
   makeMockUsage,
-  mockGenerateTextCapturingPrepareSteps,
   testProcessEnv,
-  expectChildSurvivesAbortedTurn,
   makeAbortError,
   PURPLE,
   RED,
+  mockBackgroundSpawn,
+  mockProcessKill,
 } from "./test-helpers.ts";
 import { aiDeps } from "./deps.ts";
 import { sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
 import { listNewMail, loadSessionHistory } from "./storage.ts";
 import { resolveInterruptWithEditorContent, runTurn } from "./turn.ts";
+import { listProcesses } from "./supervisor.ts";
+import type { ToolCall } from "./tools.ts";
+
+function getCapturedTool(
+  options: Record<string, unknown> | undefined,
+  name: string,
+): ToolSet[string] {
+  assert.ok(options !== undefined, `Expected generateText call for ${name}`);
+  const tools = options["tools"] as ToolSet | undefined;
+  assert.ok(tools !== undefined, `Expected tools in generateText options`);
+  const tool = tools[name];
+  assert.ok(
+    tool !== undefined,
+    `Expected tool ${name} in generateText options`,
+  );
+  return tool;
+}
+
+async function executeTurnTool(
+  options: Record<string, unknown>,
+  name: string,
+  input: Record<string, unknown>,
+) {
+  const tool = getCapturedTool(options, name);
+  const execute = tool.execute as (
+    input: Record<string, unknown>,
+    callOptions: { abortSignal: AbortSignal },
+  ) => Promise<unknown>;
+  return execute(input, {
+    abortSignal: options["abortSignal"] as AbortSignal,
+  });
+}
+
+async function expectChildSurvivesAbortedTurn({
+  cancelForSteering,
+}: {
+  cancelForSteering: boolean;
+}) {
+  const { children } = mockBackgroundSpawn({ pid: 4_242 });
+  const signals = mockProcessKill();
+  mock.method(
+    aiDeps,
+    "generateText",
+    async (options: Record<string, unknown>) => {
+      await executeTurnTool(options, "launch_subagent", {
+        prompt: "port the parser",
+        model: "subagent-model",
+      });
+      if (cancelForSteering) cancelApiStreamForSteering();
+      return failGenerateTextStep(options, makeAbortError());
+    },
+  );
+
+  await runTurn("hello");
+
+  assert(children[0] !== undefined);
+  assert.deepStrictEqual(signals, []);
+  assert.deepStrictEqual(
+    listProcesses().map(({ isRunning }) => isRunning),
+    [true],
+  );
+}
+
+function getCapturedToolNames(options: Record<string, unknown> | undefined) {
+  const tools = options?.["tools"];
+  assert.ok(typeof tools === "object" && tools !== null, "Expected tools");
+  return Object.keys(tools);
+}
+
+function getToolExecutionStartCallback(options: Record<string, unknown>) {
+  return options["onToolExecutionStart"] as (arg: {
+    toolCall: ToolCall;
+  }) => Promise<void>;
+}
+
+function mockGenerateTextCapturingPrepareSteps(
+  capturedMessages: ModelMessage[][],
+) {
+  let stepNumber = 0;
+  return mock.method(
+    aiDeps,
+    "generateText",
+    async (options: Record<string, unknown>) => {
+      const prepareStep = getPrepareStep(options);
+      if (prepareStep !== undefined) {
+        capturedMessages.push((await prepareStep({ stepNumber })).messages);
+        stepNumber = stepNumber + 1;
+      }
+      return makeGenerateTextResult();
+    },
+  );
+}
 
 describe("turn", () => {
   afterEach(() => {

@@ -1,6 +1,7 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import type { ModelMessage } from "ai";
+import type { ModelMessage as SchemasModelMessage } from "./schemas.ts";
 import { harnessTools } from "./tools.ts";
 import { strToApproxTokens } from "./tokens.ts";
 import { actions, getState } from "./state.ts";
@@ -23,9 +24,6 @@ import {
   mockGenerateTextResults,
   mockSetInterval,
   mockClearInterval,
-  makeToolCallMessages,
-  getCapturedMessageContent,
-  assertChunkLayout,
 } from "./test-helpers.ts";
 import { aiDeps } from "./deps.ts";
 import { runTurn } from "./turn.ts";
@@ -36,6 +34,55 @@ import {
   splitMessagesToCompact,
   summarizeConversation,
 } from "./compaction.ts";
+
+function assertChunkLayout(
+  messages: SchemasModelMessage[],
+  chunkLengths: number[],
+) {
+  const chunks = splitMessagesToCompact(messages);
+  assert.deepStrictEqual(
+    chunks.map((chunk) => chunk.length),
+    chunkLengths,
+  );
+  assert.deepStrictEqual(chunks.flat(), messages);
+}
+
+function getCapturedMessageContent(
+  options: Record<string, unknown> | undefined,
+) {
+  const content = getCapturedMessages(options)[0]?.content;
+  assert.ok(typeof content === "string", "Expected string content");
+  return content;
+}
+
+function makeToolCallMessages(
+  toolCalls: { toolCallId: string; resultContents: string[] }[],
+): SchemasModelMessage[] {
+  return [
+    {
+      role: "assistant",
+      content: toolCalls.map(({ toolCallId }) => ({
+        type: "tool-call",
+        toolCallId,
+        toolName: "bash",
+        input: { command: "ls" },
+      })),
+    },
+    ...toolCalls.flatMap(({ toolCallId, resultContents }) =>
+      resultContents.map((content) => ({
+        role: "tool",
+        content: [
+          {
+            type: "tool-result",
+            toolCallId,
+            toolName: "bash",
+            output: { type: "text", value: content },
+          },
+        ],
+      })),
+    ),
+  ];
+}
 
 describe("compaction", () => {
   afterEach(() => {

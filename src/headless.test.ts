@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { applyCliOptions, readStdin, runHeadlessAndExit } from "./headless.ts";
+import type { CliOptions } from "./cli.ts";
 import { getState } from "./state.ts";
 import { listSessions } from "./sessions.ts";
 import { getGlobalConfigPath } from "./paths.ts";
@@ -9,14 +10,11 @@ import { sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
 import {
   completeGenerateTextStep,
-  expectSigtermExit,
   failGenerateTextStep,
   getPrepareStep,
   getToolExecutionEndCallback,
-  makeCliOptions,
   makeGenerateTextResult,
   mockGenerateTextResults,
-  mockHeadlessTask,
   mockProcessExit,
   mockSetInterval,
   mockStderrWrites,
@@ -26,7 +24,6 @@ import {
   getParentMailBodies,
   makeBashWriteCall,
   mockGenerateText,
-  setupReportingChildRun,
   setupTestContext,
   testConfig,
   testFs,
@@ -34,6 +31,43 @@ import {
   testProcessEnv,
   waitUntil,
 } from "./test-helpers.ts";
+
+function expectSigtermExit() {
+  assert.throws(() => {
+    process.emit("SIGTERM");
+  }, /process.exit called/);
+}
+
+function makeCliOptions(overrides: Partial<CliOptions> = {}) {
+  return {
+    mode: "oneshot" as const,
+    readOnly: false,
+    cliConfig: {},
+    ...overrides,
+  };
+}
+
+function mockHeadlessTask() {
+  testFs._files.set(
+    getGlobalConfigPath(),
+    JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
+  );
+  mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
+  mock.method(aiDeps, "generateText", () =>
+    Promise.resolve(makeGenerateTextResult({ text: "the answer" })),
+  );
+}
+
+function setupReportingChildRun() {
+  testFs._files.set(
+    getGlobalConfigPath(),
+    JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
+  );
+  mockStdoutWrites();
+  mockProcessExit();
+  testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+  mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
+}
 
 describe("applyCliOptions", () => {
   beforeEach(() => {

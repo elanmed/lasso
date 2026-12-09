@@ -1,5 +1,6 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert, { AssertionError } from "node:assert/strict";
+import { stdin } from "node:process";
 import {
   startLoadingState,
   startInitializingLoadingState,
@@ -41,7 +42,6 @@ import {
   RED,
   mockSetInterval,
   mockClearInterval,
-  mockStdinFlow,
   GREY,
   BOLD,
   BOLD_RESET,
@@ -52,6 +52,11 @@ import { processDeps, fsDeps } from "./deps.ts";
 import { getPrettyApiDuration } from "./app.ts";
 import { getPrettyContextWindowUsage } from "./tokens.ts";
 import { getPrettyTokenUsage } from "./usage.ts";
+
+function mockStdinFlow() {
+  mock.method(stdin, "pause", () => stdin);
+  mock.method(stdin, "resume", () => stdin);
+}
 
 const fencePrint = createFencePrint({
   sessionInfoSegments: [

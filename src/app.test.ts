@@ -1,4 +1,8 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
+import readline from "node:readline/promises";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { type ChildProcess } from "node:child_process";
 import assert from "node:assert/strict";
 import { stringifyTools } from "./tools.ts";
 import { getToolsContentStr } from "./tokens.ts";
@@ -7,6 +11,7 @@ import {
   cancelPendingQuestionForEditor,
   cancelPendingQuestionForMail,
   initSigInt,
+  mutedStdout,
   newCommand,
 } from "./commands.ts";
 import { actions, getState } from "./state.ts";
@@ -30,7 +35,6 @@ import {
   type NextInput,
 } from "./app.ts";
 import {
-  addSavedSessionRows,
   setupTestContext,
   testFs,
   mockStdoutWrites,
@@ -42,30 +46,162 @@ import {
   BOLD,
   BOLD_RESET,
   makeFakeRl,
-  makeSlashCommand,
-  getTestRl,
   makeAbortError,
-  mockReadlineQuestionResults,
   mockSessionId,
   RED,
   mockSetInterval,
   mockClearInterval,
-  mockGitLsFilesRejection,
   makeErrnoError,
-  mockUserInputSpawn,
   testProcessEnv,
   mockProcessExit,
   testConfig,
   mockEditorSpawn,
   setupKeypressTests,
-  mockAbortableQuestion,
-  setupSigIntPrompt,
-  setupMailWait,
-  pollNow,
-  withDeadline,
-  flushPromises,
 } from "./test-helpers.ts";
-import { fsDeps } from "./deps.ts";
+import { childProcessDeps, fsDeps } from "./deps.ts";
+
+function addSavedSessionRows(sessionId: string, startedAt: number) {
+  insertSessionHistoryMessages({
+    sessionId,
+    startedAt,
+    messages: [],
+    transcript: [],
+  });
+}
+
+function flushPromises() {
+  return new Promise<void>((resolve) => setImmediate(resolve));
+}
+
+function getTestRl() {
+  const rl = getState().terminal.rl;
+  assert(rl !== null);
+  return rl;
+}
+
+function makeSlashCommand(name = "cwd") {
+  return {
+    name,
+    filePath: `/test/.lasso/commands/${name}.md`,
+    content: name,
+  };
+}
+
+function makeTerminalRl() {
+  const input = new PassThrough();
+  const rl = readline.createInterface({
+    input,
+    output: mutedStdout,
+    terminal: true,
+  });
+  actions.terminal.setRl(rl);
+  return { rl, input };
+}
+
+function mockAbortableQuestion(answersAfterFirstCall: (string | Error)[] = []) {
+  let callCount = 0;
+  return mock.method(
+    getTestRl(),
+    "question",
+    (_query: string, options: { signal: AbortSignal }) => {
+      callCount = callCount + 1;
+      const answer = answersAfterFirstCall[callCount - 2];
+      if (answer instanceof Error) return Promise.reject(answer);
+      if (answer !== undefined) return Promise.resolve(answer);
+      return new Promise<string>((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => {
+          reject(makeAbortError("This operation was aborted"));
+        });
+      });
+    },
+  );
+}
+
+function mockGitLsFilesRejection() {
+  mock.method(
+    fsDeps,
+    "gitLsFiles",
+    () => Promise.reject(new Error("git failed")) as unknown as string[],
+  );
+}
+
+function mockReadlineQuestionResults(results: (string | Error)[]) {
+  let resultIdx = 0;
+  return mock.method(getTestRl(), "question", () => {
+    const result = results[resultIdx];
+    resultIdx = resultIdx + 1;
+    assert(result !== undefined);
+    if (result instanceof Error) return Promise.reject(result);
+    return Promise.resolve(result);
+  });
+}
+
+function mockUserInputSpawn({
+  autoExit = true,
+  spawnError,
+}: { autoExit?: boolean; spawnError?: Error } = {}) {
+  const spawned: string[] = [];
+  const spawnArgs: string[][] = [];
+  const spawnOptions: unknown[] = [];
+  const children: EventEmitter[] = [];
+  mock.method(
+    childProcessDeps,
+    "spawn",
+    (cmd: string, args: readonly string[], options: unknown) => {
+      spawned.push(cmd);
+      spawnArgs.push([...args]);
+      spawnOptions.push(options);
+      const child = new EventEmitter();
+      children.push(child);
+      if (autoExit) {
+        queueMicrotask(() =>
+          spawnError === undefined
+            ? child.emit("exit", 0, null)
+            : child.emit("error", spawnError),
+        );
+      }
+      return child as unknown as ChildProcess;
+    },
+  );
+  return { spawned, spawnArgs, spawnOptions, children };
+}
+
+function pollNow(callbacks: (() => void)[]) {
+  const poll = callbacks[0];
+  assert(poll !== undefined);
+  poll();
+}
+
+function setupMailWait() {
+  const callbacks = mockSetInterval();
+  mockClearInterval(callbacks);
+  const { rl, input } = makeTerminalRl();
+  return { rl, input, callbacks };
+}
+
+function setupSigIntPrompt(answersAfterFirstCall: (string | Error)[] = []) {
+  const emitter = new EventEmitter();
+  const rl = makeFakeRl({
+    on: (event: string, listener: () => void) => emitter.on(event, listener),
+    emit: (event: string) => emitter.emit(event),
+  });
+  actions.terminal.setRl(rl);
+  mockAbortableQuestion(answersAfterFirstCall);
+  initSigInt(rl);
+  return rl;
+}
+
+function withDeadline<T>(promise: Promise<T>, fallback: T, ms: number) {
+  return new Promise<T>((resolve) => {
+    const timer = setTimeout(() => {
+      resolve(fallback);
+    }, ms);
+    void promise.then((value) => {
+      clearTimeout(timer);
+      resolve(value);
+    });
+  });
+}
 
 const stillWaiting: NextInput = { type: "none" };
 

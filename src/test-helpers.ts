@@ -4,14 +4,12 @@ import { mock } from "node:test";
 import assert from "node:assert/strict";
 import readline from "node:readline/promises";
 import { EventEmitter } from "node:events";
-import { PassThrough } from "node:stream";
 import { type ChildProcess } from "node:child_process";
 import { stdin } from "node:process";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { type LanguageModelUsage, type ModelMessage, type ToolSet } from "ai";
+import { type LanguageModelUsage, type ModelMessage } from "ai";
 import { type MCPClient } from "@ai-sdk/mcp";
-import { baseBatFlags, markdownBatFlags } from "./printing.ts";
 import {
   aiDeps,
   childProcessDeps,
@@ -21,47 +19,17 @@ import {
   processDeps,
   randomDeps,
 } from "./deps.ts";
-import type { CliOptions } from "./cli.ts";
-import {
-  closeDatabase,
-  insertSession,
-  insertSessionHistoryMessages,
-  listNewMail,
-  replaceSessionHistory,
-  type SessionHistory,
-} from "./storage.ts";
-import { getGlobalConfigPath } from "./paths.ts";
+import { closeDatabase, insertSession, listNewMail } from "./storage.ts";
 import { initKeypress } from "./app.ts";
 import type { ToolCall } from "./tools.ts";
+import {} from "./commands.ts";
 import {
-  cancelApiStreamForSteering,
-  initSigInt,
-  mutedStdout,
-  type PagerAnchor,
-} from "./commands.ts";
-import {
-  listProcesses,
   runInBackground,
   stopAllProcesses,
-  type EndedProcess,
   type RunInBackgroundOptions,
 } from "./supervisor.ts";
-import {
-  actions,
-  getState,
-  type MCPToolSet,
-  type MCPToolSets,
-} from "./state.ts";
-import {
-  type Key,
-  type Mcp,
-  type ModelMessage as SchemasModelMessage,
-  type TranscriptEntry,
-  type SdkProvider,
-} from "./schemas.ts";
-import { splitMessagesToCompact } from "./compaction.ts";
-import { shellQuote } from "./utils.ts";
-import { runTurn } from "./turn.ts";
+import { actions, type MCPToolSet, type MCPToolSets } from "./state.ts";
+import { type Key, type Mcp, type SdkProvider } from "./schemas.ts";
 
 export const testConfig = {
   model: "claude-sonnet-4-6",
@@ -293,66 +261,6 @@ function makeFakeArgv() {
 
 export const testProcessArgv = makeFakeArgv();
 
-export function addStoredSession({
-  sessionId,
-  startedAt,
-  messages,
-  transcript,
-}: {
-  sessionId: string;
-  startedAt: number;
-  messages: ModelMessage[];
-  transcript: TranscriptEntry[];
-}) {
-  return replaceSessionHistory({
-    sessionId,
-    startedAt,
-    messages,
-    summaries: [],
-    transcript,
-  });
-}
-
-export function addSavedSessionRows(sessionId: string, startedAt: number) {
-  insertSessionHistoryMessages({
-    sessionId,
-    startedAt,
-    messages: [],
-    transcript: [],
-  });
-}
-
-export function addSavedSessionInfo(sessionId: string, startedAt: number) {
-  actions.session.setSavedSessions(
-    [...getState().session.savedSessions, { sessionId, startedAt }].toSorted(
-      (a, b) => b.startedAt - a.startedAt,
-    ),
-  );
-}
-
-export function addSavedSession(
-  sessionId: string,
-  startedAt: number,
-  history: SessionHistory,
-) {
-  replaceSessionHistory({
-    sessionId,
-    startedAt,
-    messages: history.messages,
-    summaries: history.summaries,
-    transcript: history.transcript,
-  });
-  addSavedSessionInfo(sessionId, startedAt);
-}
-
-const ANSI_ESCAPE_PATTERN =
-  // eslint-disable-next-line no-control-regex
-  /\x1b\[[0-9;]*m/g;
-
-export function stripAnsi(str: string): string {
-  return str.replace(ANSI_ESCAPE_PATTERN, "");
-}
-
 export const BLUE = "\x1b[34m";
 export const GREEN = "\x1b[32m";
 export const RED = "\x1b[31m";
@@ -368,14 +276,6 @@ export const GREY = "\x1b[90m";
 export const BOLD = "\x1b[1m";
 export const BOLD_RESET = "\x1b[22m";
 export const PURPLE = "\x1b[35m";
-
-export function makeSlashCommand(name = "cwd") {
-  return {
-    name,
-    filePath: `/test/.lasso/commands/${name}.md`,
-    content: name,
-  };
-}
 
 export function makeFakeRl(overrides: object = {}) {
   return {
@@ -399,23 +299,6 @@ export function makeFakeRlWithWrites(overrides: object = {}) {
     ...overrides,
   });
   return { rl, writes };
-}
-
-export function makeTerminalRl() {
-  const input = new PassThrough();
-  const rl = readline.createInterface({
-    input,
-    output: mutedStdout,
-    terminal: true,
-  });
-  actions.terminal.setRl(rl);
-  return { rl, input };
-}
-
-export function getTestRl() {
-  const rl = getState().terminal.rl;
-  assert(rl !== null);
-  return rl;
 }
 
 export function resetTestState() {
@@ -460,11 +343,6 @@ export function addSessionRow({
     prompt,
     isReadOnly,
   });
-}
-
-export function countTableRows(database: DatabaseSync, table: string) {
-  const row = database.prepare(`SELECT COUNT(*) AS count FROM ${table}`).get();
-  return Number(row?.["count"]);
 }
 
 export function setupFakeDatabase() {
@@ -653,43 +531,10 @@ export function makeAbortError(message = "aborted") {
   return err;
 }
 
-export function makeFakeFetch(
-  opts: {
-    ok?: boolean;
-    status?: number;
-    statusText?: string;
-    text?: string;
-    json?: unknown;
-    error?: Error;
-    onRequest?: (init: RequestInit | undefined) => void;
-  } = {},
-) {
-  return (...args: Parameters<typeof fetch>) => {
-    opts.onRequest?.(args[1]);
-    if (opts.error !== undefined) return Promise.reject(opts.error);
-    const response = {
-      ok: opts.ok ?? true,
-      status: opts.status,
-      statusText: opts.statusText,
-      text: () => Promise.resolve(opts.text ?? ""),
-      json: () => Promise.resolve(opts.json),
-    };
-    return Promise.resolve(response as Response);
-  };
-}
-
 export function getPrepareStep(options: Record<string, unknown>) {
   return options["prepareStep"] as
     | ((step: { stepNumber: number }) => Promise<{ messages: ModelMessage[] }>)
     | undefined;
-}
-
-export function getToolExecutionStartCallback(
-  options: Record<string, unknown>,
-) {
-  return options["onToolExecutionStart"] as (arg: {
-    toolCall: ToolCall;
-  }) => Promise<void>;
 }
 
 export function getToolExecutionEndCallback(options: Record<string, unknown>) {
@@ -730,80 +575,6 @@ export async function failGenerateTextStep(
   throw error;
 }
 
-async function executeTurnTool(
-  options: Record<string, unknown>,
-  name: string,
-  input: Record<string, unknown>,
-) {
-  const tool = getCapturedTool(options, name);
-  const execute = tool.execute as (
-    input: Record<string, unknown>,
-    callOptions: { abortSignal: AbortSignal },
-  ) => Promise<unknown>;
-  return execute(input, {
-    abortSignal: options["abortSignal"] as AbortSignal,
-  });
-}
-
-export async function expectChildSurvivesAbortedTurn({
-  cancelForSteering,
-}: {
-  cancelForSteering: boolean;
-}) {
-  const { children } = mockBackgroundSpawn({ pid: 4_242 });
-  const signals = mockProcessKill();
-  mock.method(
-    aiDeps,
-    "generateText",
-    async (options: Record<string, unknown>) => {
-      await executeTurnTool(options, "launch_subagent", {
-        prompt: "port the parser",
-        model: "subagent-model",
-      });
-      if (cancelForSteering) cancelApiStreamForSteering();
-      return failGenerateTextStep(options, makeAbortError());
-    },
-  );
-
-  await runTurn("hello");
-
-  assert(children[0] !== undefined);
-  assert.deepStrictEqual(signals, []);
-  assert.deepStrictEqual(
-    listProcesses().map(({ isRunning }) => isRunning),
-    [true],
-  );
-}
-
-export function getContextOverheadWarning(percent: string) {
-  return `${YELLOW}▲ The current set of context, skills, and tools is ${percent} of the 100,000 token context window!
-
-Lasso reserves 25% of the context window for compacted summaries with the assumption that at most 70% of the context window will be used for input overhead. As is, the input overhead is large enough to break this assumption and, along with any user messages, may breach the llm's context window and cause API calls to be rejected. Consider converting some of your context to skills and minimizing MCP servers.${RESET}
-`;
-}
-
-export function setupReportingChildRun() {
-  testFs._files.set(
-    getGlobalConfigPath(),
-    JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
-  );
-  mockStdoutWrites();
-  mockProcessExit();
-  testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
-  mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
-}
-
-export function mockHeadlessTask() {
-  testFs._files.set(
-    getGlobalConfigPath(),
-    JSON.stringify({ ...testConfig, sdkProvider: "anthropic" }),
-  );
-  mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
-  mock.method(aiDeps, "generateText", () =>
-    Promise.resolve(makeGenerateTextResult({ text: "the answer" })),
-  );
-}
-
 export function mockGenerateTextResults(
   results: unknown[],
   onCall?: (opts: Record<string, unknown>, resultIdx: number) => void,
@@ -825,103 +596,12 @@ export function mockGenerateTextResults(
   );
 }
 
-export function mockReadlineQuestionResults(results: (string | Error)[]) {
-  let resultIdx = 0;
-  return mock.method(getTestRl(), "question", () => {
-    const result = results[resultIdx];
-    resultIdx = resultIdx + 1;
-    assert(result !== undefined);
-    if (result instanceof Error) return Promise.reject(result);
-    return Promise.resolve(result);
-  });
-}
-
-export function mockAbortableQuestion(
-  answersAfterFirstCall: (string | Error)[] = [],
-) {
-  let callCount = 0;
-  return mock.method(
-    getTestRl(),
-    "question",
-    (_query: string, options: { signal: AbortSignal }) => {
-      callCount = callCount + 1;
-      const answer = answersAfterFirstCall[callCount - 2];
-      if (answer instanceof Error) return Promise.reject(answer);
-      if (answer !== undefined) return Promise.resolve(answer);
-      return new Promise<string>((_resolve, reject) => {
-        options.signal.addEventListener("abort", () => {
-          reject(makeAbortError("This operation was aborted"));
-        });
-      });
-    },
-  );
-}
-
-export function setupMailWait() {
-  const callbacks = mockSetInterval();
-  mockClearInterval(callbacks);
-  const { rl, input } = makeTerminalRl();
-  return { rl, input, callbacks };
-}
-
-export function pollNow(callbacks: (() => void)[]) {
-  const poll = callbacks[0];
-  assert(poll !== undefined);
-  poll();
-}
-
-export function withDeadline<T>(promise: Promise<T>, fallback: T, ms: number) {
-  return new Promise<T>((resolve) => {
-    const timer = setTimeout(() => {
-      resolve(fallback);
-    }, ms);
-    void promise.then((value) => {
-      clearTimeout(timer);
-      resolve(value);
-    });
-  });
-}
-
-export function setupSigIntPrompt(
-  answersAfterFirstCall: (string | Error)[] = [],
-) {
-  const emitter = new EventEmitter();
-  const rl = makeFakeRl({
-    on: (event: string, listener: () => void) => emitter.on(event, listener),
-    emit: (event: string) => emitter.emit(event),
-  });
-  actions.terminal.setRl(rl);
-  mockAbortableQuestion(answersAfterFirstCall);
-  initSigInt(rl);
-  return rl;
-}
-
-export function flushPromises() {
-  return new Promise<void>((resolve) => setImmediate(resolve));
-}
-
-export function getCapturedToolNames(
-  options: Record<string, unknown> | undefined,
-) {
-  const tools = options?.["tools"];
-  assert.ok(typeof tools === "object" && tools !== null, "Expected tools");
-  return Object.keys(tools);
-}
-
 export function getCapturedMessages(
   options: Record<string, unknown> | undefined,
 ) {
   const messages = options?.["messages"];
   assert.ok(Array.isArray(messages), "Expected messages in generateText call");
   return messages as ModelMessage[];
-}
-
-export function getCapturedMessageContent(
-  options: Record<string, unknown> | undefined,
-) {
-  const content = getCapturedMessages(options)[0]?.content;
-  assert.ok(typeof content === "string", "Expected string content");
-  return content;
 }
 
 export function mockExec(opts: {
@@ -959,59 +639,6 @@ export function mockExecCalls(
   });
 }
 
-export function mockReloadDiffs(
-  diffs: Record<string, string>,
-  opts: {
-    error?: Error;
-    onDiff?: (prefix: string) => void;
-  } = {},
-) {
-  mock.method(childProcessDeps, "exec", (cmd: string) => {
-    if (cmd.startsWith("git rev-parse")) {
-      return Promise.resolve({ stdout: "", stderr: "" });
-    }
-    if (cmd.startsWith("delta --version")) {
-      return Promise.resolve({ stdout: "delta 0.18.2", stderr: "" });
-    }
-    const prefix = /lasso-(\w+)-before-/.exec(cmd)?.[1] ?? "";
-    opts.onDiff?.(prefix);
-    if (opts.error !== undefined) return Promise.reject(opts.error);
-    return Promise.resolve({ stdout: diffs[prefix] ?? "", stderr: "" });
-  });
-}
-
-export function mockReloadSnapshots(diffs: Record<string, string>) {
-  const snapshots = new Map<string, string>();
-  mockReloadDiffs(diffs, {
-    onDiff: (prefix) => {
-      snapshots.set(
-        prefix,
-        testFs._files.get(`/tmp/lasso-${prefix}-after-test-uuid.txt`) ?? "",
-      );
-    },
-  });
-
-  return {
-    snapshots,
-    getSnapshot: (prefix: string) => {
-      const snapshot = snapshots.get(prefix);
-      assert(snapshot !== undefined);
-      return snapshot;
-    },
-  };
-}
-
-export function mockExecRecordingOptions() {
-  const optionsCalls: unknown[] = [];
-  mock.method(childProcessDeps, "exec", (_cmd: string, options: unknown) => {
-    optionsCalls.push(options);
-    return Object.assign(Promise.resolve({ stdout: "", stderr: "" }), {
-      child: { stdin: undefined },
-    });
-  });
-  return optionsCalls;
-}
-
 export function mockGenerateText(implementation: unknown) {
   mock.method(aiDeps, "generateText", implementation as never);
 }
@@ -1030,90 +657,6 @@ export function makeBashWriteCall(filePaths: string[], toolCallId = "call-1") {
       command: "write",
     },
   };
-}
-
-export function makeToolCallMessages(
-  toolCalls: { toolCallId: string; resultContents: string[] }[],
-): SchemasModelMessage[] {
-  return [
-    {
-      role: "assistant",
-      content: toolCalls.map(({ toolCallId }) => ({
-        type: "tool-call",
-        toolCallId,
-        toolName: "bash",
-        input: { command: "ls" },
-      })),
-    },
-    ...toolCalls.flatMap(({ toolCallId, resultContents }) =>
-      resultContents.map((content) => ({
-        role: "tool",
-        content: [
-          {
-            type: "tool-result",
-            toolCallId,
-            toolName: "bash",
-            output: { type: "text", value: content },
-          },
-        ],
-      })),
-    ),
-  ];
-}
-
-export function assertChunkLayout(
-  messages: SchemasModelMessage[],
-  chunkLengths: number[],
-) {
-  const chunks = splitMessagesToCompact(messages);
-  assert.deepStrictEqual(
-    chunks.map((chunk) => chunk.length),
-    chunkLengths,
-  );
-  assert.deepStrictEqual(chunks.flat(), messages);
-}
-
-export function mockGenerateTextCapturingPrepareSteps(
-  capturedMessages: ModelMessage[][],
-) {
-  let stepNumber = 0;
-  return mock.method(
-    aiDeps,
-    "generateText",
-    async (options: Record<string, unknown>) => {
-      const prepareStep = getPrepareStep(options);
-      if (prepareStep !== undefined) {
-        capturedMessages.push((await prepareStep({ stepNumber })).messages);
-        stepNumber = stepNumber + 1;
-      }
-      return makeGenerateTextResult();
-    },
-  );
-}
-
-export function getCapturedTool(
-  options: Record<string, unknown> | undefined,
-  name: string,
-): ToolSet[string] {
-  assert.ok(options !== undefined, `Expected generateText call for ${name}`);
-  const tools = options["tools"] as ToolSet | undefined;
-  assert.ok(tools !== undefined, `Expected tools in generateText options`);
-  const tool = tools[name];
-  assert.ok(
-    tool !== undefined,
-    `Expected tool ${name} in generateText options`,
-  );
-  return tool;
-}
-
-export function mockClipboardPaste(stdout: string) {
-  mock.method(os, "platform", () => "linux");
-  mockExec({ stdout });
-}
-
-export function mockClipboardPasteFailure(error: Error) {
-  mock.method(os, "platform", () => "linux");
-  mockExec({ stdout: "", error });
 }
 interface SpawnSyncResult {
   status: number | null;
@@ -1146,44 +689,6 @@ export function mockSpawnSync(
       return result;
     },
   );
-}
-
-export function mockUserInputSpawn({
-  autoExit = true,
-  spawnError,
-}: { autoExit?: boolean; spawnError?: Error } = {}) {
-  const spawned: string[] = [];
-  const spawnArgs: string[][] = [];
-  const spawnOptions: unknown[] = [];
-  const children: EventEmitter[] = [];
-  mock.method(
-    childProcessDeps,
-    "spawn",
-    (cmd: string, args: readonly string[], options: unknown) => {
-      spawned.push(cmd);
-      spawnArgs.push([...args]);
-      spawnOptions.push(options);
-      const child = new EventEmitter();
-      children.push(child);
-      if (autoExit) {
-        queueMicrotask(() =>
-          spawnError === undefined
-            ? child.emit("exit", 0, null)
-            : child.emit("error", spawnError),
-        );
-      }
-      return child as unknown as ChildProcess;
-    },
-  );
-  return { spawned, spawnArgs, spawnOptions, children };
-}
-
-export function collectProcessExits() {
-  const ended: EndedProcess[] = [];
-  return {
-    ended,
-    onExit: (process: EndedProcess) => ended.push(process),
-  };
 }
 
 export function startBackgroundProcess(
@@ -1257,34 +762,6 @@ export function mockBackgroundSpawn({
   return { spawnCalls, children };
 }
 
-export function mockPagerSpawn({ spawnError }: { spawnError?: Error } = {}) {
-  const spawned: string[] = [];
-  const spawnOptions: unknown[] = [];
-  const unlinked: string[] = [];
-  mock.method(childProcessDeps, "spawn", (cmd: string, options: unknown) => {
-    spawned.push(cmd);
-    spawnOptions.push(options);
-    const child = new EventEmitter();
-    queueMicrotask(() =>
-      spawnError === undefined
-        ? child.emit("exit")
-        : child.emit("error", spawnError),
-    );
-    return child as unknown as ChildProcess;
-  });
-  mock.method(fsDeps, "unlink", (path: string) => {
-    unlinked.push(path);
-    return Promise.resolve();
-  });
-  return { spawned, spawnOptions, unlinked };
-}
-
-export function mockPager() {
-  const { spawned } = mockPagerSpawn();
-  testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
-  return { spawned };
-}
-
 export function mockEditorSpawn(
   onSpawn?: (cmd: string, child: EventEmitter) => void,
 ) {
@@ -1301,138 +778,10 @@ export function mockEditorSpawn(
   return { spawned };
 }
 
-export function mockRecording({
-  chunk = "fake recording",
-  spawnError,
-}: { chunk?: string; spawnError?: Error } = {}) {
-  const stdout = new EventEmitter();
-  const stderr = new EventEmitter();
-  const killSignals: string[] = [];
-  const child = Object.assign(new EventEmitter(), {
-    stdout,
-    stderr,
-    kill: (signal?: string) => {
-      killSignals.push(signal ?? "");
-      stdout.emit("data", Buffer.from(chunk));
-      const lastCall = spawnCalls[spawnCalls.length - 1];
-      const outputArg = lastCall?.args[lastCall.args.length - 1];
-      if (typeof outputArg === "string") {
-        testFs._files.set(outputArg, chunk);
-      }
-      child.emit("close", 0, signal ?? null);
-    },
-  }) as unknown as ChildProcess;
-  const spawnCalls: {
-    file: string;
-    args: string[];
-    options: unknown;
-  }[] = [];
-  mock.method(
-    childProcessDeps,
-    "spawn",
-    (file: string, args: string[], options: unknown) => {
-      spawnCalls.push({ file, args, options });
-      process.nextTick(() =>
-        spawnError === undefined
-          ? child.emit("spawn")
-          : child.emit("error", spawnError),
-      );
-      return child;
-    },
-  );
-  return { child, stdout, stderr, spawnCalls, killSignals };
-}
-
-export function mockTranscription(text: string) {
-  const transcribeCalls: {
-    audio: Buffer;
-    model: unknown;
-    abortSignal?: AbortSignal;
-  }[] = [];
-  mock.method(aiDeps, "transcribe", (args: unknown) => {
-    transcribeCalls.push(args as { audio: Buffer; model: unknown });
-    return Promise.resolve({ text });
-  });
-  return { transcribeCalls };
-}
-
 export function first<T>(array: T[]): T {
   const [item] = array;
   assert(item !== undefined);
   return item;
-}
-
-export function batPagerCmd(
-  tempFile: string,
-  anchor: PagerAnchor,
-  contentType: "diff" | "markdown",
-) {
-  const batFlags =
-    contentType === "diff"
-      ? baseBatFlags()
-      : baseBatFlags().concat(markdownBatFlags);
-  const pagerOverride = anchor === "end" ? ` --pager "less -R +G"` : "";
-  return `bat ${batFlags.join(" ")} --paging=always${pagerOverride} ${shellQuote(tempFile)}`;
-}
-
-export function setupSuspendTests() {
-  const rawModeArgs: boolean[] = [];
-  mock.method(processDeps.stdin, "setRawMode", (rawMode: boolean) => {
-    rawModeArgs.push(rawMode);
-  });
-
-  const killedSignals = mockProcessKill();
-
-  const nextTickCallbacks: (() => void)[] = [];
-  mock.method(processDeps, "nextTick", (callback: () => void) => {
-    nextTickCallbacks.push(callback);
-  });
-
-  const waitedSignals: NodeJS.Signals[] = [];
-  const resumeListeners: (() => void)[] = [];
-  mock.method(
-    processDeps,
-    "once",
-    (signal: NodeJS.Signals, listener: () => void) => {
-      waitedSignals.push(signal);
-      resumeListeners.push(listener);
-      return process;
-    },
-  );
-
-  const promptArgs: (boolean | undefined)[] = [];
-  const suspendListeners: (() => void)[] = [];
-  const rl = makeFakeRl({
-    prompt: (preserveCursor?: boolean) => {
-      promptArgs.push(preserveCursor);
-    },
-    on: (_event: string, listener: () => void) => {
-      suspendListeners.push(listener);
-    },
-  });
-
-  const getListener = (listeners: (() => void)[]) => {
-    const listener = listeners[0];
-    assert(listener !== undefined);
-    return listener;
-  };
-
-  return {
-    flushNextTick: () => {
-      for (const callback of nextTickCallbacks.splice(0)) callback();
-    },
-    killedSignals,
-    promptArgs,
-    rawModeArgs,
-    resume: () => {
-      getListener(resumeListeners)();
-    },
-    rl,
-    suspend: () => {
-      getListener(suspendListeners)();
-    },
-    waitedSignals,
-  };
 }
 
 export function setupKeypressTests() {
@@ -1471,32 +820,12 @@ export function mockFailingDatabase(message = "database is locked") {
   });
 }
 
-export function makeCliOptions(overrides: Partial<CliOptions> = {}) {
-  return {
-    mode: "oneshot" as const,
-    readOnly: false,
-    cliConfig: {},
-    ...overrides,
-  };
-}
-
-export function expectSigtermExit() {
-  assert.throws(() => {
-    process.emit("SIGTERM");
-  }, /process.exit called/);
-}
-
 export async function waitUntil(condition: () => boolean) {
   for (let attempt = 0; attempt < 1_000; attempt++) {
     if (condition()) return;
     await new Promise<void>((resolve) => setTimeout(resolve, 1));
   }
   throw new Error("Condition was never met");
-}
-
-export function mockStdinFlow() {
-  mock.method(stdin, "pause", () => stdin);
-  mock.method(stdin, "resume", () => stdin);
 }
 
 export function mockSetInterval() {
@@ -1534,10 +863,6 @@ export function makeErrnoError(
   const err = new Error(message) as NodeJS.ErrnoException;
   err.code = code;
   return err;
-}
-
-export function parseJson(text: string): unknown {
-  return JSON.parse(text) as unknown;
 }
 
 export function mockSubagentPaths({
@@ -1624,14 +949,6 @@ export function setMcpClients({
 
 export function makeFakeMcpToolSet(tools: Record<string, unknown>) {
   return tools as unknown as MCPToolSet;
-}
-
-export function mockGitLsFilesRejection() {
-  mock.method(
-    fsDeps,
-    "gitLsFiles",
-    () => Promise.reject(new Error("git failed")) as unknown as string[],
-  );
 }
 
 export function setMcps(...names: string[]) {

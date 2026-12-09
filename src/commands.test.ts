@@ -1,4 +1,6 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
+import { EventEmitter } from "node:events";
+import { type ChildProcess } from "node:child_process";
 import assert from "node:assert/strict";
 import os from "node:os";
 import { stdin } from "node:process";
@@ -42,10 +44,10 @@ import {
   getStrFromAssistantContent,
   isApiStreamCancelledForSteering,
   slashCommandDescriptors,
+  type PagerAnchor,
 } from "./commands.ts";
 import { actions, getState } from "./state.ts";
 import {
-  getContextOverheadWarning,
   setupTestContext,
   resetTestState,
   testFs,
@@ -70,32 +72,21 @@ import {
   makeErrnoError,
   mockExecCalls,
   setMcpClients,
-  batPagerCmd,
   mockSpawnSync,
-  mockPagerSpawn,
-  mockReloadDiffs,
-  mockReloadSnapshots,
   mockMcpClients,
   makeFakeMcpToolSet,
-  addSavedSession,
   addSessionRow,
   mockBackgroundSpawn,
   mockSessionId,
   mockSessionIds,
   startBackgroundProcess,
-  addSavedSessionInfo,
   setupKeypressTests,
-  setupSuspendTests,
   makeFakeRlWithWrites,
-  mockClipboardPaste,
-  mockClipboardPasteFailure,
   mockEditorSpawn,
-  mockRecording,
-  mockTranscription,
-  stripAnsi,
   mockFailingDatabase,
-  mockPager,
   waitUntil,
+  mockExec,
+  mockProcessKill,
 } from "./test-helpers.ts";
 import { reportProcessExit, sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
@@ -106,14 +97,261 @@ import {
   loadSessionHistory,
   replaceSessionHistory,
   setLastReadMailId,
+  type SessionHistory,
 } from "./storage.ts";
-import { fsDeps, aiDeps, processDeps } from "./deps.ts";
-import { print } from "./printing.ts";
-import { sleep } from "./utils.ts";
+import { fsDeps, aiDeps, childProcessDeps, processDeps } from "./deps.ts";
+import { baseBatFlags, markdownBatFlags, print } from "./printing.ts";
+import { shellQuote, sleep } from "./utils.ts";
 import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
 import { defaultConfig, interruptContent, type Key } from "./schemas.ts";
 import { initState, resolveSlashCommand } from "./app.ts";
 import { getRequestInputCharLength } from "./tokens.ts";
+
+function addSavedSession(
+  sessionId: string,
+  startedAt: number,
+  history: SessionHistory,
+) {
+  replaceSessionHistory({
+    sessionId,
+    startedAt,
+    messages: history.messages,
+    summaries: history.summaries,
+    transcript: history.transcript,
+  });
+  addSavedSessionInfo(sessionId, startedAt);
+}
+
+function addSavedSessionInfo(sessionId: string, startedAt: number) {
+  actions.session.setSavedSessions(
+    [...getState().session.savedSessions, { sessionId, startedAt }].toSorted(
+      (a, b) => b.startedAt - a.startedAt,
+    ),
+  );
+}
+
+function batPagerCmd(
+  tempFile: string,
+  anchor: PagerAnchor,
+  contentType: "diff" | "markdown",
+) {
+  const batFlags =
+    contentType === "diff"
+      ? baseBatFlags()
+      : baseBatFlags().concat(markdownBatFlags);
+  const pagerOverride = anchor === "end" ? ` --pager "less -R +G"` : "";
+  return `bat ${batFlags.join(" ")} --paging=always${pagerOverride} ${shellQuote(tempFile)}`;
+}
+
+function getContextOverheadWarning(percent: string) {
+  return `${YELLOW}▲ The current set of context, skills, and tools is ${percent} of the 100,000 token context window!
+
+Lasso reserves 25% of the context window for compacted summaries with the assumption that at most 70% of the context window will be used for input overhead. As is, the input overhead is large enough to break this assumption and, along with any user messages, may breach the llm's context window and cause API calls to be rejected. Consider converting some of your context to skills and minimizing MCP servers.${RESET}
+`;
+}
+
+function mockClipboardPaste(stdout: string) {
+  mock.method(os, "platform", () => "linux");
+  mockExec({ stdout });
+}
+
+function mockClipboardPasteFailure(error: Error) {
+  mock.method(os, "platform", () => "linux");
+  mockExec({ stdout: "", error });
+}
+
+function mockPager() {
+  const { spawned } = mockPagerSpawn();
+  testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
+  return { spawned };
+}
+
+function mockPagerSpawn({ spawnError }: { spawnError?: Error } = {}) {
+  const spawned: string[] = [];
+  const spawnOptions: unknown[] = [];
+  const unlinked: string[] = [];
+  mock.method(childProcessDeps, "spawn", (cmd: string, options: unknown) => {
+    spawned.push(cmd);
+    spawnOptions.push(options);
+    const child = new EventEmitter();
+    queueMicrotask(() =>
+      spawnError === undefined
+        ? child.emit("exit")
+        : child.emit("error", spawnError),
+    );
+    return child as unknown as ChildProcess;
+  });
+  mock.method(fsDeps, "unlink", (path: string) => {
+    unlinked.push(path);
+    return Promise.resolve();
+  });
+  return { spawned, spawnOptions, unlinked };
+}
+
+function mockRecording({
+  chunk = "fake recording",
+  spawnError,
+}: { chunk?: string; spawnError?: Error } = {}) {
+  const stdout = new EventEmitter();
+  const stderr = new EventEmitter();
+  const killSignals: string[] = [];
+  const child = Object.assign(new EventEmitter(), {
+    stdout,
+    stderr,
+    kill: (signal?: string) => {
+      killSignals.push(signal ?? "");
+      stdout.emit("data", Buffer.from(chunk));
+      const lastCall = spawnCalls[spawnCalls.length - 1];
+      const outputArg = lastCall?.args[lastCall.args.length - 1];
+      if (typeof outputArg === "string") {
+        testFs._files.set(outputArg, chunk);
+      }
+      child.emit("close", 0, signal ?? null);
+    },
+  }) as unknown as ChildProcess;
+  const spawnCalls: {
+    file: string;
+    args: string[];
+    options: unknown;
+  }[] = [];
+  mock.method(
+    childProcessDeps,
+    "spawn",
+    (file: string, args: string[], options: unknown) => {
+      spawnCalls.push({ file, args, options });
+      process.nextTick(() =>
+        spawnError === undefined
+          ? child.emit("spawn")
+          : child.emit("error", spawnError),
+      );
+      return child;
+    },
+  );
+  return { child, stdout, stderr, spawnCalls, killSignals };
+}
+
+function mockReloadDiffs(
+  diffs: Record<string, string>,
+  opts: {
+    error?: Error;
+    onDiff?: (prefix: string) => void;
+  } = {},
+) {
+  mock.method(childProcessDeps, "exec", (cmd: string) => {
+    if (cmd.startsWith("git rev-parse")) {
+      return Promise.resolve({ stdout: "", stderr: "" });
+    }
+    if (cmd.startsWith("delta --version")) {
+      return Promise.resolve({ stdout: "delta 0.18.2", stderr: "" });
+    }
+    const prefix = /lasso-(\w+)-before-/.exec(cmd)?.[1] ?? "";
+    opts.onDiff?.(prefix);
+    if (opts.error !== undefined) return Promise.reject(opts.error);
+    return Promise.resolve({ stdout: diffs[prefix] ?? "", stderr: "" });
+  });
+}
+
+function mockReloadSnapshots(diffs: Record<string, string>) {
+  const snapshots = new Map<string, string>();
+  mockReloadDiffs(diffs, {
+    onDiff: (prefix) => {
+      snapshots.set(
+        prefix,
+        testFs._files.get(`/tmp/lasso-${prefix}-after-test-uuid.txt`) ?? "",
+      );
+    },
+  });
+
+  return {
+    snapshots,
+    getSnapshot: (prefix: string) => {
+      const snapshot = snapshots.get(prefix);
+      assert(snapshot !== undefined);
+      return snapshot;
+    },
+  };
+}
+
+function mockTranscription(text: string) {
+  const transcribeCalls: {
+    audio: Buffer;
+    model: unknown;
+    abortSignal?: AbortSignal;
+  }[] = [];
+  mock.method(aiDeps, "transcribe", (args: unknown) => {
+    transcribeCalls.push(args as { audio: Buffer; model: unknown });
+    return Promise.resolve({ text });
+  });
+  return { transcribeCalls };
+}
+
+function setupSuspendTests() {
+  const rawModeArgs: boolean[] = [];
+  mock.method(processDeps.stdin, "setRawMode", (rawMode: boolean) => {
+    rawModeArgs.push(rawMode);
+  });
+
+  const killedSignals = mockProcessKill();
+
+  const nextTickCallbacks: (() => void)[] = [];
+  mock.method(processDeps, "nextTick", (callback: () => void) => {
+    nextTickCallbacks.push(callback);
+  });
+
+  const waitedSignals: NodeJS.Signals[] = [];
+  const resumeListeners: (() => void)[] = [];
+  mock.method(
+    processDeps,
+    "once",
+    (signal: NodeJS.Signals, listener: () => void) => {
+      waitedSignals.push(signal);
+      resumeListeners.push(listener);
+      return process;
+    },
+  );
+
+  const promptArgs: (boolean | undefined)[] = [];
+  const suspendListeners: (() => void)[] = [];
+  const rl = makeFakeRl({
+    prompt: (preserveCursor?: boolean) => {
+      promptArgs.push(preserveCursor);
+    },
+    on: (_event: string, listener: () => void) => {
+      suspendListeners.push(listener);
+    },
+  });
+
+  const getListener = (listeners: (() => void)[]) => {
+    const listener = listeners[0];
+    assert(listener !== undefined);
+    return listener;
+  };
+
+  return {
+    flushNextTick: () => {
+      for (const callback of nextTickCallbacks.splice(0)) callback();
+    },
+    killedSignals,
+    promptArgs,
+    rawModeArgs,
+    resume: () => {
+      getListener(resumeListeners)();
+    },
+    rl,
+    suspend: () => {
+      getListener(suspendListeners)();
+    },
+    waitedSignals,
+  };
+}
+
+const ANSI_ESCAPE_PATTERN =
+  // eslint-disable-next-line no-control-regex
+  /\x1b\[[0-9;]*m/g;
+
+function stripAnsi(str: string): string {
+  return str.replace(ANSI_ESCAPE_PATTERN, "");
+}
 
 function assertConfigPage({
   appliedJson,

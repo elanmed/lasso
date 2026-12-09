@@ -1,5 +1,6 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
+import type { ModelMessage } from "ai";
 import {
   endSession,
   forkSession,
@@ -9,9 +10,9 @@ import {
   startSession,
 } from "./sessions.ts";
 import { actions, getState } from "./state.ts";
+import type { TranscriptEntry } from "./schemas.ts";
 import {
   addSessionRow,
-  addStoredSession,
   BLUE,
   getParentMailBodies,
   mockBackgroundSpawn,
@@ -36,9 +37,30 @@ import {
   listSessionRecords,
   loadSessionHistory,
   replaceSessionMessagesAndSummaries,
+  replaceSessionHistory,
 } from "./storage.ts";
 import { listProcesses } from "./supervisor.ts";
 import { appendConversation } from "./conversation.ts";
+
+function addStoredSession({
+  sessionId,
+  startedAt,
+  messages,
+  transcript,
+}: {
+  sessionId: string;
+  startedAt: number;
+  messages: ModelMessage[];
+  transcript: TranscriptEntry[];
+}) {
+  return replaceSessionHistory({
+    sessionId,
+    startedAt,
+    messages,
+    summaries: [],
+    transcript,
+  });
+}
 
 describe("forkSession", () => {
   afterEach(() => {

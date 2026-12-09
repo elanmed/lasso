@@ -7,9 +7,9 @@ import {
   stopAllProcesses,
   stopProcess,
   waitForProcess,
+  type EndedProcess,
 } from "./supervisor.ts";
 import {
-  collectProcessExits,
   mockBackgroundSpawn,
   mockProcessKill,
   testProcessEnv,
@@ -20,6 +20,14 @@ import {
   YELLOW,
   RESET,
 } from "./test-helpers.ts";
+
+function collectProcessExits() {
+  const ended: EndedProcess[] = [];
+  return {
+    ended,
+    onExit: (process: EndedProcess) => ended.push(process),
+  };
+}
 
 describe("supervisor", () => {
   beforeEach(() => {

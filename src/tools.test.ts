@@ -49,19 +49,56 @@ import {
   makeMcpTool,
   makeFakeMcpClient,
   setMcpClients,
-  makeFakeFetch,
-  mockExecRecordingOptions,
   RED,
   mockExecCalls,
   addSessionRow,
   mockBackgroundSpawn,
   mockProcessKill,
   mockSubagentPaths,
-  parseJson,
   mockSetTimeout,
   mockSetInterval,
   mockClearInterval,
 } from "./test-helpers.ts";
+
+function makeFakeFetch(
+  opts: {
+    ok?: boolean;
+    status?: number;
+    statusText?: string;
+    text?: string;
+    json?: unknown;
+    error?: Error;
+    onRequest?: (init: RequestInit | undefined) => void;
+  } = {},
+) {
+  return (...args: Parameters<typeof fetch>) => {
+    opts.onRequest?.(args[1]);
+    if (opts.error !== undefined) return Promise.reject(opts.error);
+    const response = {
+      ok: opts.ok ?? true,
+      status: opts.status,
+      statusText: opts.statusText,
+      text: () => Promise.resolve(opts.text ?? ""),
+      json: () => Promise.resolve(opts.json),
+    };
+    return Promise.resolve(response as Response);
+  };
+}
+
+function mockExecRecordingOptions() {
+  const optionsCalls: unknown[] = [];
+  mock.method(childProcessDeps, "exec", (_cmd: string, options: unknown) => {
+    optionsCalls.push(options);
+    return Object.assign(Promise.resolve({ stdout: "", stderr: "" }), {
+      child: { stdin: undefined },
+    });
+  });
+  return optionsCalls;
+}
+
+function parseJson(text: string): unknown {
+  return JSON.parse(text) as unknown;
+}
 
 const toolOutput = {
   toolPrint,
