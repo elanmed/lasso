@@ -331,37 +331,37 @@ usageLimit:
 
 Slash commands are triggered with `/command` at the prompt.
 
-| Command         | Description                                                                                                                |
-| --------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `/edit`         | Call the `edit` keymap                                                                                                     |
-| `/editpage`     | View the current editor input in a pager                                                                                   |
-| `/new`          | End this session and start a new one, leaving the old one resumable                                                        |
-| `/history`      | View chat history in a pager, oldest first and opened at the newest entry                                                   |
-| `/mail`         | View the mail this session sent and received in a pager, oldest first and opened at the newest note                         |
-| `/lastresponse` | View the latest assistant response in a pager                                                                              |
-| `/lastmessage`  | View the last user message in a pager                                                                                      |
-| `/lastdiff`     | View the last turn's tool edit diffs in a pager                                                                            |
-| `/paste`        | Call the `paste` keymap                                                                                                    |
-| `/record`       | Record audio and transcribe it into the prompt                                                                             |
-| `/skills`       | List available skills                                                                                                      |
-| `/tools`        | List available harness and MCP tools in a pager                                                                            |
-| `/context`      | List available context files                                                                                               |
-| `/commands`     | List available slash commands (builtin and custom)                                                                         |
-| `/keymaps`      | List configured keybindings                                                                                                |
-| `/usage`        | Show current session usage                                                                                                 |
-| `/tokens`       | Show current token count by area                                                                                           |
-| `/config`       | View global, local, and applied config in a pager                                                                          |
-| `/reload`       | Reload config, MCP servers and context, diff the result in a pager                                                         |
-| `/initlocal`    | Create `./.lasso/settings.yaml` if it doesn't exist                                                                        |
-| `/initglobal`   | Create `$XDG_CONFIG_HOME/lasso/settings.yaml` if it doesn't exist                                                          |
-| `/fork`         | View past sessions in a pager; fork one by session id or zero-based index (newest first) (`/fork <session-id-or-index>`)  |
-| `/id`           | Print this session's id, and the id it was forked from if it was forked                                                   |
-| `/sessions`     | List live sessions on this machine, marking the one being run, in a pager                                                  |
-| `/processes`    | View the supervised background processes, including subagents, in a pager                                                 |
-| `/subagents`    | View this session's subagents, with their task, access scope, and process state, in a pager                               |
-| `/summaries`    | View conversation summaries in a pager, oldest first and opened at the newest summary                                       |
-| `/mcps`         | Print configured MCP servers                                                                                               |
-| `/steer`        | Keymap-only: interrupt the active turn and send the editor's queued input                                                  |
+| Command         | Description                                                                                                              |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `/edit`         | Call the `edit` keymap                                                                                                   |
+| `/editpage`     | View the current editor input in a pager                                                                                 |
+| `/new`          | End this session and start a new one, leaving the old one resumable                                                      |
+| `/history`      | View chat history in a pager, oldest first and opened at the newest entry                                                |
+| `/mail`         | View the mail this session sent and received in a pager, oldest first and opened at the newest note                      |
+| `/lastresponse` | View the latest assistant response in a pager                                                                            |
+| `/lastmessage`  | View the last user message in a pager                                                                                    |
+| `/lastdiff`     | View the last turn's tool edit diffs in a pager                                                                          |
+| `/paste`        | Call the `paste` keymap                                                                                                  |
+| `/record`       | Record audio and transcribe it into the prompt                                                                           |
+| `/skills`       | List available skills                                                                                                    |
+| `/tools`        | List available harness and MCP tools in a pager                                                                          |
+| `/context`      | List available context files                                                                                             |
+| `/commands`     | List available slash commands (builtin and custom)                                                                       |
+| `/keymaps`      | List configured keybindings                                                                                              |
+| `/usage`        | Show current session usage                                                                                               |
+| `/tokens`       | Show current token count by area                                                                                         |
+| `/config`       | View global, local, and applied config in a pager                                                                        |
+| `/reload`       | Reload config, MCP servers and context, diff the result in a pager                                                       |
+| `/initlocal`    | Create `./.lasso/settings.yaml` if it doesn't exist                                                                      |
+| `/initglobal`   | Create `$XDG_CONFIG_HOME/lasso/settings.yaml` if it doesn't exist                                                        |
+| `/fork`         | View past sessions in a pager; fork one by session id or zero-based index (newest first) (`/fork <session-id-or-index>`) |
+| `/id`           | Print this session's id, and the id it was forked from if it was forked                                                  |
+| `/sessions`     | List live sessions on this machine, marking the one being run, in a pager                                                |
+| `/processes`    | View the supervised background processes, including subagents, in a pager                                                |
+| `/subagents`    | View this session's subagents, with their task, access scope, and process state, in a pager                              |
+| `/summaries`    | View conversation summaries in a pager, oldest first and opened at the newest summary                                    |
+| `/mcps`         | Print configured MCP servers                                                                                             |
+| `/steer`        | Keymap-only: interrupt the active turn and send the editor's queued input                                                |
 
 ### Custom Slash Commands
 
@@ -409,11 +409,13 @@ messageQueueDelimiter: "---"
 
 `--mode` chooses what drives the session. It defaults to `interactive`.
 
-| Flag             | Description                                                                                      |
-| ---------------- | ------------------------------------------------------------------------------------------------ |
-| `--mode <name>`  | `interactive` to prompt for input, `oneshot` to run one task from stdin, `listen` to answer Mail |
-| `--model <name>` | Model to run, overriding the configured one                                                      |
-| `--readOnly`     | Narrow the tool set: `bash` may only read, and no subagent tool is offered                       |
+| Flag            | Description                                                                                      |
+| --------------- | ------------------------------------------------------------------------------------------------ |
+| `--mode <name>` | `interactive` to prompt for input, `oneshot` to run one task from stdin, `listen` to answer Mail |
+| `--readOnly`    | Narrow the tool set: `bash` may only read, and no subagent tool is offered                       |
+| `--help`        | Print every flag name and exit `0`                                                               |
+
+Every key in the [Config Options](#config-options) table is also a flag of the same name — `--model`, `--reasoning`, `--suppressToolEditDiffs` — carrying the value that table documents; an object or array arrives as one shell-quoted YAML or JSON token, as in `--mcps '{"fs":{"type":"stdio","command":"node"}}'`, and a flag adds to the entries your files define rather than replacing them.
 
 Flags are long-form only. An unrecognised flag, an unknown mode, or a positional argument exits `1` with the reason on stderr.
 

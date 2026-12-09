@@ -50,6 +50,10 @@ _Avoid_: initializing loading state, startup
 Re-reading configuration and **Context** into the running process without replacing the **Session**.
 _Avoid_: Restart, refresh
 
+**Config layer**:
+One of the places a setting comes from — argv, the local settings file, the global settings file, the built-in default — resolved per key as `cli ?? local ?? global ?? default`, so a flag beats both files and the layer below is what an unset one falls back to. argv is a layer rather than a runtime override: `/reload` reapplies it, and a setting changed in-process sits above every layer only until the next reload.
+_Avoid_: config source, CLI override
+
 **Slash command**:
 A user-triggered instruction prefixed with `/`; it resolves to a built-in action, custom prompt, or **Skill**.
 
