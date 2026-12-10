@@ -2236,6 +2236,7 @@ async function resolveSlashCommand(
 }
 
 function typeCommand(rl: readline.Interface, command: string) {
+  rl.write(null, { ctrl: true, name: "u" });
   const output = `/${command}\n`;
   rl.write(output);
   actions.terminal.appendStdoutTail(output);

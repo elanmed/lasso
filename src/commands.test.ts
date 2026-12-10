@@ -4144,6 +4144,7 @@ editor input
       it("types custom slash command into the prompt when its keymap matches", () => {
         harness.emitKey({ name: "c", ctrl: true });
         assert.deepStrictEqual(harness.writes, [
+          { chunk: null, key: { ctrl: true, name: "u" } },
           { chunk: "/custom\n", key: undefined },
         ]);
       });
@@ -4169,6 +4170,7 @@ editor input
           });
           harness.emitKey({ name: keyName, ctrl: true });
           assert.deepStrictEqual(harness.writes, [
+            { chunk: null, key: { ctrl: true, name: "u" } },
             { chunk: `/${command}\n`, key: undefined },
           ]);
         });
@@ -4283,6 +4285,7 @@ editor input
         });
         harness.emitKey({ name: "x", ctrl: true });
         assert.deepStrictEqual(harness.writes, [
+          { chunk: null, key: { ctrl: true, name: "u" } },
           { chunk: "/new\n", key: undefined },
         ]);
       });
@@ -4294,6 +4297,7 @@ editor input
         });
         harness.emitKey({ name: "c", ctrl: true });
         assert.deepStrictEqual(harness.writes, [
+          { chunk: null, key: { ctrl: true, name: "u" } },
           { chunk: "/new\n", key: undefined },
         ]);
       });
@@ -4975,6 +4979,7 @@ editor input
         actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
         harness.emitKey({ name: "k", ctrl: true });
         assert.deepStrictEqual(harness.writes, [
+          { chunk: null, key: { ctrl: true, name: "u" } },
           { chunk: "/new\n", key: undefined },
         ]);
       });
