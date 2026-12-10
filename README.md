@@ -28,7 +28,7 @@ _A minimal agent harness to rein in your llm_
 - **Modes**: `--mode oneshot` runs one task non-interactively, `--mode listen` answers Mail, and `interactive` is the default
 - **Token usage tracking**: Track spending per model within a configurable time window
 - **Context compaction**: Conversations are compacted near 95% of the context window
-- **Session history**: Transcripts are persisted per session, keyed by its id, and `/fork` copies a past conversation into a new session so the original stays as it was. A database written before history was keyed by id is not migrated: run `pnpm reset-state` from a checkout to delete `$XDG_STATE_HOME/lasso`, which leaves your configuration in place
+- **Session history**: Transcripts are persisted per session, keyed by its id. Previous sessions can be forked `/fork`.
 - **Keymaps**: Customizable shortcuts for executing builtin and custom slash commands
 
 ## Installation
