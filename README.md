@@ -17,6 +17,7 @@ _A minimal agent harness to rein in your llm_
     - Executing `/steer` skips the prompt and triggers the next LLM call using the editor's current content
   - Prefix an input with `!` to execute it directly as bash
   - Record non-blocking audio transcriptions with `/record`
+  - Typing while Node's Readline is busy automatically opens a non-blocking editor to queue a message
 - **Tools**: 15 built-in tools, plus tools exposed by configured MCP servers
   - The agent is given instructions on how to perform filesystem operations via the bash tool
   - File edits made through the bash tool are shown as diffs, rendered with `delta` when available
