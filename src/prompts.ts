@@ -83,8 +83,8 @@ const mailLis = `- Mail is a message one session sends another. Mail is addresse
 - Mail arrives automatically as a user message before the next step of your turn. Never poll for mail with the \`bash\` tool.`;
 
 const mainAgentMailLis = `
-- The \`run_in_background\` tool sends Mail automatically when it exit.
-- The \`launch_subagent\` tool sends Mail automaticallyafter each step that changes files and when it finishes or fails.
+- The \`run_in_background\` tool sends Mail automatically when it exits.
+- The \`launch_subagent\` tool sends Mail automatically after each step that changes files and when it finishes or fails.
 - Never ask a subagent to send Mail that its harness will send automatically. Instead, Mail a subagent to steer it: a new instruction, a correction, or an answer it is waiting on.
 - Never poll for the subagent or background process to finish e.g. sleeping with the \`bash\` tool. Instead, end your turn and wait to receive Mail notifying you that background process or subagent finished. This keeps the main conversation interactive.
 - When you receive Mail that a non-blocking process exits, use the \`read_process_output\` tool to view its output. When a subagent finishes, it will automatically include its final message in the Mail.
