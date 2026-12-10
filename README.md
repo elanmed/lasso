@@ -11,12 +11,13 @@ _A minimal agent harness to rein in your llm_
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
   - Messages can be queued by typing a custom delimiter (default `..`) on its own line in the spawned editor
+  - Subagents are headless lasso instances
 - **Feature-rich interactions**:
   - Tool calls and LLM responses can be interrupted with `<C-c>`, which redraws the prompt
     - Executing `/steer` skips the prompt and triggers the next LLM call using the editor's current content
   - Prefix an input with `!` to execute it directly as bash
   - Record non-blocking audio transcriptions with `/record`
-- **Tools**: 11 built-in tools, plus tools exposed by configured MCP servers
+- **Tools**: 15 built-in tools, plus tools exposed by configured MCP servers
   - The agent is given instructions on how to perform filesystem operations via the bash tool
   - File edits made through the bash tool are shown as diffs, rendered with `delta` when available
 - **Multiple providers**: Anthropic, OpenAI, Google, or OpenAI-compatible APIs
@@ -66,203 +67,34 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 
 ### Config Options
 
-| Option                      | Type                                                                                 | Default                  | Description                                                                | Local behavior |
-| --------------------------- | ------------------------------------------------------------------------------------ | ------------------------ | -------------------------------------------------------------------------- | -------------- |
-| `model`                     | `string`                                                                             | —                        | Model name (required)                                                      | Overwrite      |
-| `sdkProvider`               | `"anthropic"` \| `"openai"` \| `"google"` \| `"openai-compatible"`                   | -                        | AI SDK provider                                                            | Overwrite      |
-| `gateway`                   | `"opencode"`                                                                         | —                        | Used to append gateway-specific headers                                    | Overwrite      |
-| `baseURL`                   | `string`                                                                             | `null`                   | API base URL (required for `openai-compatible`)                            | Overwrite      |
-| `apiKeyEnv`                 | `string`                                                                             | `"LASSO_API_KEY"`        | Environment variable holding the provider API key                          | Overwrite      |
-| `transcriptionSdkProvider`  | `"google" \| "openai"`                                                               | `google`                 | AI SDK provider for audio transcription                                    | Overwrite      |
-| `transcriptionModel`        | `string`                                                                             | —                        | Transcription model name                                                   | Overwrite      |
-| `transcriptionBaseURL`      | `string`                                                                             | `null`                   | API base URL for audio transcription                                       | Overwrite      |
-| `transcriptionApiKeyEnv`    | `string`                                                                             | `"LASSO_TRANSCRIPTION_API_KEY"` | Environment variable holding the transcription API key              | Overwrite      |
-| `pricingPerModel`           | `object`                                                                             | `{}`                     | Token pricing per model per million                                        | Extend         |
-| `contextWindowPerModel`     | `object`                                                                             | `{}`                     | Context window per model (default: 128,000 tokens)                         | Extend         |
-| `keymaps`                   | `object`                                                                             | see below                | Custom keybindings                                                         | Extend         |
-| `customSlashCommandDirs`    | `string[]`                                                                           | `[]`                     | Additional directories for custom slash commands                           | Overwrite      |
-| `customSkillDirs`           | `string[]`                                                                           | `[]`                     | Additional directories for skills                                          | Overwrite      |
-| `subagentModels`            | `string[]`                                                                           | `[]`                     | Models available to subagents                                              | Overwrite      |
-| `loadingStateFrames`        | `string[]`                                                                           | `["\|", "/", "-", "\\"]` | Custom spinner frames                                                      | Overwrite      |
-| `loadingStateFrameDuration` | `number`                                                                             | `80`                     | Spinner frame interval in ms                                               | Overwrite      |
-| `promptPrefix`              | `string`                                                                             | `"> "`                   | Prompt prefix string                                                       | Overwrite      |
-| `suppressConfigWarnings`    | `boolean`                                                                            | `false`                  | Suppress the config warning list shown at startup                          | Overwrite      |
-| `suppressStartupDurations`  | `boolean`                                                                            | `false`                  | Hide durations of startup operations from the screen                       | Overwrite      |
-| `suppressToolEditDiffs`     | `boolean`                                                                            | `false`                  | Suppress file-change diffs from tool editing files                         | Overwrite      |
-| `asciiOnly`                 | `boolean`                                                                            | `false`                  | Replace unicode characters with ASCII equivalents                          | Overwrite      |
-| `messageQueueDelimiter`     | `string`                                                                             | `..`                     | Delimiter line separating multiple messages in the editor input            | Overwrite      |
-| `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`       | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
-| `mcps`                      | `object`                                                                             | `{}`                     | Named MCP servers                                                          | Extend         |
-| `usageLimit`                | `object`                                                                             | `undefined`              | Dollar limit and tracking window                                           | Overwrite      |
-
-### Local Overwrite vs Extend
-
-An **Overwrite** option takes its local value in full. An **Extend** option merges local entries with the global and default entries, with local values winning on conflicts. For example, given these global and local settings:
-
-Global:
-
-```yaml
-promptPrefix: "> "
-contextWindowPerModel:
-  model-a: 100000
-  model-b: 200000
-```
-
-Local:
-
-```yaml
-promptPrefix: "lasso> "
-contextWindowPerModel:
-  model-a: 120000
-```
-
-The resulting `promptPrefix` is `lasso> `, while the context window map keeps `model-b` and updates `model-a` to `120000`.
-
-Inside an **Extend** map — `mcps`, `keymaps`, `pricingPerModel` and `contextWindowPerModel` — a `null` entry removes the inherited one instead of merging with it, so a local config can drop a global MCP server or unbind a keymap. `keymaps.edit` is the one binding that cannot be removed.
-
-### MCP Servers
-
-The `mcps` option maps server names to MCP server configurations. The `type` field selects one of the supported transports; `protocolVersion` is optional for HTTP and SSE transports.
-
-| Transport | Required fields | Optional fields              |
-| --------- | --------------- | ---------------------------- |
-| `http`    | `url`           | `protocolVersion`, `headers` |
-| `sse`     | `url`           | `protocolVersion`, `headers` |
-| `stdio`   | `command`       | `args`                       |
-
-`headers` is an object mapping strings to strings. `args` is an array of strings passed to the stdio command.
-
-Example:
-
-```yaml
-mcps:
-  remote-http:
-    type: http
-    url: https://mcp.example.com/mcp
-    protocolVersion: "2025-03-26"
-    headers:
-      Authorization: Bearer token
-  remote-sse:
-    type: sse
-    url: https://sse.example.com
-    protocolVersion: "2024-11-05"
-  local-tools:
-    type: stdio
-    command: /usr/local/bin/mcp-server
-    args:
-      - --verbose
-```
-
-### Usage Limits
-
-When `usageLimit` is set, the agent tracks the running dollar cost of usage within the configured time window:
-
-| Field          | Type     | Default  | Description                                    |
-| -------------- | -------- | -------- | ---------------------------------------------- |
-| `duration`     | `string` | required | Time window, e.g. `"5h"` (`[number][s,m,h,d]`) |
-| `dollarAmount` | `number` | required | Maximum dollar spend in the window             |
-
-Previous usages are loaded from `$XDG_DATA_HOME/lasso/usage.json` on startup and entries older than `duration` are filtered out.
-
-Example:
-
-```yaml
-usageLimit:
-  duration: "5h"
-  dollarAmount: 10
-```
-
-### Pricing Per Model
-
-Token pricing per model per million tokens:
-
-Each model maps to a pricing object with:
-
-| Field                  | Type     | Default  |
-| ---------------------- | -------- | -------- |
-| `inputPerMillion`      | `number` | required |
-| `outputPerMillion`     | `number` | required |
-| `cacheReadPerMillion`  | `number` | optional |
-| `cacheWritePerMillion` | `number` | optional |
-
-Example:
-
-```yaml
-pricingPerModel:
-  claude-sonnet-4-6:
-    inputPerMillion: 2.5
-    outputPerMillion: 10
-    cacheReadPerMillion: 1.25
-    cacheWritePerMillion: 3.75
-```
-
-Set a model's pricing to `null` to remove it, e.g. to cancel pricing inherited from the global config.
-
-### Context Window Per Model
-
-Context window size in tokens per model, used to decide when to compact the conversation:
-
-Each entry maps a model name to its context window size in tokens:
-
-| Field          | Type     | Default  |
-| -------------- | -------- | -------- |
-| `<model name>` | `number` | required |
-
-Example:
-
-```yaml
-contextWindowPerModel:
-  claude-sonnet-4-6: 200000
-```
-
-Set a model's context window to `null` to remove it, e.g. to cancel a window inherited from the global config.
-
-### Keymaps
-
-Any slash command (builtin or custom) can be bound to a key via the `keymaps` config, e.g.:
-
-```yaml
-keymaps:
-  history:
-    name: "o"
-    ctrl: true
-  new:
-    name: "x"
-    ctrl: true
-```
-
-`edit` has a required default keymap:
-
-| Key    | Type  | Default                     | Description                                                          |
-| ------ | ----- | --------------------------- | -------------------------------------------------------------------- |
-| `edit` | `Key` | `{ name: "g", ctrl: true }` | Call `$LASSO_EDIT` or `$EDITOR __FILE__` to input multi-line prompts |
-
-Keymaps must be unique across the merged default, global, and local configs — two commands bound to the same key cause a startup validation error.
-
-The default keymaps are chosen as not to conflict with Node `readline`s [builtin](https://nodejs.org/api/readline.html#tty-keybindings) keybindings
-
-Each `Key` object has:
-
-| Field   | Type      | Default  |
-| ------- | --------- | -------- |
-| `name`  | `string`  | required |
-| `ctrl`  | `boolean` | `false`  |
-| `meta`  | `boolean` | `false`  |
-| `shift` | `boolean` | `false`  |
-
-You can configure individual keymaps while keeping the required `edit` keymap and any other configured defaults.
-
-Example:
-
-```yaml
-keymaps:
-  edit:
-    name: x
-    ctrl: true
-  history:
-    name: o
-    ctrl: true
-```
+| Option                      | Type                                                                                 | Default                         | Description                                                                | Local behavior |
+| --------------------------- | ------------------------------------------------------------------------------------ | ------------------------------- | -------------------------------------------------------------------------- | -------------- |
+| `model`                     | `string`                                                                             | —                               | Model name (required)                                                      | Overwrite      |
+| `sdkProvider`               | `"anthropic"` \| `"openai"` \| `"google"` \| `"openai-compatible"`                   | -                               | AI SDK provider                                                            | Overwrite      |
+| `gateway`                   | `"opencode"`                                                                         | —                               | Used to append gateway-specific headers                                    | Overwrite      |
+| `baseURL`                   | `string`                                                                             | `null`                          | API base URL (required for `openai-compatible`)                            | Overwrite      |
+| `apiKeyEnv`                 | `string`                                                                             | `"LASSO_API_KEY"`               | Environment variable holding the provider API key                          | Overwrite      |
+| `transcriptionSdkProvider`  | `"google" \| "openai"`                                                               | `google`                        | AI SDK provider for audio transcription                                    | Overwrite      |
+| `transcriptionModel`        | `string`                                                                             | —                               | Transcription model name                                                   | Overwrite      |
+| `transcriptionBaseURL`      | `string`                                                                             | `null`                          | API base URL for audio transcription                                       | Overwrite      |
+| `transcriptionApiKeyEnv`    | `string`                                                                             | `"LASSO_TRANSCRIPTION_API_KEY"` | Environment variable holding the transcription API key                     | Overwrite      |
+| `pricingPerModel`           | `object`                                                                             | `{}`                            | Token pricing per model per million                                        | Extend         |
+| `contextWindowPerModel`     | `object`                                                                             | `{}`                            | Context window per model (default: 128,000 tokens)                         | Extend         |
+| `keymaps`                   | `object`                                                                             | see below                       | Custom keybindings                                                         | Extend         |
+| `customSlashCommandDirs`    | `string[]`                                                                           | `[]`                            | Additional directories for custom slash commands                           | Overwrite      |
+| `customSkillDirs`           | `string[]`                                                                           | `[]`                            | Additional directories for skills                                          | Overwrite      |
+| `subagentModels`            | `string[]`                                                                           | `[]`                            | Models available to subagents                                              | Overwrite      |
+| `loadingStateFrames`        | `string[]`                                                                           | `["\|", "/", "-", "\\"]`        | Custom spinner frames                                                      | Overwrite      |
+| `loadingStateFrameDuration` | `number`                                                                             | `80`                            | Spinner frame interval in ms                                               | Overwrite      |
+| `promptPrefix`              | `string`                                                                             | `"> "`                          | Prompt prefix string                                                       | Overwrite      |
+| `suppressConfigWarnings`    | `boolean`                                                                            | `false`                         | Suppress the config warning list shown at startup                          | Overwrite      |
+| `suppressStartupDurations`  | `boolean`                                                                            | `false`                         | Hide durations of startup operations from the screen                       | Overwrite      |
+| `suppressToolEditDiffs`     | `boolean`                                                                            | `false`                         | Suppress file-change diffs from tool editing files                         | Overwrite      |
+| `asciiOnly`                 | `boolean`                                                                            | `false`                         | Replace unicode characters with ASCII equivalents                          | Overwrite      |
+| `messageQueueDelimiter`     | `string`                                                                             | `..`                            | Delimiter line separating multiple messages in the editor input            | Overwrite      |
+| `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`              | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
+| `mcps`                      | `object`                                                                             | `{}`                            | Named MCP servers                                                          | Extend         |
+| `usageLimit`                | `object`                                                                             | `undefined`                     | Dollar limit and tracking window                                           | Overwrite      |
 
 ### Example settings.yaml
 
@@ -287,7 +119,7 @@ keymaps:
     ctrl: true
   # custom command
   commit:
-    name: x
+    name: k
     ctrl: true
 pricingPerModel:
   claude-sonnet-4-6:
@@ -322,16 +154,88 @@ usageLimit:
   dollarAmount: 10
 ```
 
+### Local Overwrite vs Extend
+
+An **Overwrite** option takes its local value in full. An **Extend** option merges local entries with the global and default entries, with local values winning on conflicts. For example, given these global and local settings:
+
+Global:
+
+```yaml
+promptPrefix: "> "
+contextWindowPerModel:
+  model-a: 100000
+  model-b: 200000
+  model-c: 300000
+```
+
+Local:
+
+```yaml
+promptPrefix: "lasso> "
+contextWindowPerModel:
+  model-a: 120000
+  model-c: null
+```
+
+Final:
+
+```yaml
+promptPrefix: "lasso> "
+contextWindowPerModel:
+  model-a: 120000
+  model-b: 200000
+```
+
+Note that a `null` entry removes the inherited one instead of merging with it.
+
+### MCP Servers
+
+The `mcps` option maps server names to MCP server configurations:
+
+| Transport | Required fields | Optional fields              |
+| --------- | --------------- | ---------------------------- |
+| `http`    | `url`           | `protocolVersion`, `headers` |
+| `sse`     | `url`           | `protocolVersion`, `headers` |
+| `stdio`   | `command`       | `args`                       |
+
+### Usage Limits
+
+When `usageLimit` is set, the agent tracks the running dollar cost of usage within the configured time window:
+
+| Field          | Type     | Default  | Description                                    |
+| -------------- | -------- | -------- | ---------------------------------------------- |
+| `duration`     | `string` | required | Time window, e.g. `"5h"` (`[number][s,m,h,d]`) |
+| `dollarAmount` | `number` | required | Maximum dollar spend in the window             |
+
+Previous usages are read from the `usage` table in `$XDG_STATE_HOME/lasso/lasso.db` whenever the window is checked, and entries older than `duration` are deleted.
+
+### Keymaps
+
+Any slash command (builtin or custom) can be bound to a key via the `keymaps` config. Each keymap object has:
+
+| Field   | Type      | Default  |
+| ------- | --------- | -------- |
+| `name`  | `string`  | required |
+| `ctrl`  | `boolean` | `false`  |
+| `meta`  | `boolean` | `false`  |
+| `shift` | `boolean` | `false`  |
+
+The default keymaps are chosen as not to conflict with Node `readline`s [builtin](https://nodejs.org/api/readline.html#tty-keybindings) keybindings
+
 ## Environment Variables
 
-| Variable                | Description                                                                                                                                                                                                                |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `LASSO_API_KEY`         | API key for the configured provider (required); the default name, which `apiKeyEnv` renames                                                                                                                                |
-| `LASSO_EDIT`            | Editor command with `__FILE__` placeholder for multi-line input (fallback: `$EDITOR __FILE__`)                                                                                                                             |
-| `LASSO_PAGER`           | Pager command for all pager views with `__FILE__` and `__ANCHOR__` placeholders, the latter becoming `+G` for a view opened at its end and empty for one opened at its start (fallback: `$PAGER`, then `bat`, then `less`) |
-| `LASSO_CLIPBOARD_PASTE` | Paste command (macOS: `pbpaste`; Linux: `xclip -selection clipboard -o`)                                                                                                                                                   |
-| `NO_COLOR`              | Disables all ansi color output (color is also disabled automatically when stdout is not a tty)                                                                                                                             |
-| `DEBUG`                 | Set to `1` to enable debug logging                                                                                                                                                                                         |
+| Variable                      | Description                                                                                                                                                                                                                |
+| ----------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `LASSO_API_KEY`               | API key for the configured provider (required); the default name, which `apiKeyEnv` renames                                                                                                                                |
+| `LASSO_TRANSCRIPTION_API_KEY` | API key for the configured transcription provider; the default name, which `transcriptionApiKeyEnv` renames                                                                                                                |
+| `LASSO_SESSION_ID`            | Session id a launched subagent registers as (set by `launch_subagent`)                                                                                                                                                     |
+| `LASSO_PARENT_SESSION_ID`     | Session id of the parent that launched a subagent (set by `launch_subagent`)                                                                                                                                               |
+| `LASSO_TASK`                  | The task a launched subagent was given (set by `launch_subagent`)                                                                                                                                                          |
+| `LASSO_EDIT`                  | Editor command with `__FILE__` placeholder for multi-line input (fallback: `$EDITOR __FILE__`)                                                                                                                             |
+| `LASSO_PAGER`                 | Pager command for all pager views with `__FILE__` and `__ANCHOR__` placeholders, the latter becoming `+G` for a view opened at its end and empty for one opened at its start (fallback: `$PAGER`, then `bat`, then `less`) |
+| `LASSO_CLIPBOARD_PASTE`       | Paste command (macOS: `pbpaste`; Linux: `xclip -selection clipboard -o`)                                                                                                                                                   |
+| `NO_COLOR`                    | Disables all ansi color output (color is also disabled automatically when stdout is not a tty)                                                                                                                             |
+| `DEBUG`                       | Set to `1` to enable debug logging                                                                                                                                                                                         |
 
 ## Builtin Slash Commands
 
@@ -356,7 +260,7 @@ Slash commands are triggered with `/command` at the prompt.
 | `/keymaps`      | List configured keybindings                                                                                              |
 | `/usage`        | Show current session usage                                                                                               |
 | `/tokens`       | Show current token count by area                                                                                         |
-| `/config`       | View global, local, and applied config in a pager                                                                        |
+| `/config`       | View the applied config, the argv layer, and both config files in a pager                                                |
 | `/reload`       | Reload config, MCP servers and context, diff the result in a pager                                                       |
 | `/initlocal`    | Create `./.lasso/settings.yaml` if it doesn't exist                                                                      |
 | `/initglobal`   | Create `$XDG_CONFIG_HOME/lasso/settings.yaml` if it doesn't exist                                                        |
@@ -367,13 +271,13 @@ Slash commands are triggered with `/command` at the prompt.
 | `/subagents`    | View this session's subagents, with their task, access scope, and process state, in a pager                              |
 | `/summaries`    | View conversation summaries in a pager, oldest first and opened at the newest summary                                    |
 | `/mcps`         | Print configured MCP servers                                                                                             |
-| `/steer`        | Keymap-only: interrupt the active turn and send the editor's queued input                                                |
+| `/steer`        | Interrupt the active turn and send the editor's queued input                                                             |
+
+### Message Queue
+
+The editor input (`edit` keymap or `/edit`) supports queuing multiple messages in one go: separate them with a line whose only content is the `messageQueueDelimiter` (default `..`). On save, the first message is sent immediately; the rest are sent automatically one per assistant turn, without re-prompting. Re-opening the editor while messages are queued prefills them, so you can keep appending.
 
 ### Custom Slash Commands
-
-Create custom commands by adding markdown files (`.md`) to `./.agents/commands/`, `./.lasso/commands/` (local), `~/.agents/commands/`, `$XDG_CONFIG_HOME/lasso/commands/` (global), or any directory specified in `customSlashCommandDirs`. Nested subdirectories are supported via `**/*.md` glob. Commands with the same filename are deduplicated with the first occurrence taking precedence, in this priority order: custom dirs → project `.lasso` → project `.agents` → global lasso config → user `.agents`.
-
-Running `/command` sends the command's markdown content as a message. Extra content can be passed after the command name: `/command <extra content>` sends the command's instructions followed by the extra content as context, letting you parameterize a command without editing its file, e.g. `/refactor extract the config parsing into a module`.
 
 #### Directory Structure
 
@@ -391,26 +295,6 @@ $XDG_CONFIG_HOME/lasso/commands/ # global lasso commands
   custom.md
 ```
 
-### Message Queue
-
-The editor input (`edit` keymap or `/edit`) supports queuing multiple messages in one go: separate them with a line whose only content is the `messageQueueDelimiter` (default `..`). The line is matched whole, after trimming, so the delimiter never splits a longer line. On save, the first message is sent immediately; the rest are sent automatically one per assistant turn, without re-prompting. Re-opening the editor while messages are queued prefills them, so you can keep appending.
-
-```text
-First prompt
-..
-Second prompt
-..
-Third prompt
-```
-
-The three messages above are sent one per turn, in order. Empty lines between messages are ignored. A delimiter line with nothing but the delimiter (or an empty file) sends nothing.
-
-Set a custom delimiter in `settings.yaml` (one non-blank line, with no surrounding whitespace):
-
-```yaml
-messageQueueDelimiter: "---"
-```
-
 ## Modes
 
 `--mode` chooses what drives the session. It defaults to `interactive`.
@@ -418,20 +302,14 @@ messageQueueDelimiter: "---"
 | Flag            | Description                                                                                      |
 | --------------- | ------------------------------------------------------------------------------------------------ |
 | `--mode <name>` | `interactive` to prompt for input, `oneshot` to run one task from stdin, `listen` to answer Mail |
-| `--readOnly`    | Narrow the tool set: `bash` may only read, and no subagent tool is offered                       |
+| `--readOnly`    | Narrow the tool set: `bash` may only read, and no background-process or subagent tool is offered |
 | `--help`        | Print every flag name and exit `0`                                                               |
 
-Every key in the [Config Options](#config-options) table is also a flag of the same name — `--model`, `--reasoning`, `--suppressToolEditDiffs` — carrying the value that table documents; an object or array arrives as one shell-quoted YAML or JSON token, as in `--mcps '{"fs":{"type":"stdio","command":"node"}}'`, and a flag adds to the entries your files define rather than replacing them.
+Every key in the [Config Options](#config-options) table is also a flag of the same name: `--model`. An object or array arrives as one shell-quoted YAML or JSON token: `--mcps '{"fs":{"type":"stdio","command":"node"}}'`.
 
 Flags are long-form only. An unrecognised flag, an unknown mode, or a positional argument exits `1` with the reason on stderr.
 
-**`oneshot`** runs one turn non-interactively: the task arrives on stdin, and the process exits when that turn ends.
-
-```sh
-echo "summarise README.md" | lasso --mode oneshot
-```
-
-stdout carries the answer and nothing else — not even a trailing newline, so a redirected file ends exactly where the answer does — and it can be redirected:
+**`oneshot`** runs one turn non-interactively: the task arrives on stdin, the answer is sent to stdout, and the process exits when that turn ends.
 
 ```sh
 echo "list the TODO comments" | lasso --mode oneshot > todos.txt
@@ -439,7 +317,7 @@ echo "list the TODO comments" | lasso --mode oneshot > todos.txt
 
 stderr carries warnings and errors only; tool prints, diffs, and loading states are suppressed. The exit code is `0` when the turn produced an answer and `1` when it did not.
 
-**`listen`** runs the task, then stays alive so other sessions can reach it by mail. It polls its inbox every second and each batch of new mail becomes one turn. Nothing reaches stdout: a listening session is spawned rather than piped, so its answers travel as Mail and stderr still carries its diagnostics.
+**`listen`** runs the task, then stays alive so other sessions can reach it by mail. It polls its inbox every second and each batch of new mail becomes one turn. Nothing reaches stdout: its answers travel as Mail instead.
 
 ## AGENTS.md Context
 
@@ -486,35 +364,6 @@ $XDG_CONFIG_HOME/lasso/skills/  # global lasso skills
     SKILL.md
 ```
 
-### Discovery
-
-Skills are discovered via `**/SKILL.md` glob from five sources in priority order:
-
-1. **Custom skill dirs** — directories specified in `customSkillDirs`
-2. **Project lasso skills** — `./.lasso/skills/`
-3. **Project agent skills** — `./.agents/skills/`
-4. **Global lasso skills** — `$XDG_CONFIG_HOME/lasso/skills/`
-5. **User agent skills** — `~/.agents/skills/`
-
-Skills with duplicate names are deduplicated, with the first occurrence taking precedence.
-
-### SKILL.md Format
-
-Each `SKILL.md` must have front matter with `name` and `description`:
-
-```markdown
----
-name: my-skill
-description: Does something useful
----
-
-# My Skill
-
-Skill body with instructions the agent will use when this skill is loaded.
-```
-
-Available skills are listed in the system prompt, the LLM can use the `load_skill` tool to load a skill's full instructions.
-
 ## Tools
 
 - `bash` — run bash commands. All filesystem operations are performed via this tool
@@ -535,35 +384,15 @@ Available skills are listed in the system prompt, the LLM can use the `load_skil
 
 ## Subagents
 
-A subagent is a Lasso session started by another Lasso session. It gets its own headless process, its own conversation, and the parent's working directory and environment.
+A subagent is a headless Lasso session spawned as a background process via a tool call. The Lasso instance is spawned with `--mode listen`, meaning it responds to the initial prompt, then sits idle waiting for Mail.
 
-`launch_subagent({ prompt, config, readOnly })` starts one headless process — `--mode listen` — and hands back its **pid** and its **session id** straight away, so the parent can already address it by **Mail**. The child runs the task, then stays available serving its inbox, so the parent keeps working while it does. Its answer comes back as mail rather than as the result of the launch call, and `stop_process` is how it is stopped. The child's registry row records the parent's session id, so `list_subagents` and `/subagents` report it as that session's child, while `list_sessions` and `/sessions` show every session on the machine. `config` is a sparse set of settings the child runs with — `model` is required and must come from `subagentModels`, and any other key of the settings table may be named — each forwarded as `--<key> <value>`; nothing the parent resolved for itself is passed down, so the child reads its own files and defaults for the rest. Naming `apiKeyEnv` is how one subagent runs on a different provider's key: only the variable name crosses the process boundary, and the child reads the value from the environment it inherits.
+## Mail
 
-### Mail
-
-Sessions reach each other by mail addressed to session ids:
-
-- `send_mail({ recipients, body })` records one message for every recipient and returns its id. Ids can be read from `list_sessions`.
-- Each turn delivers whatever arrived since its last step, so mail reaches the agent during a long turn rather than after it. While a session is idle it checks its inbox once a second for anything past its cursor and starts a turn for each new batch.
-- A subagent runs `--mode listen`, which writes nothing to stdout; its answer reaches the parent as the harness's `Finished: …` letter.
-- A background process that ends on its own mails the session that started it, naming the pid, the command and the exit code; one stopped with `stop_process` sends nothing, and neither does one killed by the session's own exit.
-- Mail older than seven days is pruned at startup, so the database stays small.
-- `/mail` shows the mail this session sent and received in a pager. It never advances the cursor, so reading it cannot consume mail the agent has not been told about; anything undelivered is marked as such.
-
-### Working alongside the parent
-
-Subagents share the parent's working directory, so all of their work lands in the same checkout. Each task prompt carries a standing instruction to match — announce the files you intend to change to your parent before changing them, and read your inbox before touching a file another subagent has announced — which keeps parallel edits coordinated.
-
-Reporting runs the other way, from the harness: a subagent's start, each step that changed files, and its finish arrive at the parent as Mail on their own, so the parent never asks for a status update and mails the child only to steer it.
+Mail is a lightweight method for all active Lasso sessions - main agents and subagents alike - to communicate. To send mail, the LLM calls the `send_mail` tool call, which stores an letter in a centralized sqlite db. While idle, or between steps during a turn, Lasso the harness checks for Mail addressed to the current session, and if present, injects it into the prompt as a message.
 
 ## Conversation compaction
 
-Before each API call, lasso estimates the next prompt size from the conversation so far, the new user input, and prompt overhead such as context and tools. Compaction runs when this estimate exceeds 95% of the active model's context window. If no per-model context window is configured, lasso assumes 128,000 tokens:
-
-```yaml
-contextWindowPerModel:
-  your-model: 200000
-```
+Before each API call, lasso estimates the next prompt size from the conversation so far, the new user input, and prompt overhead such as context and tools. Compaction runs when this estimate exceeds 95% of the active model's context window. If no per-model context window is configured, lasso assumes 128,000 tokens.
 
 The new conversation summary targets 5,000 tokens and Lasso reserves up to 25% for summary history. When the max number of summaries is reached, it first merges the adjacent pair which was updated (added or merged) longest ago to create room.
 
@@ -586,7 +415,6 @@ Runtime dependencies (9 total):
 - This project uses **pnpm v11** for package management, which helps [mitigate the risk of supply chain attacks](https://pnpm.io/supply-chain-security)
 - All tests are written with the Node.js native test runner and mocks i.e. no Jest
 - TypeScript is executed directly via `node` (no build step), keeping the toolchain minimal
-- `eslint` and `prettier` are dev-only; Markdown output is passed to `bat` unformatted
 
 ## Running in a container
 
