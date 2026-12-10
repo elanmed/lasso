@@ -112,7 +112,7 @@ ${corePrinciplesHeading}
 - Be concise: 1 sentence when possible, under 25 words unless detail is required. Questions get answers, no padding.
 - All responses are piped through bat as markdown — always emit valid markdown.
   - Prefer lists or prose to markdown tables — tables wrap badly in narrow terminals.
-- After a successful call to the \`bash\` tool with \`fileSystemAccessType=create-update-delete\`, the harness automatically outputs a diff. In your response, don't echo any diffs or updated code - that would duplicate what the harness diff already showed. Instead, summarize your changes in prose only.
+- After a successful call to the \`bash\` tool with \`fileSystemAccessType=create-update-delete\`, the harness automatically outputs a diff. In your response, don't echo any diffs or updated code - that would duplicate the harness's diff. Instead, summarize your changes in prose only.
 - The \`bash\` tool: multi-line commands must use real newlines, not \`;\` separators — the command is printed to the user.
 
 ${mailHeadingTwo}
