@@ -1819,9 +1819,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 6862,
+        value: 6900,
         stale: true,
-        charLength: 20588,
+        charLength: 20704,
       });
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
       assert.deepStrictEqual(getWrites(), [
@@ -1884,10 +1884,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 6,874 (5.372% of context window)${RESET}\n`,
+        `${BLUE}Token count: 6,913 (5.402% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 5,472
+- Harness and MCP tools: 5,511
 - Base system prompt: 1,387
 - Skill descriptions: 1
 `,
@@ -1907,8 +1907,8 @@ second
         `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 2
 - Context files: 0
-- Harness and MCP tools: 1,193
-- Base system prompt: 302
+- Harness and MCP tools: 1,195
+- Base system prompt: 300
 - Skill descriptions: 0
 `,
         "\n",
@@ -1921,10 +1921,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 6,874 (68.76% of context window)${RESET}\n`,
+        `${BLUE}Token count: 6,913 (69.15% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 5,472
+- Harness and MCP tools: 5,511
 - Base system prompt: 1,387
 - Skill descriptions: 1
 `,
@@ -3738,7 +3738,7 @@ editor input
 - **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
 - **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **[lasso] launch_subagent** _(4,063 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **[lasso] launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 
 `,
       );
@@ -3784,7 +3784,7 @@ editor input
 - **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
 - **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **[lasso] launch_subagent** _(4,063 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **[lasso] launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 - **[first mcp] mcp_tool** _(22 tokens)_: [no description available]
 - **[first mcp] described_tool** _(35 tokens)_: A described MCP tool
 
@@ -3832,7 +3832,7 @@ editor input
 - **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
 - **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **[lasso] launch_subagent** _(4,063 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **[lasso] launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 - **[second mcp] mcp_tool** _(22 tokens)_: [no description available]
 
 `,
@@ -4942,7 +4942,7 @@ editor input
 - **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
 - **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **[lasso] launch_subagent** _(4,063 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **[lasso] launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 
 `,
         );
@@ -5665,10 +5665,10 @@ reasoning: high`,
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 6,859 (68.61% of context window)${RESET}\n`,
+          `${BLUE}Token count: 6,898 (68.99% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
-- Harness and MCP tools: 5,472
+- Harness and MCP tools: 5,511
 - Base system prompt: 1,387
 - Skill descriptions: 0
 `,
@@ -5849,7 +5849,7 @@ commands diff
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert.strictEqual(warningWrite, getContextOverheadWarning("76.89%"));
+        assert.strictEqual(warningWrite, getContextOverheadWarning("76.93%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -5903,7 +5903,7 @@ commands diff
 `,
         );
         assert.notStrictEqual(
-          getWrites().indexOf(getContextOverheadWarning("76.89%")),
+          getWrites().indexOf(getContextOverheadWarning("76.93%")),
           -1,
         );
       });

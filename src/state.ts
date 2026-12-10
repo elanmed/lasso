@@ -372,6 +372,16 @@ export const actions = {
     setSkills(skills: Skill[]) {
       state.content.skills = skills;
     },
+    appendConfigMessages({
+      errors,
+      warnings,
+    }: {
+      errors: string[];
+      warnings: string[];
+    }) {
+      state.content.configErrorMessages.push(...errors);
+      state.content.configWarningMessages.push(...warnings);
+    },
     appendConfigErrorMessage(message: string) {
       state.content.configErrorMessages.push(message);
     },
@@ -453,6 +463,9 @@ export const actions = {
     },
   },
   config: {
+    setConfig(config: DefaultedConfig) {
+      state.config = config;
+    },
     setModel(model: string) {
       state.config.model = model;
     },

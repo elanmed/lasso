@@ -8,6 +8,7 @@ import {
   getTurnProviderOptions,
   initStateFromConfig,
   initStateFirst,
+  resolveConfig,
   printMissingConfigErrors,
   readConfigFileStr,
   printMissingConfigWarnings,
@@ -216,6 +217,221 @@ describe("model", () => {
         "x-opencode-client": "lasso",
       });
     });
+  });
+});
+
+describe("resolveConfig", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("returns the whole config the layers resolve to", () => {
+    testProcessEnv._set("LOCAL_KEY", "secret");
+
+    const resolved = resolveConfig({
+      globalConfig: {
+        sdkProvider: "anthropic",
+        gateway: "opencode",
+        pricingPerModel: {
+          "cli-model": { inputPerMillion: 1, outputPerMillion: 2 },
+        },
+        contextWindowPerModel: { "cli-model": 100000 },
+        mcps: { shared: { type: "stdio", command: "shared-mcp" } },
+      },
+      localConfig: {
+        model: "local-model",
+        apiKeyEnv: "LOCAL_KEY",
+        keymaps: { commit: { name: "x", ctrl: true } },
+      },
+      cliConfig: { model: "cli-model", reasoning: "high" },
+    });
+
+    assert.deepStrictEqual(resolved, {
+      config: {
+        model: "cli-model",
+        baseURL: undefined,
+        sdkProvider: "anthropic",
+        apiKeyEnv: "LOCAL_KEY",
+        transcriptionSdkProvider: undefined,
+        transcriptionApiKeyEnv: "LASSO_TRANSCRIPTION_API_KEY",
+        transcriptionModel: undefined,
+        transcriptionBaseURL: undefined,
+        gateway: "opencode",
+        pricingPerModel: {
+          "cli-model": { inputPerMillion: 1, outputPerMillion: 2 },
+        },
+        contextWindowPerModel: { "cli-model": 100000 },
+        keymaps: {
+          edit: { name: "g", ctrl: true },
+          commit: { name: "x", ctrl: true },
+        },
+        customSlashCommandDirs: [],
+        customSkillDirs: [],
+        subagentModels: ["cli-model"],
+        loadingStateFrameDuration: 80,
+        loadingStateFrames: ["|", "/", "-", "\\"],
+        promptPrefix: "> ",
+        suppressConfigWarnings: false,
+        asciiOnly: false,
+        suppressStartupDurations: false,
+        suppressToolEditDiffs: false,
+        messageQueueDelimiter: "..",
+        reasoning: "high",
+        mcps: { shared: { type: "stdio", command: "shared-mcp" } },
+        usageLimit: undefined,
+      },
+      errors: [],
+      warnings: [],
+      includeConfigInitMessage: false,
+    });
+  });
+
+  it("resolves a key as cli over local over global over default", () => {
+    const layers = {
+      globalConfig: { reasoning: "low" as const },
+      localConfig: { reasoning: "medium" as const },
+      cliConfig: { reasoning: "high" as const },
+    };
+
+    assert.deepStrictEqual(
+      [
+        resolveConfig(layers).config.reasoning,
+        resolveConfig({ ...layers, cliConfig: {} }).config.reasoning,
+        resolveConfig({ ...layers, cliConfig: {}, localConfig: {} }).config
+          .reasoning,
+        resolveConfig({ globalConfig: {}, localConfig: {}, cliConfig: {} })
+          .config.reasoning,
+      ],
+      ["high", "medium", "low", "provider-default"],
+    );
+  });
+
+  it("keeps a key with no default undefined when no layer sets it", () => {
+    const resolved = resolveConfig({
+      globalConfig: {},
+      localConfig: {},
+      cliConfig: {},
+    });
+
+    assert.deepStrictEqual(
+      {
+        baseURL: resolved.config.baseURL,
+        usageLimit: resolved.config.usageLimit,
+      },
+      { baseURL: undefined, usageLimit: undefined },
+    );
+  });
+
+  it("falls back subagentModels to the resolved model", () => {
+    const resolved = resolveConfig({
+      globalConfig: {},
+      localConfig: {},
+      cliConfig: { model: "cli-model" },
+    });
+
+    assert.deepStrictEqual(resolved.config.subagentModels, ["cli-model"]);
+  });
+
+  it("keeps the subagentModels a layer names", () => {
+    const resolved = resolveConfig({
+      globalConfig: {},
+      localConfig: { subagentModels: ["local-model"] },
+      cliConfig: { model: "cli-model" },
+    });
+
+    assert.deepStrictEqual(resolved.config.subagentModels, ["local-model"]);
+  });
+
+  it("returns the messages in the order the config is resolved", () => {
+    const resolved = resolveConfig({
+      globalConfig: {},
+      localConfig: {
+        apiKeyEnv: "UNSET_KEY",
+        keymaps: { edit: { name: "c", ctrl: true } },
+        usageLimit: { duration: "5h", dollarAmount: 10 },
+      },
+      cliConfig: { sdkProvider: "openai-compatible" },
+    });
+
+    assert.deepStrictEqual(resolved, {
+      config: {
+        model: "__MISSING__",
+        baseURL: undefined,
+        sdkProvider: "openai-compatible",
+        apiKeyEnv: "UNSET_KEY",
+        transcriptionSdkProvider: undefined,
+        transcriptionApiKeyEnv: "LASSO_TRANSCRIPTION_API_KEY",
+        transcriptionModel: undefined,
+        transcriptionBaseURL: undefined,
+        gateway: undefined,
+        pricingPerModel: {},
+        contextWindowPerModel: {},
+        keymaps: { edit: { name: "c", ctrl: true } },
+        customSlashCommandDirs: [],
+        customSkillDirs: [],
+        subagentModels: ["__MISSING__"],
+        loadingStateFrameDuration: 80,
+        loadingStateFrames: ["|", "/", "-", "\\"],
+        promptPrefix: "> ",
+        suppressConfigWarnings: false,
+        asciiOnly: false,
+        suppressStartupDurations: false,
+        suppressToolEditDiffs: false,
+        messageQueueDelimiter: "..",
+        reasoning: "provider-default",
+        mcps: {},
+        usageLimit: { duration: "5h", dollarAmount: 10 },
+      },
+      errors: [
+        "A `baseURL` is required when `sdkProvider` is `openai-compatible`",
+        "Set `model` in your config file",
+        "Set the `UNSET_KEY` environment variable, e.g. `export UNSET_KEY=...`",
+      ],
+      warnings: [
+        "Usage limit is disabled because there is no `pricingPerModel` entry for the current model `__MISSING__`",
+        "A default context window of 128,000 tokens is used because there is no `contextWindowPerModel` entry for the current model `__MISSING__`",
+      ],
+      includeConfigInitMessage: true,
+    });
+  });
+
+  it("reports the provider message before the model message", () => {
+    const resolved = resolveConfig({
+      globalConfig: {},
+      localConfig: {},
+      cliConfig: {},
+    });
+
+    assert.deepStrictEqual(resolved.errors, [
+      "Set `sdkProvider` in your config file (`openai-compatible` or `anthropic`)",
+      "Set `model` in your config file",
+    ]);
+  });
+
+  it("reports one message per pair of keymaps bound to the same key", () => {
+    const resolved = resolveConfig({
+      globalConfig: {},
+      localConfig: {
+        model: "test-model",
+        sdkProvider: "anthropic",
+        keymaps: {
+          edit: { name: "c", ctrl: true },
+          commit: { name: "c", ctrl: true },
+          history: { name: "c", ctrl: true },
+        },
+      },
+      cliConfig: {},
+    });
+
+    assert.deepStrictEqual(resolved.errors, [
+      '`keymaps` must be unique: `edit` and `commit` are both bound to `{\n  "name": "c",\n  "ctrl": true\n}`',
+      '`keymaps` must be unique: `edit` and `history` are both bound to `{\n  "name": "c",\n  "ctrl": true\n}`',
+      '`keymaps` must be unique: `commit` and `history` are both bound to `{\n  "name": "c",\n  "ctrl": true\n}`',
+    ]);
   });
 });
 
@@ -551,6 +767,32 @@ describe("config", () => {
             command: "local-mcp",
             args: ["--debug"],
           },
+        });
+      });
+
+      it("removes mcps entries set to null in the local config", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            mcps: {
+              kept: { type: "stdio", command: "kept-mcp" },
+              cancelled: { type: "stdio", command: "cancelled-mcp" },
+            },
+          }),
+        );
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            mcps: { cancelled: null },
+          }),
+        );
+
+        await initState({ argv: [] });
+
+        assert.deepStrictEqual(getState().config.mcps, {
+          kept: { type: "stdio", command: "kept-mcp" },
         });
       });
 
@@ -893,6 +1135,52 @@ describe("config", () => {
         });
         assert.strictEqual(getState().config.keymaps["history"], undefined);
         assert.strictEqual(getState().config.keymaps["new"], undefined);
+      });
+
+      it("removes keymap entries set to null in the local config", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            keymaps: {
+              history: { name: "o", ctrl: true },
+            },
+          }),
+        );
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            keymaps: { history: null },
+          }),
+        );
+
+        await initState({ argv: [] });
+
+        assert.deepStrictEqual(getState().config.keymaps, {
+          edit: { name: "g", ctrl: true },
+        });
+      });
+
+      it("rejects removing the edit keymap", async () => {
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            keymaps: { edit: null },
+          }),
+        );
+
+        await initState({ argv: [] });
+
+        const invalidMessages = getState().content.configErrorMessages.filter(
+          (message) => message.includes("Failed to validate"),
+        );
+        assert.strictEqual(invalidMessages.length, 1);
+        assert.match(
+          first(invalidMessages),
+          /`keymaps.edit` cannot be removed/,
+        );
       });
 
       it("rejects keymap bindings shared with the default config", async () => {
@@ -2281,6 +2569,25 @@ describe("config", () => {
 
       assert.deepStrictEqual(getState().config.pricingPerModel, {
         kept: { inputPerMillion: 1, outputPerMillion: 2 },
+      });
+    });
+
+    it("unsets one mcps entry with null", async () => {
+      testFs._files.set(
+        getLocalConfigPath(),
+        JSON.stringify({
+          ...testConfig,
+          mcps: {
+            kept: { type: "stdio", command: "kept-mcp" },
+            dropped: { type: "stdio", command: "dropped-mcp" },
+          },
+        }),
+      );
+
+      await initState({ argv: ["--mcps", '{"dropped":null}'] });
+
+      assert.deepStrictEqual(getState().config.mcps, {
+        kept: { type: "stdio", command: "kept-mcp" },
       });
     });
 

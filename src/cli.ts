@@ -3,7 +3,7 @@ import * as YAML from "yaml";
 import { getMessageFromError, tryCatch } from "./utils.ts";
 import { processDeps } from "./deps.ts";
 import { assertAtBuildtime } from "./asserts.ts";
-import { ConfigSchema, type Config } from "./schemas.ts";
+import { ConfigSchema, type Config, type ConfigKey } from "./schemas.ts";
 
 export type CliMode = "interactive" | "listen" | "oneshot";
 
@@ -15,7 +15,7 @@ export interface CliOptions {
 
 const configFlagDefs = Object.fromEntries(
   Object.keys(ConfigSchema.shape).map((key) => [key, { type: "string" }]),
-) as Record<keyof Config, { type: "string" }>;
+) as Record<ConfigKey, { type: "string" }>;
 
 const handWrittenFlagDefs = {
   mode: { type: "string" },
@@ -38,7 +38,7 @@ function parseMode(value: string | undefined): CliMode {
   );
 }
 
-function parseFlagToken(key: keyof Config, token: string): unknown {
+function parseFlagToken(key: ConfigKey, token: string): unknown {
   return ConfigSchema.shape[key].safeParse(token).success
     ? token
     : YAML.parse(token);
@@ -53,7 +53,7 @@ function parseConfigFlags(values: Record<string, unknown>): Partial<Config> {
   for (const key of Object.keys(ConfigSchema.shape)) {
     const token = values[key];
     if (typeof token !== "string") continue;
-    flags[key] = parseFlagToken(key as keyof Config, token);
+    flags[key] = parseFlagToken(key as ConfigKey, token);
   }
 
   const result = ConfigSchema.safeParse(flags);

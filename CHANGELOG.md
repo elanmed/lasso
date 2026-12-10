@@ -19,6 +19,7 @@
 - Give the `bat` pager of a view opened at its end the `-R` flag, so `less +G` no longer shows bat's colours as literal `ESC[` codes; bat itself pages with `less -R -K`, and `--pager` replaces that verbatim.
 - Name the API keys instead of holding them: `apiKeyEnv` and `transcriptionApiKeyEnv` are settings holding the environment variable to read, defaulting to `LASSO_API_KEY` and `LASSO_TRANSCRIPTION_API_KEY`, resolved through the usual layers and settable as flags, so a key that already lives under a name of your own needs no copy; the missing-key warning and `/config` name the variable in effect, and no config file, flag or tool argument can carry a key value.
 - **Breaking**: `launch_subagent` loses its top-level `model` and gains one sparse `config` argument — `model` required and drawn from `subagentModels`, any other settings key allowed — whose entries reach the child as `--<key> <value>`, so a subagent runs on another provider's key by naming `apiKeyEnv` while the value stays in the environment it inherits.
+- Let a `null` entry drop an inherited `mcps` server or `keymaps` binding, as `pricingPerModel` and `contextWindowPerModel` already allowed, so a local config can refuse a global one instead of only overriding it; `keymaps.edit` is the one binding that cannot be removed.
 
 ## v0.23.0 - 2026-12-06
 

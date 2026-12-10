@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~11,000 lines of source code, ~25,300 lines of tests
+- **Minimal**: ~10,900 lines of source code, ~25,600 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -117,6 +117,8 @@ contextWindowPerModel:
 ```
 
 The resulting `promptPrefix` is `lasso> `, while the context window map keeps `model-b` and updates `model-a` to `120000`.
+
+Inside an **Extend** map — `mcps`, `keymaps`, `pricingPerModel` and `contextWindowPerModel` — a `null` entry removes the inherited one instead of merging with it, so a local config can drop a global MCP server or unbind a keymap. `keymaps.edit` is the one binding that cannot be removed.
 
 ### MCP Servers
 

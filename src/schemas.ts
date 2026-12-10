@@ -89,7 +89,11 @@ const DefaultedPricingPerModelSchema = z.record(z.string(), ModelPricingSchema);
 
 const DefaultedContextWindowPerModelSchema = z.record(z.string(), z.number());
 
-const KeymapsSchema = z.record(z.string(), KeySchema);
+const KeymapsSchema = z
+  .record(z.string(), KeySchema.nullable())
+  .refine((keymaps) => keymaps["edit"] !== null, {
+    message: "`keymaps.edit` cannot be removed",
+  });
 
 const DefaultedKeymapsSchema = z
   .object({ edit: KeySchema })
@@ -174,7 +178,9 @@ const McpSchema = z.discriminatedUnion("type", [
   }),
 ]);
 
-const McpsSchema = z.record(z.string(), McpSchema);
+const McpsSchema = z.record(z.string(), McpSchema.nullable());
+
+const DefaultedMcpsSchema = z.record(z.string(), McpSchema);
 
 export type Mcp = z.infer<typeof McpSchema>;
 
@@ -209,6 +215,8 @@ export const ConfigSchema = z.strictObject({
 
 export type Config = z.infer<typeof ConfigSchema>;
 
+export type ConfigKey = keyof Config;
+
 export const DefaultedConfigSchema = z.strictObject({
   model: ModelSchema,
   baseURL: BaseURLSchema.optional(),
@@ -234,7 +242,7 @@ export const DefaultedConfigSchema = z.strictObject({
   suppressToolEditDiffs: SuppressToolEditDiffsSchema,
   messageQueueDelimiter: MessageQueueDelimiterSchema,
   reasoning: ReasoningSchema,
-  mcps: McpsSchema,
+  mcps: DefaultedMcpsSchema,
   usageLimit: UsageLimitSchema.optional(),
 });
 

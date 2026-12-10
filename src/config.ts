@@ -21,6 +21,8 @@ import {
   defaultConfig,
   isSameKey,
   type Config,
+  type ConfigKey,
+  type DefaultedConfig,
 } from "./schemas.ts";
 import { print, printNewline } from "./printing.ts";
 import { parseCliArgs } from "./cli.ts";
@@ -210,6 +212,156 @@ export function printMissingConfigErrors() {
   return true;
 }
 
+type LayerMapKey =
+  "keymaps" | "mcps" | "pricingPerModel" | "contextWindowPerModel";
+
+type LayerMapValue<K extends LayerMapKey> = NonNullable<
+  NonNullable<Config[K]>[string]
+>;
+
+function configLayers({
+  globalConfig,
+  localConfig,
+  cliConfig,
+}: {
+  globalConfig: Partial<Config>;
+  localConfig: Partial<Config>;
+  cliConfig: Partial<Config>;
+}) {
+  const get = <K extends ConfigKey>(key: K) =>
+    cliConfig[key] ?? localConfig[key] ?? globalConfig[key];
+
+  const merge = <K extends LayerMapKey>(key: K) =>
+    filterNulls({
+      ...defaultConfig[key],
+      ...globalConfig[key],
+      ...localConfig[key],
+      ...cliConfig[key],
+    } as Record<string, LayerMapValue<K> | null>);
+
+  return {
+    get,
+    getOrDefault: <K extends ConfigKey>(key: K) =>
+      get(key) ?? defaultConfig[key],
+    merge,
+  };
+}
+
+export interface ResolvedConfig {
+  config: DefaultedConfig;
+  errors: string[];
+  warnings: string[];
+  includeConfigInitMessage: boolean;
+}
+
+function findKeymapCollisions(keymaps: DefaultedConfig["keymaps"]) {
+  const collisions: string[] = [];
+  const keyedCommands = Object.entries(keymaps);
+  for (const [i, [commandA, keymapA]] of keyedCommands.entries()) {
+    for (const [commandB, keymapB] of keyedCommands.slice(i + 1)) {
+      if (!isSameKey(keymapA, keymapB)) continue;
+      collisions.push(
+        `\`keymaps\` must be unique: \`${commandA}\` and \`${commandB}\` are both bound to \`${stringify(keymapA, { space: 2 })}\``,
+      );
+    }
+  }
+  return collisions;
+}
+
+export function resolveConfig({
+  globalConfig,
+  localConfig,
+  cliConfig,
+}: {
+  globalConfig: Partial<Config>;
+  localConfig: Partial<Config>;
+  cliConfig: Partial<Config>;
+}): ResolvedConfig {
+  const layers = configLayers({ globalConfig, localConfig, cliConfig });
+  const errors: string[] = [];
+  const warnings: string[] = [];
+
+  const model = layers.getOrDefault("model");
+  const sdkProvider = layers.getOrDefault("sdkProvider");
+  const baseURL = layers.get("baseURL");
+  const apiKeyEnv = layers.getOrDefault("apiKeyEnv");
+  const pricingPerModel = layers.merge("pricingPerModel");
+  const contextWindowPerModel = layers.merge("contextWindowPerModel");
+  const keymaps = layers.merge("keymaps") as DefaultedConfig["keymaps"];
+  const usageLimit = layers.get("usageLimit");
+  const subagentModels = layers.getOrDefault("subagentModels");
+
+  if (baseURL === undefined && sdkProvider === "openai-compatible") {
+    errors.push(
+      `A \`baseURL\` is required when \`sdkProvider\` is \`openai-compatible\``,
+    );
+  }
+
+  errors.push(...findKeymapCollisions(keymaps));
+
+  if (usageLimit !== undefined && pricingPerModel[model] === undefined) {
+    warnings.push(
+      `Usage limit is disabled because there is no \`pricingPerModel\` entry for the current model \`${model}\``,
+    );
+  }
+
+  if (contextWindowPerModel[model] === undefined) {
+    warnings.push(
+      `A default context window of 128,000 tokens is used because there is no \`contextWindowPerModel\` entry for the current model \`${model}\``,
+    );
+  }
+
+  let includeConfigInitMessage = false;
+  if (sdkProvider === MISSING) {
+    includeConfigInitMessage = true;
+    errors.push(
+      "Set `sdkProvider` in your config file (`openai-compatible` or `anthropic`)",
+    );
+  }
+
+  if (model === MISSING) {
+    includeConfigInitMessage = true;
+    errors.push("Set `model` in your config file");
+  }
+
+  if (processDeps.env.get(apiKeyEnv) === undefined) {
+    errors.push(
+      `Set the \`${apiKeyEnv}\` environment variable, e.g. \`export ${apiKeyEnv}=...\``,
+    );
+  }
+
+  const config: DefaultedConfig = {
+    model,
+    baseURL,
+    sdkProvider,
+    apiKeyEnv,
+    transcriptionSdkProvider: layers.getOrDefault("transcriptionSdkProvider"),
+    transcriptionApiKeyEnv: layers.getOrDefault("transcriptionApiKeyEnv"),
+    transcriptionModel: layers.getOrDefault("transcriptionModel"),
+    transcriptionBaseURL: layers.get("transcriptionBaseURL"),
+    gateway: layers.getOrDefault("gateway"),
+    pricingPerModel,
+    contextWindowPerModel,
+    keymaps,
+    customSlashCommandDirs: layers.getOrDefault("customSlashCommandDirs"),
+    customSkillDirs: layers.getOrDefault("customSkillDirs"),
+    subagentModels: subagentModels.length === 0 ? [model] : subagentModels,
+    loadingStateFrameDuration: layers.getOrDefault("loadingStateFrameDuration"),
+    loadingStateFrames: layers.getOrDefault("loadingStateFrames"),
+    promptPrefix: layers.getOrDefault("promptPrefix"),
+    suppressConfigWarnings: layers.getOrDefault("suppressConfigWarnings"),
+    asciiOnly: layers.getOrDefault("asciiOnly"),
+    suppressStartupDurations: layers.getOrDefault("suppressStartupDurations"),
+    suppressToolEditDiffs: layers.getOrDefault("suppressToolEditDiffs"),
+    messageQueueDelimiter: layers.getOrDefault("messageQueueDelimiter"),
+    reasoning: layers.getOrDefault("reasoning"),
+    mcps: layers.merge("mcps"),
+    usageLimit,
+  };
+
+  return { config, errors, warnings, includeConfigInitMessage };
+}
+
 function filterNulls<T>(entries: Record<string, T | null>): Record<string, T> {
   const filtered: Record<string, T> = {};
   for (const [key, value] of Object.entries(entries)) {
@@ -228,228 +380,17 @@ export function initStateFromConfig({
   globalConfig: Partial<Config>;
   cliConfig: Partial<Config>;
 }) {
-  const defaultedModel =
-    cliConfig.model ??
-    localConfig.model ??
-    globalConfig.model ??
-    defaultConfig.model;
+  const resolved = resolveConfig({ globalConfig, localConfig, cliConfig });
 
-  const defaultedSdkProvider =
-    cliConfig.sdkProvider ??
-    localConfig.sdkProvider ??
-    globalConfig.sdkProvider ??
-    defaultConfig.sdkProvider;
-  const defaultedGateway =
-    cliConfig.gateway ??
-    localConfig.gateway ??
-    globalConfig.gateway ??
-    defaultConfig.gateway;
-  const defaultedBaseURL =
-    cliConfig.baseURL ?? localConfig.baseURL ?? globalConfig.baseURL;
+  actions.config.setConfig(resolved.config);
 
-  const defaultedApiKeyEnv =
-    cliConfig.apiKeyEnv ??
-    localConfig.apiKeyEnv ??
-    globalConfig.apiKeyEnv ??
-    defaultConfig.apiKeyEnv;
-
-  const defaultedTranscriptionSdkProvider =
-    cliConfig.transcriptionSdkProvider ??
-    localConfig.transcriptionSdkProvider ??
-    globalConfig.transcriptionSdkProvider ??
-    defaultConfig.transcriptionSdkProvider;
-  const defaultedTranscriptionModel =
-    cliConfig.transcriptionModel ??
-    localConfig.transcriptionModel ??
-    globalConfig.transcriptionModel ??
-    defaultConfig.transcriptionModel;
-  const defaultedTranscriptionBaseURL =
-    cliConfig.transcriptionBaseURL ??
-    localConfig.transcriptionBaseURL ??
-    globalConfig.transcriptionBaseURL;
-  const defaultedTranscriptionApiKeyEnv =
-    cliConfig.transcriptionApiKeyEnv ??
-    localConfig.transcriptionApiKeyEnv ??
-    globalConfig.transcriptionApiKeyEnv ??
-    defaultConfig.transcriptionApiKeyEnv;
-
-  if (
-    defaultedBaseURL === undefined &&
-    defaultedSdkProvider === "openai-compatible"
-  ) {
-    actions.content.appendConfigErrorMessage(
-      `A \`baseURL\` is required when \`sdkProvider\` is \`openai-compatible\``,
-    );
-  }
-
-  actions.config.setModel(defaultedModel);
-  if (defaultedBaseURL !== undefined)
-    actions.config.setBaseURL(defaultedBaseURL);
-  actions.config.setSdkProvider(defaultedSdkProvider);
-  actions.config.setApiKeyEnv(defaultedApiKeyEnv);
-  actions.config.setGateway(defaultedGateway);
-  if (defaultedTranscriptionSdkProvider !== undefined) {
-    actions.config.setTranscriptionSdkProvider(
-      defaultedTranscriptionSdkProvider,
-    );
-  }
-  if (defaultedTranscriptionModel !== undefined) {
-    actions.config.setTranscriptionModel(defaultedTranscriptionModel);
-  }
-  if (defaultedTranscriptionBaseURL !== undefined) {
-    actions.config.setTranscriptionBaseURL(defaultedTranscriptionBaseURL);
-  }
-  actions.config.setTranscriptionApiKeyEnv(defaultedTranscriptionApiKeyEnv);
-
-  const defaultedPricingPerModel = filterNulls({
-    ...defaultConfig.pricingPerModel,
-    ...globalConfig.pricingPerModel,
-    ...localConfig.pricingPerModel,
-    ...cliConfig.pricingPerModel,
+  actions.content.appendConfigMessages({
+    errors: resolved.errors,
+    warnings: resolved.warnings,
   });
-  actions.config.setPricingPerModel(defaultedPricingPerModel);
-  const defaultedContextWindowPerModel = filterNulls({
-    ...defaultConfig.contextWindowPerModel,
-    ...globalConfig.contextWindowPerModel,
-    ...localConfig.contextWindowPerModel,
-    ...cliConfig.contextWindowPerModel,
-  });
-  actions.config.setContextWindowPerModel(defaultedContextWindowPerModel);
-  actions.config.setCustomSlashCommandDirs(
-    cliConfig.customSlashCommandDirs ??
-      localConfig.customSlashCommandDirs ??
-      globalConfig.customSlashCommandDirs ??
-      defaultConfig.customSlashCommandDirs,
+  actions.content.setIncludeConfigInitMessage(
+    resolved.includeConfigInitMessage,
   );
-  actions.config.setCustomSkillDirs(
-    cliConfig.customSkillDirs ??
-      localConfig.customSkillDirs ??
-      globalConfig.customSkillDirs ??
-      defaultConfig.customSkillDirs,
-  );
-  actions.config.setSubagentModels(
-    cliConfig.subagentModels ??
-      localConfig.subagentModels ??
-      globalConfig.subagentModels ??
-      defaultConfig.subagentModels,
-  );
-  if (getState().config.subagentModels.length === 0) {
-    actions.config.setSubagentModels([getState().config.model]);
-  }
-
-  const defaultedKeymaps = {
-    ...defaultConfig.keymaps,
-    ...globalConfig.keymaps,
-    ...localConfig.keymaps,
-    ...cliConfig.keymaps,
-  };
-  const keyedCommands = Object.entries(defaultedKeymaps);
-  for (const [i, [commandA, keymapA]] of keyedCommands.entries()) {
-    for (const [commandB, keymapB] of keyedCommands.slice(i + 1)) {
-      if (!isSameKey(keymapA, keymapB)) continue;
-      actions.content.appendConfigErrorMessage(
-        `\`keymaps\` must be unique: \`${commandA}\` and \`${commandB}\` are both bound to \`${stringify(keymapA, { space: 2 })}\``,
-      );
-    }
-  }
-
-  actions.config.setKeymaps(defaultedKeymaps);
-  actions.config.setLoadingStateFrames(
-    cliConfig.loadingStateFrames ??
-      localConfig.loadingStateFrames ??
-      globalConfig.loadingStateFrames ??
-      defaultConfig.loadingStateFrames,
-  );
-  actions.config.setLoadingStateFrameDuration(
-    cliConfig.loadingStateFrameDuration ??
-      localConfig.loadingStateFrameDuration ??
-      globalConfig.loadingStateFrameDuration ??
-      defaultConfig.loadingStateFrameDuration,
-  );
-  actions.config.setPromptPrefix(
-    cliConfig.promptPrefix ??
-      localConfig.promptPrefix ??
-      globalConfig.promptPrefix ??
-      defaultConfig.promptPrefix,
-  );
-  actions.config.setSuppressConfigWarnings(
-    cliConfig.suppressConfigWarnings ??
-      localConfig.suppressConfigWarnings ??
-      globalConfig.suppressConfigWarnings ??
-      defaultConfig.suppressConfigWarnings,
-  );
-  actions.config.setSuppressToolEditDiffs(
-    cliConfig.suppressToolEditDiffs ??
-      localConfig.suppressToolEditDiffs ??
-      globalConfig.suppressToolEditDiffs ??
-      defaultConfig.suppressToolEditDiffs,
-  );
-  actions.config.setAsciiOnly(
-    cliConfig.asciiOnly ??
-      localConfig.asciiOnly ??
-      globalConfig.asciiOnly ??
-      defaultConfig.asciiOnly,
-  );
-  actions.config.setMessageQueueDelimiter(
-    cliConfig.messageQueueDelimiter ??
-      localConfig.messageQueueDelimiter ??
-      globalConfig.messageQueueDelimiter ??
-      defaultConfig.messageQueueDelimiter,
-  );
-  actions.config.setReasoning(
-    cliConfig.reasoning ??
-      localConfig.reasoning ??
-      globalConfig.reasoning ??
-      defaultConfig.reasoning,
-  );
-  const defaultedMcps = {
-    ...defaultConfig.mcps,
-    ...globalConfig.mcps,
-    ...localConfig.mcps,
-    ...cliConfig.mcps,
-  };
-  actions.config.setMcps(defaultedMcps);
-
-  const defaultedUsageLimit =
-    cliConfig.usageLimit ?? localConfig.usageLimit ?? globalConfig.usageLimit;
-
-  if (
-    defaultedUsageLimit !== undefined &&
-    defaultedPricingPerModel[defaultedModel] === undefined
-  ) {
-    actions.content.appendConfigWarningMessage(
-      `Usage limit is disabled because there is no \`pricingPerModel\` entry for the current model \`${defaultedModel}\``,
-    );
-  }
-
-  if (defaultedContextWindowPerModel[defaultedModel] === undefined) {
-    actions.content.appendConfigWarningMessage(
-      `A default context window of 128,000 tokens is used because there is no \`contextWindowPerModel\` entry for the current model \`${defaultedModel}\``,
-    );
-  }
-
-  actions.config.setUsageLimit(defaultedUsageLimit);
-
-  let includeConfigCommand = false;
-  if (getState().config.sdkProvider === MISSING) {
-    includeConfigCommand = true;
-    actions.content.appendConfigErrorMessage(
-      "Set `sdkProvider` in your config file (`openai-compatible` or `anthropic`)",
-    );
-  }
-
-  if (getState().config.model === MISSING) {
-    includeConfigCommand = true;
-    actions.content.appendConfigErrorMessage("Set `model` in your config file");
-  }
-  actions.content.setIncludeConfigInitMessage(includeConfigCommand);
-
-  const apiKeyEnv = getState().config.apiKeyEnv;
-  if (processDeps.env.get(apiKeyEnv) === undefined) {
-    actions.content.appendConfigErrorMessage(
-      `Set the \`${apiKeyEnv}\` environment variable, e.g. \`export ${apiKeyEnv}=...\``,
-    );
-  }
 }
 
 function getCliConfig(argv: string[]): Partial<Config> {
@@ -476,11 +417,9 @@ export async function initStateFirst({ argv }: { argv: string[] }) {
 
   const cliConfig = getCliConfig(argv);
 
+  const layers = configLayers({ globalConfig, localConfig, cliConfig });
   actions.config.setSuppressStartupDurations(
-    cliConfig.suppressStartupDurations ??
-      localConfig.suppressStartupDurations ??
-      globalConfig.suppressStartupDurations ??
-      defaultConfig.suppressStartupDurations,
+    layers.getOrDefault("suppressStartupDurations"),
   );
 
   return { globalConfig, localConfig, cliConfig };
