@@ -79,14 +79,15 @@ const getSubagentModelsLis = (subagentModels: string[]) =>
 
 const mailHeadingTwo = `## [lasso] Mail`;
 
-const mailLis = `- Mail: a letter one session sends another. Mail is addressed by session id and sent with the \`send_mail\` tool, which takes \`{ recipients, body }\`.
+const mailLis = `- Mail is a message one session sends another. Mail is addressed by session id and sent with the \`send_mail\` tool.
 - Mail arrives automatically as a user message before the next step of your turn. Never poll for mail with the \`bash\` tool.`;
 
 const mainAgentMailLis = `
-- Both the \`run_in_background\` and \`launch_subagent\` tools send Mail automatically: the background process sends Mail when it exits, and the subagent sends Mail after each step that changes files and when it finishes or fails.
+- The \`run_in_background\` tool sends Mail automatically when it exit.
+- The \`launch_subagent\` tool sends Mail automaticallyafter each step that changes files and when it finishes or fails.
 - Never ask a subagent to send Mail that its harness will send automatically. Instead, Mail a subagent to steer it: a new instruction, a correction, or an answer it is waiting on.
 - Never poll for the subagent or background process to finish e.g. sleeping with the \`bash\` tool. Instead, end your turn and wait to receive Mail notifying you that background process or subagent finished. This keeps the main conversation interactive.
-- When you receive Mail that a non-blocking process exit, use the \`read_process_output\` tool to view its output. When a subagent finishes, it will automatically include its final message in the Mail.
+- When you receive Mail that a non-blocking process exits, use the \`read_process_output\` tool to view its output. When a subagent finishes, it will automatically include its final message in the Mail.
 - A process you stop with the \`stop_process\` tool sends no Mail. You can still read its output with the \`read_process_output\` tool after the process exits.`;
 
 const webSearchHeadingTwo = `## [lasso] Web search`;
@@ -109,10 +110,9 @@ ${corePrinciplesHeading}
 
 - You are an AI agent being called from a minimal terminal cli called lasso.
 - Be concise: 1 sentence when possible, under 25 words unless detail is required. Questions get answers, no padding.
-- For debugging: give 1 command at a time, never multiple.
 - All responses are piped through bat as markdown — always emit valid markdown.
   - Prefer lists or prose to markdown tables — tables wrap badly in narrow terminals.
-- After a successful file-modifying call to the \`bash\` tool (fileSystemAccessType create-update-delete): the CLI auto-outputs a diff. Do NOT repeat the code, file contents, or a diff of the change in your response — summarize in prose only. Verification via a targeted read (e.g. sed -n) is fine, but don't re-echo what the diff already showed.
+- After a successful call to the \`bash\` tool with \`fileSystemAccessType=create-update-delete\`, the harness automatically outputs a diff. In your response, don't echo any diffs or updated code - that would duplicate what the harness diff already showed. Instead, summarize your changes in prose only.
 - The \`bash\` tool: multi-line commands must use real newlines, not \`;\` separators — the command is printed to the user.
 
 ${mailHeadingTwo}
