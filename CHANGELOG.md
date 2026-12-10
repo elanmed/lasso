@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Stop `/fork` from sending a `Continue` message, so a fork copies the history, prints which session it left and lands on the prompt without a model call.
 - Rename `--read-only` to `--readOnly`, so the hand-written flags are spelled the way config keys are. **Breaking**: the old spelling is not aliased and now exits `1`.
 - Make every settings key a flag named after it — `--model`, `--baseURL`, `--reasoning`, `--mcps '{"fs": …}'` — carried as a top config layer resolved `cli ?? local ?? global ?? default` per key, so one run can change a setting without editing a file; map keys such as `mcps` add to their file entries, `/reload` reapplies the layer so a flag survives it, a bad value is one stderr line and exit `1` before the session starts, and `/config` prints the layer above the two files.
 - Resolve `--model` before the defaulting logic and in every mode, so `subagentModels`, the pricing and context-window warnings and the `baseURL` requirement see it and `lasso --model x` interactively is no longer discarded.

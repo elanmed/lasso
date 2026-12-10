@@ -274,16 +274,8 @@ export const slashCommandDescriptors = {
         return null;
       }
 
-      const inputFromCommand = fork(args);
-      if (inputFromCommand !== null) {
-        appendConversation({
-          messages: [],
-          transcript: [
-            { message: inputFromCommand, role: "user", timestamp: Date.now() },
-          ],
-        });
-      }
-      return inputFromCommand;
+      fork(args);
+      return null;
     },
     onKeypress: ({ rl }) => {
       typeCommandIfQuestionPending(rl, "fork");
@@ -854,7 +846,7 @@ export function fork(args: string) {
 
   if (args === "" || parts.length !== 1) {
     print.error("Usage: /fork [session id or index]");
-    return null;
+    return false;
   }
   const sessionIdOrIdx = parts[0];
   assertAtBuildtime(sessionIdOrIdx !== undefined);
@@ -875,9 +867,9 @@ export function fork(args: string) {
       print.infoSubtle(
         `${getState().session.sessionId}, left ${leftSessionId}`,
       );
-      return "Continue";
+      return true;
     }
-    return null;
+    return false;
   }
 
   errorWithSpacing(() => {
@@ -885,7 +877,7 @@ export function fork(args: string) {
       `No conversation found with session id or index: ${sessionIdOrIdx}`,
     );
   });
-  return null;
+  return false;
 }
 
 export function printSessionId() {

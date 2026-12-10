@@ -1941,7 +1941,7 @@ second
     it("prints a usage error when no session is named", () => {
       const result = fork("");
 
-      assert.strictEqual(result, null);
+      assert.strictEqual(result, false);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Usage: /fork [session id or index]${RESET}\n`,
       ]);
@@ -1950,7 +1950,7 @@ second
     it("prints a usage error when too many parts are provided", () => {
       const result = fork("saved-session extra");
 
-      assert.strictEqual(result, null);
+      assert.strictEqual(result, false);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ Usage: /fork [session id or index]${RESET}\n`,
       ]);
@@ -1959,14 +1959,14 @@ second
     it("prints an error when no session is saved", () => {
       const result = fork("saved-session");
 
-      assert.strictEqual(result, null);
+      assert.strictEqual(result, false);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ No conversation found with session id or index: saved-session${RESET}\n`,
         "\n",
       ]);
     });
 
-    it("forks the session with the matching id and returns continue", () => {
+    it("forks the session with the matching id", () => {
       mockSessionId("forked-session");
       actions.conversation.setMessages([{ role: "user", content: "old" }]);
       addSavedSession("saved-session", 1234567890000, {
@@ -1979,7 +1979,7 @@ second
 
       const result = fork("saved-session");
 
-      assert.strictEqual(result, "Continue");
+      assert.strictEqual(result, true);
       assert.strictEqual(getState().session.sessionId, "forked-session");
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, [
@@ -2014,7 +2014,7 @@ second
 
       const result = fork("0");
 
-      assert.strictEqual(result, "Continue");
+      assert.strictEqual(result, true);
       assert.deepStrictEqual(getState().conversation.messages, [
         { role: "user", content: "newer" },
       ]);
@@ -2040,7 +2040,7 @@ second
 
       const result = fork("0");
 
-      assert.strictEqual(result, "Continue");
+      assert.strictEqual(result, true);
       assert.deepStrictEqual(getState().conversation.messages, [
         { role: "user", content: "cached session" },
       ]);
@@ -2062,8 +2062,8 @@ second
       mockSessionId("second-fork");
       const second = fork("first-fork");
 
-      assert.strictEqual(first, "Continue");
-      assert.strictEqual(second, "Continue");
+      assert.strictEqual(first, true);
+      assert.strictEqual(second, true);
       assert.strictEqual(getState().session.sessionId, "second-fork");
       assert.deepStrictEqual(loadSessionHistory("second-fork"), {
         messages: [{ role: "user", content: "hello" }],
@@ -2086,7 +2086,7 @@ second
 
       const result = fork("1234567890000");
 
-      assert.strictEqual(result, null);
+      assert.strictEqual(result, false);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ No conversation found with session id or index: 1234567890000${RESET}\n`,
         "\n",
@@ -2099,19 +2099,19 @@ second
 
       const result = fork("saved-session");
 
-      assert.strictEqual(result, null);
+      assert.strictEqual(result, false);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ No conversation found with session id or index: saved-session${RESET}\n`,
         "\n",
       ]);
     });
 
-    it("prints an error and returns null when the session has no saved rows", () => {
+    it("prints an error and returns false when the session has no saved rows", () => {
       addSavedSessionInfo("saved-session", 1234567890000);
 
       const result = fork("saved-session");
 
-      assert.strictEqual(result, null);
+      assert.strictEqual(result, false);
       assert.deepStrictEqual(getWrites(), [
         `${RED}‼ No conversation found with session id: saved-session${RESET}\n`,
         "\n",
@@ -5703,10 +5703,12 @@ reasoning: high`,
           transcript: [],
         });
         const result = await resolveSlashCommand("/fork saved-session");
-        assert.strictEqual(result, "Continue");
-        assert.deepStrictEqual(getState().conversation.transcript, [
-          { timestamp: 0, role: "user", message: "Continue" },
+        assert.strictEqual(result, null);
+        assert.strictEqual(getState().session.sessionId, "forked-session");
+        assert.deepStrictEqual(getState().conversation.messages, [
+          { role: "user", content: "hello" },
         ]);
+        assert.deepStrictEqual(getState().conversation.transcript, []);
       });
 
       it("prints the session id on /id", async () => {
