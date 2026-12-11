@@ -1,6 +1,6 @@
 # A subagent closes itself after ten idle minutes
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 A **Subagent** that waits ten minutes for **Mail** that never arrives stops waiting. It exits with code `124`, and its parent reads `Subagent <id> (pid N) closed after 10 idle minutes with no mail.` where a child that completed its task sends `exited with code 0`. Nothing reaps it from outside: the child owns the clock and the decision.
 
@@ -39,7 +39,7 @@ Both carry the number, because a parent that has not been told the timeout exist
 
 ## Where the code goes
 
-- `src/inbox.ts` — `MailWaitOutcome` gains `"idleTimeout"`. `waitForMail(sessionId, idleTimeoutMs: number | null)` arms the one-second poller as it does today and, when `idleTimeoutMs` is not `null`, one `setTimeout`; whichever settles first resolves the promise, and `stop()` clears both so nothing can fire after the wait is over. `waitForMailBatch(sessionId, idleTimeoutMs)` passes it through. The argument is required and `null` means never, so no caller inherits a hidden default.
+- `src/inbox.ts` — `MailWaitOutcome` gains `"idleTimeout"`. `waitForMail({ sessionId, idleTimeoutMs })` (`idleTimeoutMs: number | null`) arms the one-second poller as it does today and, when `idleTimeoutMs` is not `null`, one `setTimeout`; whichever settles first resolves the promise, and `stop()` clears both so nothing can fire after the wait is over. `waitForMailBatch({ sessionId, idleTimeoutMs })` passes it through. The argument is required and `null` means never, so no caller inherits a hidden default.
 - `src/headless.ts` — `runMailLoop` reads `getParentSessionId() === null ? null : SUBAGENT_IDLE_TIMEOUT_MS` immediately before each `waitForMailBatch`, which is what restarts the clock at a turn's end. `"storageFailed"` keeps exiting `1`; `"idleTimeout"` exits through the existing `exit({ code, isTyped: false })` so the Session is released and every MCP server is closed like any other departure.
 - `src/supervisor.ts` — `export const SUBAGENT_IDLE_EXIT_CODE = 124;` beside `ProcessKind` and `STOP_GRACE_MS`. The module already owns how a supervised process ends, and it is the module `mail.ts` imports `EndedProcess` from, so the wording can read the code without adding an import or a cycle.
 

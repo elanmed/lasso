@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~10,900 lines of source code, ~25,600 lines of tests
+- **Minimal**: ~11,000 lines of source code, ~25,800 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -318,7 +318,7 @@ echo "list the TODO comments" | lasso --mode oneshot > todos.txt
 
 stderr carries warnings and errors only; tool prints, diffs, and loading states are suppressed. The exit code is `0` when the turn produced an answer and `1` when it did not.
 
-**`listen`** runs the task, then stays alive so other sessions can reach it by mail. It polls its inbox every second and each batch of new mail becomes one turn. Nothing reaches stdout: its answers travel as Mail instead.
+**`listen`** runs the task, then stays alive so other sessions can reach it by mail. It polls its inbox every second and each batch of new mail becomes one turn. Nothing reaches stdout: its answers travel as Mail instead. A subagent runs in `listen` mode too, and closes itself with exit code `124` after ten minutes with no mail; a `--mode listen` session a human started never expires.
 
 ## AGENTS.md Context
 

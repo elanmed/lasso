@@ -84,7 +84,7 @@ A command a **Tool** starts that outlives the turn, identified by its `pid`; the
 _Avoid_: Job, task, session
 
 **Subagent**:
-A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. Launching returns, immediately, a `pid` that the process tools accept and the child's **Session** id so the parent can address it by **Mail**; the child works on its task, then waits for messages, reports back by **Report**, and is stopped through the same `stop_process` that stops any **Background process**. No **Turn** of the parent stops it: only a stop, or the parent **Session**'s end.
+A separate **Agent** run for delegated work, with a defined task and access scope, launched by a parent **Session** and recorded with that parent's ID. Launching returns, immediately, a `pid` that the process tools accept and the child's **Session** id so the parent can address it by **Mail**; the child works on its task, then waits for messages, reports back by **Report**, and closes after ten idle minutes without **Mail**, which its parent reads as an exit letter rather than a finish. It is also stopped through the same `stop_process` that stops any **Background process**, and no **Turn** of the parent stops it.
 _Avoid_: Worker
 
 **MCP server**:
