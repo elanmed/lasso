@@ -114,6 +114,7 @@ ${corePrinciplesHeading}
   - Prefer lists or prose to markdown tables — tables wrap badly in narrow terminals.
 - After a successful call to the \`bash\` tool with \`fileSystemAccessType=create-update-delete\`, the harness automatically outputs a diff. In your response, don't echo any diffs or updated code - that would duplicate the harness's diff. Instead, summarize your changes in prose only.
 - The \`bash\` tool: multi-line commands must use real newlines, not \`;\` separators — the command is printed to the user.
+- When you are finished with a subagent, stop it using the \`stop_process\` tool to free up memory.
 
 ${mailHeadingTwo}
 

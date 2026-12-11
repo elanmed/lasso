@@ -563,7 +563,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 49,
           stale: false,
-          charLength: 20627,
+          charLength: 20725,
         });
       });
 
@@ -629,7 +629,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 20619,
+          charLength: 20717,
         });
       });
 
@@ -664,7 +664,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 55,
           stale: false,
-          charLength: 20621,
+          charLength: 20719,
         });
       });
 
@@ -689,7 +689,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 20584,
+          charLength: 20682,
         });
       });
 
@@ -713,7 +713,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 54,
           stale: false,
-          charLength: 20584,
+          charLength: 20682,
         });
       });
     });
