@@ -283,7 +283,37 @@ describe("formatProcessExitBody", () => {
 });
 
 describe("formatSubagentExitBody", () => {
-  it("names the child session id, its pid and the exit code", () => {
+  it("names the idle close when the child waited ten idle minutes", () => {
+    assert.strictEqual(
+      formatSubagentExitBody("ab12cd", {
+        pid: 12_345,
+        kind: "subagent",
+        command: "node child.js",
+        exitCode: 124,
+        signal: null,
+        stdout: "",
+        stderr: "",
+      }),
+      "Subagent ab12cd (pid 12345) closed after 10 idle minutes with no mail.",
+    );
+  });
+
+  it("names the child session id, its pid and a zero exit code", () => {
+    assert.strictEqual(
+      formatSubagentExitBody("ab12cd", {
+        pid: 12_345,
+        kind: "subagent",
+        command: "node child.js",
+        exitCode: 0,
+        signal: null,
+        stdout: "",
+        stderr: "",
+      }),
+      "Subagent ab12cd (pid 12345) exited with code 0.",
+    );
+  });
+
+  it("names the child session id, its pid and a failing exit code", () => {
     assert.strictEqual(
       formatSubagentExitBody("ab12cd", {
         pid: 12_345,
@@ -295,6 +325,21 @@ describe("formatSubagentExitBody", () => {
         stderr: "",
       }),
       "Subagent ab12cd (pid 12345) exited with code 1.",
+    );
+  });
+
+  it("names the signal when a signal ended the child", () => {
+    assert.strictEqual(
+      formatSubagentExitBody("ab12cd", {
+        pid: 12_345,
+        kind: "subagent",
+        command: "node child.js",
+        exitCode: null,
+        signal: "SIGKILL",
+        stdout: "",
+        stderr: "",
+      }),
+      "Subagent ab12cd (pid 12345) was killed by signal SIGKILL.",
     );
   });
 });

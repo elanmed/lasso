@@ -1,6 +1,6 @@
 import { getState } from "./state.ts";
 import { getParentSessionId } from "./sessions.ts";
-import type { EndedProcess } from "./supervisor.ts";
+import { SUBAGENT_IDLE_EXIT_CODE, type EndedProcess } from "./supervisor.ts";
 import { deleteExpiredMail, insertMail, listSessionMail } from "./storage.ts";
 import { getMessageFromError } from "./utils.ts";
 
@@ -87,7 +87,11 @@ export function formatProcessExitBody(ended: EndedProcess) {
 }
 
 export function formatSubagentExitBody(sessionId: string, ended: EndedProcess) {
-  return `Subagent ${sessionId} (pid ${String(ended.pid)}) ${describeExit(ended)}.`;
+  const head = `Subagent ${sessionId} (pid ${String(ended.pid)})`;
+  if (ended.exitCode === SUBAGENT_IDLE_EXIT_CODE) {
+    return `${head} closed after 10 idle minutes with no mail.`;
+  }
+  return `${head} ${describeExit(ended)}.`;
 }
 
 export function reportChangedFiles(filePaths: string[]) {
