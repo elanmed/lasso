@@ -27,6 +27,8 @@ const STOP_GRACE_MS = 5_000;
 
 export type ProcessKind = "command" | "subagent";
 
+export const SUBAGENT_IDLE_EXIT_CODE = 124;
+
 export interface ProcessSummary {
   pid: number;
   command: string;

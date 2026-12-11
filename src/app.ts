@@ -546,7 +546,7 @@ async function resolveReadlineAnswerOrMail({
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
-    const mailWait = waitForMail(sessionId);
+    const mailWait = waitForMail({ sessionId, idleTimeoutMs: null });
     const mailWinner = mailWait.promise.then((outcome) => ({
       type: "mail" as const,
       outcome,

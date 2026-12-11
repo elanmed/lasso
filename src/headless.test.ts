@@ -17,6 +17,7 @@ import {
   mockGenerateTextResults,
   mockProcessExit,
   mockSetInterval,
+  mockSetTimeout,
   mockStderrWrites,
   mockStdoutWrites,
   RED,
@@ -396,6 +397,78 @@ describe("runHeadlessAndExit in listen mode", () => {
 
     assert.deepStrictEqual(getWrites(), []);
     assert.deepStrictEqual(getStderrWrites(), [`${RED}‼ api down${RESET}\n`]);
+    expectSigtermExit();
+  });
+
+  it("exits 124 when a subagent waits ten idle minutes for mail", async () => {
+    mockStdoutWrites();
+    const exitMock = mockProcessExit();
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    mockGenerateTextResults([{ text: "the answer" }]);
+    mockSetInterval();
+    const timeouts = mockSetTimeout();
+
+    runHeadlessAndExit(makeCliOptions({ mode: "listen" })).catch(
+      () => undefined,
+    );
+    await waitUntil(() => timeouts.length === 1);
+
+    const fireTimeout = timeouts[0];
+    assert(fireTimeout !== undefined);
+    fireTimeout();
+    await waitUntil(() => exitMock.mock.callCount() === 1);
+
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [124]);
+  });
+
+  it("never arms the idle clock for a listen session with no parent", async () => {
+    mockStdoutWrites();
+    mockProcessExit();
+    mockGenerateTextResults([{ text: "the answer" }]);
+    const callbacks = mockSetInterval();
+    const timeouts = mockSetTimeout();
+
+    runHeadlessAndExit(makeCliOptions({ mode: "listen" })).catch(
+      () => undefined,
+    );
+    await waitUntil(() => callbacks.length === 2);
+
+    assert.deepStrictEqual(timeouts, []);
+    expectSigtermExit();
+  });
+
+  it("does not arm the idle clock during a turn", async () => {
+    mockStdoutWrites();
+    const exitMock = mockProcessExit();
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    const callbacks = mockSetInterval();
+    const timeouts = mockSetTimeout();
+    const timeoutsWhileWorking: number[] = [];
+    mockGenerateText(async (options: Record<string, unknown>) => {
+      timeoutsWhileWorking.push(timeouts.length);
+      return await completeGenerateTextStep(
+        options,
+        makeGenerateTextResult({ text: "the answer" }),
+      );
+    });
+    sendMail({
+      senderSessionId: "other-session",
+      recipients: ["test-uuid"],
+      body: "how goes it",
+    });
+
+    runHeadlessAndExit(makeCliOptions({ mode: "listen" })).catch(
+      () => undefined,
+    );
+    await waitUntil(() => callbacks.length === 2);
+
+    const poll = callbacks[1];
+    assert(poll !== undefined);
+    poll();
+    await waitUntil(() => timeouts.length === 2);
+
+    assert.deepStrictEqual(timeoutsWhileWorking, [0, 1]);
+    assert.strictEqual(exitMock.mock.callCount(), 0);
     expectSigtermExit();
   });
 });

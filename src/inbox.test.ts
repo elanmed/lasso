@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { stageMail, waitForMailBatch } from "./inbox.ts";
+import { stageMail, waitForMail, waitForMailBatch } from "./inbox.ts";
 import { sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
 import { registerSession } from "./sessions.ts";
@@ -13,6 +13,7 @@ import {
   mockClearInterval,
   mockFailingDatabase,
   mockSetInterval,
+  mockSetTimeout,
   mockStdoutWrites,
   RED,
   RESET,
@@ -142,6 +143,115 @@ Process 4242 "pnpm test" exited with code 0.${RESET}
   });
 });
 
+function mockClearTimeout(callbacks: (() => void)[]) {
+  mock.method(globalThis, "clearTimeout", () => {
+    callbacks.length = 0;
+  });
+}
+
+function sendTestMail(body: string) {
+  sendMail({
+    senderSessionId: "other-session",
+    recipients: ["test-uuid"],
+    body,
+  });
+}
+
+describe("waitForMail", () => {
+  beforeEach(() => {
+    setupTestContext();
+    mock.method(Date, "now", () => 1_000);
+    registerSession("test-uuid");
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("reports mail when mail arrives before the idle timeout", async () => {
+    const intervals = mockSetInterval();
+    const timeouts = mockSetTimeout();
+
+    const wait = waitForMail({
+      sessionId: "test-uuid",
+      idleTimeoutMs: 600_000,
+    });
+    const poll = intervals[0];
+    assert(poll !== undefined);
+    poll();
+    sendTestMail("first");
+    poll();
+
+    assert.strictEqual(await wait.promise, "mail");
+
+    const fireTimeout = timeouts[0];
+    assert(fireTimeout !== undefined);
+    fireTimeout();
+
+    assert.strictEqual(await wait.promise, "mail");
+  });
+
+  it("reports the idle timeout when it fires before mail arrives", async () => {
+    const intervals = mockSetInterval();
+    const timeouts = mockSetTimeout();
+
+    const wait = waitForMail({
+      sessionId: "test-uuid",
+      idleTimeoutMs: 600_000,
+    });
+    const poll = intervals[0];
+    assert(poll !== undefined);
+    poll();
+    const fireTimeout = timeouts[0];
+    assert(fireTimeout !== undefined);
+    fireTimeout();
+    sendTestMail("too late");
+    poll();
+
+    assert.strictEqual(await wait.promise, "idleTimeout");
+  });
+
+  it("waits for mail forever when the idle timeout is null", async () => {
+    const intervals = mockSetInterval();
+    const timeouts = mockSetTimeout();
+
+    const wait = waitForMail({ sessionId: "test-uuid", idleTimeoutMs: null });
+    const poll = intervals[0];
+    assert(poll !== undefined);
+    poll();
+
+    assert.deepStrictEqual(timeouts, []);
+    assert.strictEqual(
+      await Promise.race([wait.promise, Promise.resolve("pending" as const)]),
+      "pending",
+    );
+
+    sendTestMail("first");
+    poll();
+
+    assert.strictEqual(await wait.promise, "mail");
+  });
+
+  it("clears the poller and the idle timeout when stopped", () => {
+    const intervals = mockSetInterval();
+    const timeouts = mockSetTimeout();
+    mockClearInterval(intervals);
+    mockClearTimeout(timeouts);
+
+    const wait = waitForMail({
+      sessionId: "test-uuid",
+      idleTimeoutMs: 600_000,
+    });
+    assert.strictEqual(intervals.length, 1);
+    assert.strictEqual(timeouts.length, 1);
+
+    wait.stop();
+
+    assert.deepStrictEqual(intervals, []);
+    assert.deepStrictEqual(timeouts, []);
+  });
+});
+
 describe("waitForMailBatch", () => {
   beforeEach(() => {
     setupTestContext();
@@ -153,30 +263,47 @@ describe("waitForMailBatch", () => {
     mock.restoreAll();
   });
 
-  it("returns true once mail arrives and stops polling", async () => {
+  it("returns mail once mail arrives and stops polling", async () => {
     const callbacks = mockSetInterval();
     mockClearInterval(callbacks);
 
-    const batch = waitForMailBatch("test-uuid");
+    const batch = waitForMailBatch({
+      sessionId: "test-uuid",
+      idleTimeoutMs: 600_000,
+    });
     const poll = callbacks[0];
     assert(poll !== undefined);
     poll();
-    sendMail({
-      senderSessionId: "other-session",
-      recipients: ["test-uuid"],
-      body: "first",
-    });
+    sendTestMail("first");
     poll();
 
-    assert.strictEqual(await batch, true);
+    assert.strictEqual(await batch, "mail");
     assert.deepStrictEqual(callbacks, []);
+  });
+
+  it("returns the idle timeout when the wait times out", async () => {
+    mockSetInterval();
+    const timeouts = mockSetTimeout();
+
+    const batch = waitForMailBatch({
+      sessionId: "test-uuid",
+      idleTimeoutMs: 600_000,
+    });
+    const fireTimeout = timeouts[0];
+    assert(fireTimeout !== undefined);
+    fireTimeout();
+
+    assert.strictEqual(await batch, "idleTimeout");
   });
 
   it("returns null when the database fails", async () => {
     const callbacks = mockSetInterval();
     mockFailingDatabase();
 
-    const batch = waitForMailBatch("test-uuid");
+    const batch = waitForMailBatch({
+      sessionId: "test-uuid",
+      idleTimeoutMs: null,
+    });
     const poll = callbacks[0];
     assert(poll !== undefined);
     poll();

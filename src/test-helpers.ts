@@ -827,7 +827,7 @@ export function mockFailingDatabase(message = "database is locked") {
 export async function waitUntil(condition: () => boolean) {
   for (let attempt = 0; attempt < 1_000; attempt++) {
     if (condition()) return;
-    await new Promise<void>((resolve) => setTimeout(resolve, 1));
+    await new Promise<void>((resolve) => setImmediate(resolve));
   }
   throw new Error("Condition was never met");
 }

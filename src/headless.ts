@@ -5,10 +5,12 @@ import type { CliOptions } from "./cli.ts";
 import { initState } from "./app.ts";
 import { runTurn } from "./turn.ts";
 import { waitForMailBatch } from "./inbox.ts";
-import { startSession } from "./sessions.ts";
+import { getParentSessionId, startSession } from "./sessions.ts";
 import { exit } from "./exit.ts";
+import { SUBAGENT_IDLE_EXIT_CODE } from "./supervisor.ts";
 
 const SIGTERM_EXIT_CODE = 143;
+const SUBAGENT_IDLE_TIMEOUT_MS = 600_000;
 
 export function applyCliOptions(options: CliOptions) {
   actions.terminal.setIsHeadless(true);
@@ -31,8 +33,13 @@ export async function runMailLoop(): Promise<never> {
 
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
-    const mailArrived = await waitForMailBatch(sessionId);
-    if (mailArrived === null) return await exit({ code: 1, isTyped: false });
+    const isSubagent = getParentSessionId() !== null;
+    const idleTimeoutMs = isSubagent ? SUBAGENT_IDLE_TIMEOUT_MS : null;
+    const outcome = await waitForMailBatch({ sessionId, idleTimeoutMs });
+    if (outcome === null) return await exit({ code: 1, isTyped: false });
+    if (outcome === "idleTimeout") {
+      return await exit({ code: SUBAGENT_IDLE_EXIT_CODE, isTyped: false });
+    }
 
     const answer = await runTurn(null);
     if (answer === null) continue;

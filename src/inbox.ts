@@ -32,10 +32,17 @@ export function stageMail(sessionId: string) {
   return mailText;
 }
 
-export type MailWaitOutcome = "mail" | "storageFailed";
+export type MailWaitOutcome = "mail" | "storageFailed" | "idleTimeout";
 
-export function waitForMail(sessionId: string) {
+export function waitForMail({
+  sessionId,
+  idleTimeoutMs,
+}: {
+  sessionId: string;
+  idleTimeoutMs: number | null;
+}) {
   let timer: ReturnType<typeof setInterval> | undefined;
+  let timeout: ReturnType<typeof setTimeout> | undefined;
   const promise = new Promise<MailWaitOutcome>((resolve) => {
     timer = setInterval(() => {
       const mail = listNewMail(sessionId);
@@ -46,20 +53,32 @@ export function waitForMail(sessionId: string) {
       if (mail.length === 0) return;
       resolve("mail");
     }, POLL_INTERVAL_MS);
+    if (idleTimeoutMs === null) return;
+    timeout = setTimeout(() => {
+      resolve("idleTimeout");
+    }, idleTimeoutMs);
+    timeout.unref();
   });
 
   return {
     promise,
     stop() {
       clearInterval(timer);
+      clearTimeout(timeout);
     },
   };
 }
 
-export async function waitForMailBatch(sessionId: string) {
-  const wait = waitForMail(sessionId);
+export async function waitForMailBatch({
+  sessionId,
+  idleTimeoutMs,
+}: {
+  sessionId: string;
+  idleTimeoutMs: number | null;
+}) {
+  const wait = waitForMail({ sessionId, idleTimeoutMs });
   const result = await wait.promise;
   wait.stop();
   if (result === "storageFailed") return null;
-  return true;
+  return result;
 }
