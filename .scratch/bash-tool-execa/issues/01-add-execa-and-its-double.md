@@ -18,7 +18,7 @@ Status: ready-for-agent
 
 ## Acceptance criteria
 
-- `mockExecaCalls([{ stdout: "hi\n" }])` makes a call site resolve `{ stdout: "hi\n", stderr: "" }` and records the command.
+- `mockExecaCalls([{ stdout: "hi\n" }])` makes a call site resolve `{ stdout: "hi\n", stderr: "", exitCode: 0 }` and records the command.
 - `mockExecaCalls([{ error: fakeExecaError({ message: "Command failed with exit code 1: exit 1", exitCode: 1 }) }])` rejects with that object.
 - `fakeExecaSubprocess({ result: { stdout: "" } })` exposes `pid`, `kill` and `nodeChildProcess`, so a caller can await the promise and signal the process.
 - No production file outside `deps.ts` and `package.json` changes.
