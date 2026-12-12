@@ -489,7 +489,7 @@ async function resolveEditorInput() {
     return await resolveSlashCommand(editorInput);
   }
 
-  if (shouldExecuteUserInput(editorInput)) {
+  if (editorInput !== null && shouldExecuteUserInput(editorInput)) {
     await executeUserInput(editorInput);
     return null;
   }
