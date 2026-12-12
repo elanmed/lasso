@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~11,100 lines of source code, ~26,200 lines of tests
+- **Minimal**: ~11,000 lines of source code, ~26,200 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -400,11 +400,12 @@ The new conversation summary targets 5,000 tokens and Lasso reserves up to 25% f
 
 ## Dependencies
 
-Runtime dependencies (9 total):
+Runtime dependencies (10 total):
 
 | Package                     | Purpose                           |
 | --------------------------- | --------------------------------- |
 | `ai`                        | AI SDK core                       |
+| `execa`                     | Spawn every child process         |
 | `@ai-sdk/anthropic`         | Anthropic provider                |
 | `@ai-sdk/openai`            | OpenAI provider                   |
 | `@ai-sdk/google`            | Google provider                   |
@@ -414,6 +415,7 @@ Runtime dependencies (9 total):
 | `turndown`                  | Convert fetched HTML to Markdown  |
 | `yaml`                      | Parse settings and skill metadata |
 
+- `execa` replaces the four `node:child_process` seams lasso used to wrap — `exec`, `execFile`, `spawn` and `spawnSync` — so a child process is spawned one way and reports through `exitCode`, `signal`, `isTerminated` and `isMaxBuffer`
 - This project uses **pnpm v11** for package management, which helps [mitigate the risk of supply chain attacks](https://pnpm.io/supply-chain-security)
 - All tests are written with the Node.js native test runner and mocks i.e. no Jest
 - TypeScript is executed directly via `node` (no build step), keeping the toolchain minimal
