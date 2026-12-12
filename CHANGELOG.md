@@ -1,6 +1,6 @@
 # Changelog
 
-## v0.24.0 - 2026-12-12
+## v0.25.0 - 2026-12-12
 
 - Run the user's shell for an editor draft that starts with `!`, so the draft behaves like the prompt's own `!cmd`.
 - Add `editOnType`, off by default, which opens the editor on any printable keypress at the prompt so a message is drafted there instead of typed.
@@ -10,6 +10,9 @@
 - Deliver no mail to a session whose registry row is gone.
 - Close a subagent that waits ten idle minutes for mail that never arrives, exiting `124` so its parent's letter reads `closed after 10 idle minutes with no mail` instead of a finish.
 - Run the keymaps bound to editor-opening commands during Initializing, so ctrl+g and a bound `paste` open the editor in the first seconds of a process.
+
+## v0.24.0 - 2026-12-06
+
 - Stop `/fork` from sending a `Continue` message.
 - Make every settings key a flag named after it — `--model`, `--baseURL`, `--reasoning`, `--mcps '{"fs": …}'`.
 - Resolve `--model` before the defaulting logic and in every mode, so `subagentModels`, the pricing and context-window warnings and the `baseURL` requirement see it and `lasso --model x` interactively is no longer discarded.
