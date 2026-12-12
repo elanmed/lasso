@@ -10,14 +10,14 @@ Blocked by: 01
 
 ## Behavior
 
-- `src/utils.ts:377-379` replaces `childProcessDeps.exec("git rev-parse --is-inside-work-tree")` with `execa("git", ["rev-parse", "--is-inside-work-tree"], { stripFinalNewline: false })`.
+- `src/utils.ts:377-379` replaces `childProcessDeps.exec("git rev-parse --is-inside-work-tree")` with `execa("git", ["rev-parse", "--is-inside-work-tree"])`, with no options.
 - The guard keeps its meaning: a rejected call, or `stdout.trim() !== "true"`, falls back to `fsDeps.glob`, otherwise `fsDeps.gitLsFiles`. `gitLsFiles` itself stays on `execFile` until ticket 13.
 - `src/utils.test.ts` moves from `mockExecCalls` to `mockExecaCalls` at `:760`, `:769` and `:778`, and gains an assertion on the recorded command, so the probe is pinned to `git rev-parse --is-inside-work-tree`.
 
 ## Acceptance criteria
 
 - `stdout: "true\n"` still selects `gitLsFiles`; `"false\n"` and a rejection still fall back to `glob`.
-- The recorded command is `git rev-parse --is-inside-work-tree`, with no shell option.
+- The recorded command is `git rev-parse --is-inside-work-tree`, and the call passes no options.
 - `./agent-pnpm-run.sh ci` passes.
 
 ## Files

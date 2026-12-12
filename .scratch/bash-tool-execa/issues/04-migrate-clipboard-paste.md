@@ -10,13 +10,13 @@ The clipboard read behind paste goes through `execa`, and the pasted text arrive
 
 ## Behavior
 
-- `src/commands.ts:628` replaces `tryCatchAsync(childProcessDeps.exec(pasteCmd))` with `tryCatchAsync(execa(pasteCmd, [], { shell: true, stripFinalNewline: false }))`, because `pasteCmd` is a platform command line (`pbpaste`, `xclip -selection clipboard -o`) rather than a file and arguments.
-- The result's `stdout` is what gets inserted, so `stripFinalNewline: false` is what keeps a trailing newline reaching the input the way it does now.
+- `src/commands.ts:628` replaces `tryCatchAsync(childProcessDeps.exec(pasteCmd))` with `tryCatchAsync(execa(pasteCmd, [], { shell: true }))`, because `pasteCmd` is a platform command line (`pbpaste`, `xclip -selection clipboard -o`) rather than a file and arguments.
+- The result's `stdout` is what gets inserted, so the pasted text loses the one trailing newline execa strips by default where `exec` kept it.
 - `src/commands.test.ts` moves its paste assertions from `mockExecCalls` at `:1572` to `mockExecaCalls`.
 
 ## Acceptance criteria
 
-- `stdout: "clip\n"` inserts `clip\n`, not `clip`.
+- `stdout: "clip"` inserts `clip`, and `exec` would have inserted `clip\n`.
 - A rejected command leaves the input untouched and prints the same error as today.
 - The recorded call is the platform command line.
 - `./agent-pnpm-run.sh ci` passes.

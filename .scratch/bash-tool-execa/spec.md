@@ -16,7 +16,7 @@ Settled by grilling. These are the decisions the tickets below implement.
 
 ## Rules that apply to every ticket
 
-- `stripFinalNewline: false` wherever output is compared against today's `exec` result — execa strips the final newline by default and `exec` did not.
+- Pass no options we do not need. execa's defaults stand, `stripFinalNewline` included: where a call site's output therefore differs from today's `exec` (one trailing newline fewer), the ticket says so and the tests expect execa's value.
 - One ticket per turn: implement it, get `./agent-pnpm-run.sh ci` green, then commit and push just that ticket's changes before starting the next one, so each lands as its own reviewable commit. Commits for this effort are the standing exception to the "no commits unless told" rule.
 - `./agent-pnpm-run.sh cloc` after the last ticket; update the README figures only when a count has moved past its nearest hundred.
 
