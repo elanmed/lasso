@@ -73,6 +73,7 @@ export function beginConversation() {
   actions.conversation.setMessages([]);
   actions.conversation.setSummaries([]);
   actions.conversation.setTranscript([]);
+  actions.conversation.setLastUserMessage(null);
 }
 
 export function restoreConversation({
@@ -83,4 +84,5 @@ export function restoreConversation({
   actions.conversation.setMessages(messages);
   actions.conversation.setSummaries(summaries);
   actions.conversation.setTranscript(transcript);
+  actions.conversation.setLastUserMessage(null);
 }

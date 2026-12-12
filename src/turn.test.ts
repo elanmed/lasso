@@ -168,6 +168,20 @@ describe("turn", () => {
         assert.strictEqual(getState().usage.apiStartTime, 0n);
         assert.strictEqual(getState().usage.apiEndTime, 0n);
       });
+
+      it("records the last user message", async () => {
+        await runTurn("hello");
+
+        assert.strictEqual(getState().conversation.lastUserMessage, "hello");
+      });
+
+      it("keeps the last user message across a turn with no user input", async () => {
+        await runTurn("hello");
+
+        await runTurn(null);
+
+        assert.strictEqual(getState().conversation.lastUserMessage, "hello");
+      });
     });
 
     describe("sends the request", () => {
@@ -1145,6 +1159,32 @@ describe("turn", () => {
     describe("delivers mail", () => {
       beforeEach(() => {
         registerSession("test-uuid");
+      });
+
+      it("leaves the last user message alone when it stages a mail letter", async () => {
+        await runTurn("hello");
+        mock.method(Date, "now", () => 1_000);
+        sendMail({
+          senderSessionId: "other-session",
+          recipients: ["test-uuid"],
+          body: "how goes it",
+        });
+        const preparedMessages: ModelMessage[][] = [];
+        mockGenerateTextCapturingPrepareSteps(preparedMessages);
+
+        await runTurn(null);
+
+        assert.deepStrictEqual(preparedMessages, [
+          [
+            { role: "user", content: "hello" },
+            {
+              role: "user",
+              content:
+                "other-session at 1970-01-01T00:00:01.000Z:\nhow goes it",
+            },
+          ],
+        ]);
+        assert.strictEqual(getState().conversation.lastUserMessage, "hello");
       });
 
       it("sends no user message for a wake turn", async () => {

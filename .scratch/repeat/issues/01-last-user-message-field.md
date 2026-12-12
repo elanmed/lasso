@@ -1,7 +1,7 @@
 # Add the last user message field
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 

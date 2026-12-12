@@ -81,6 +81,7 @@ describe("conversation", () => {
         summaries: [],
         transcript: [{ message: "reply", role: "assistant", timestamp: 7 }],
         toolEditDiffs: [],
+        lastUserMessage: null,
       });
       assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [
@@ -170,6 +171,7 @@ describe("conversation", () => {
       actions.conversation.setTranscript([
         { message: "hello", role: "user", timestamp: 1 },
       ]);
+      actions.conversation.setLastUserMessage("hello");
 
       beginConversation();
 
@@ -178,6 +180,7 @@ describe("conversation", () => {
         summaries: [],
         transcript: [],
         toolEditDiffs: [],
+        lastUserMessage: null,
       });
       assert.deepStrictEqual(loadSessionHistory("test-uuid"), {
         messages: [{ role: "user", content: "hello" }],
@@ -189,6 +192,8 @@ describe("conversation", () => {
 
   describe("restoreConversation", () => {
     it("sets the conversation without writing rows", () => {
+      actions.conversation.setLastUserMessage("left behind");
+
       restoreConversation({
         messages: [{ role: "user", content: "hi" }],
         summaries: [{ compacted: "summary", compactedAt: 0, tokens: 1 }],
@@ -200,6 +205,7 @@ describe("conversation", () => {
         summaries: [{ compacted: "summary", compactedAt: 0, tokens: 1 }],
         transcript: [{ message: "hi", role: "user", timestamp: 1 }],
         toolEditDiffs: [],
+        lastUserMessage: null,
       });
       assert.strictEqual(loadSessionHistory("test-uuid"), null);
     });

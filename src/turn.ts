@@ -51,7 +51,10 @@ export async function runTurn(
   actions.abortControllers.setApiStream(abortController);
 
   startLoadingState();
-  if (userInput !== null) appendUserMessage(userInput);
+  if (userInput !== null) {
+    appendUserMessage(userInput);
+    actions.conversation.setLastUserMessage(userInput);
+  }
 
   const generateTextResult = await tryCatchAsync(
     aiDeps.generateText({

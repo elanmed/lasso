@@ -128,6 +128,7 @@ interface ConversationState {
   summaries: ModelSummary[];
   transcript: TranscriptEntry[];
   toolEditDiffs: ToolEditDiff[];
+  lastUserMessage: string | null;
 }
 
 interface AbortControllersState {
@@ -170,6 +171,7 @@ const createInitialState = (): State => ({
     summaries: [],
     transcript: [],
     toolEditDiffs: [],
+    lastUserMessage: null,
   },
   usage: {
     requestInputTokens: {
@@ -311,6 +313,9 @@ export const actions = {
     },
     resetToolEditDiffs() {
       state.conversation.toolEditDiffs = [];
+    },
+    setLastUserMessage(lastUserMessage: string | null) {
+      state.conversation.lastUserMessage = lastUserMessage;
     },
   },
   usage: {

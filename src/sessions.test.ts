@@ -765,6 +765,7 @@ describe("startNewSession", () => {
     actions.conversation.setTranscript([
       { message: "hello", role: "user", timestamp: 1 },
     ]);
+    actions.conversation.setLastUserMessage("hello");
     addStoredSession({
       sessionId: previousSessionId,
       startedAt: 42_000,
@@ -784,6 +785,7 @@ describe("startNewSession", () => {
       summaries: [],
       transcript: [],
       toolEditDiffs: [],
+      lastUserMessage: null,
     });
   });
 
