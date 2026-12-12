@@ -3724,21 +3724,21 @@ editor input
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Available tools:
 
-- **[lasso] web_fetch_html** _(75 tokens)_: Fetch a web page by URL and return its readable content, parsed to extract the main article.
-- **[lasso] web_fetch_json** _(67 tokens)_: Fetch a JSON API endpoint by URL and return the parsed JSON response.
-- **[lasso] load_skill** _(59 tokens)_: Load a skill to get specialized instructions
-- **[lasso] bash** _(241 tokens)_: Execute a bash command and return its output.
-- **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
-- **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
-- **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
-- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
-- **[lasso] list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
-- **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
-- **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
-- **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
-- **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
-- **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **[lasso] launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **web_fetch_html** _(75 tokens)_: Fetch a web page by URL and return its readable content, parsed to extract the main article.
+- **web_fetch_json** _(67 tokens)_: Fetch a JSON API endpoint by URL and return the parsed JSON response.
+- **load_skill** _(59 tokens)_: Load a skill to get specialized instructions
+- **bash** _(241 tokens)_: Execute a bash command and return its output.
+- **read_image** _(62 tokens)_: Read an image file from disk so you can look at it
+- **mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
+- **mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
+- **send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
+- **list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
+- **run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
+- **read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
+- **list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
+- **launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 
 `,
       );
@@ -3748,19 +3748,16 @@ editor input
       const { spawned } = mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
       actions.mcp.setClientsAndToolSets(
+        { first: makeFakeMcpClient() },
         {
-          first: makeFakeMcpClient({
-            tools: () =>
-              Promise.resolve({
-                mcp_tool: makeMcpTool(),
-                described_tool: {
-                  ...makeMcpTool(),
-                  description: "A described MCP tool",
-                },
-              }),
+          first: makeFakeMcpToolSet({
+            mcp_tool__first: makeMcpTool(),
+            described_tool__first: {
+              ...makeMcpTool(),
+              description: "A described MCP tool",
+            },
           }),
         },
-        {},
       );
 
       await pageTools();
@@ -3770,70 +3767,79 @@ editor input
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Available tools:
 
-- **[lasso] web_fetch_html** _(75 tokens)_: Fetch a web page by URL and return its readable content, parsed to extract the main article.
-- **[lasso] web_fetch_json** _(67 tokens)_: Fetch a JSON API endpoint by URL and return the parsed JSON response.
-- **[lasso] load_skill** _(59 tokens)_: Load a skill to get specialized instructions
-- **[lasso] bash** _(241 tokens)_: Execute a bash command and return its output.
-- **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
-- **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
-- **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
-- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
-- **[lasso] list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
-- **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
-- **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
-- **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
-- **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
-- **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **[lasso] launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
-- **[first mcp] mcp_tool** _(22 tokens)_: [no description available]
-- **[first mcp] described_tool** _(35 tokens)_: A described MCP tool
+- **web_fetch_html** _(75 tokens)_: Fetch a web page by URL and return its readable content, parsed to extract the main article.
+- **web_fetch_json** _(67 tokens)_: Fetch a JSON API endpoint by URL and return the parsed JSON response.
+- **load_skill** _(59 tokens)_: Load a skill to get specialized instructions
+- **bash** _(241 tokens)_: Execute a bash command and return its output.
+- **read_image** _(62 tokens)_: Read an image file from disk so you can look at it
+- **mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
+- **mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
+- **send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
+- **list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
+- **run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
+- **read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
+- **list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
+- **launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **mcp_tool__first** _(22 tokens)_: [no description available]
+- **described_tool__first** _(35 tokens)_: A described MCP tool
 
 `,
       );
     });
 
-    it("skips the tools of mcp clients whose tools() call fails", async () => {
+    it("lists every mcp server's tools without asking the clients", async () => {
+      let toolsCallCount = 0;
+      const { spawned } = mockPagerSpawn();
       const getWrites = mockStdoutWrites();
-      mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
-      actions.mcp.setClientsAndToolSets(
-        {
-          first: makeFakeMcpClient({
-            tools: () => Promise.reject(new Error("tools failed")),
-          }),
-          second: makeFakeMcpClient({
-            tools: () => Promise.resolve({ mcp_tool: makeMcpTool() }),
-          }),
+      const fakeClient = makeFakeMcpClient({
+        tools: () => {
+          toolsCallCount += 1;
+          return Promise.resolve({});
         },
-        {},
+      });
+      actions.mcp.setClientsAndToolSets(
+        { first: fakeClient, second: fakeClient, third: fakeClient },
+        {
+          first: makeFakeMcpToolSet({ mcp_tool__first: makeMcpTool() }),
+          second: makeFakeMcpToolSet({
+            other_tool__second: {
+              ...makeMcpTool(),
+              description: "A described MCP tool",
+            },
+          }),
+          third: makeFakeMcpToolSet({}),
+        },
       );
 
       await pageTools();
 
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}‼ Failed to list the tools of the \`first\` mcp server, ignoring. Error: tools failed${RESET}\n`,
-        "\n",
-      ]);
+      assert.strictEqual(spawned[0], "nano /tmp/lasso-test-uuid.txt");
+      assert.strictEqual(toolsCallCount, 0);
+      assert.deepStrictEqual(getWrites(), []);
       assert.strictEqual(
         testFs._files.get("/tmp/lasso-test-uuid.txt"),
         `# [lasso] Available tools:
 
-- **[lasso] web_fetch_html** _(75 tokens)_: Fetch a web page by URL and return its readable content, parsed to extract the main article.
-- **[lasso] web_fetch_json** _(67 tokens)_: Fetch a JSON API endpoint by URL and return the parsed JSON response.
-- **[lasso] load_skill** _(59 tokens)_: Load a skill to get specialized instructions
-- **[lasso] bash** _(241 tokens)_: Execute a bash command and return its output.
-- **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
-- **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
-- **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
-- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
-- **[lasso] list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
-- **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
-- **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
-- **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
-- **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
-- **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **[lasso] launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
-- **[second mcp] mcp_tool** _(22 tokens)_: [no description available]
+- **web_fetch_html** _(75 tokens)_: Fetch a web page by URL and return its readable content, parsed to extract the main article.
+- **web_fetch_json** _(67 tokens)_: Fetch a JSON API endpoint by URL and return the parsed JSON response.
+- **load_skill** _(59 tokens)_: Load a skill to get specialized instructions
+- **bash** _(241 tokens)_: Execute a bash command and return its output.
+- **read_image** _(62 tokens)_: Read an image file from disk so you can look at it
+- **mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
+- **mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
+- **send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
+- **list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
+- **run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
+- **read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
+- **list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
+- **launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **mcp_tool__first** _(22 tokens)_: [no description available]
+- **other_tool__second** _(35 tokens)_: A described MCP tool
 
 `,
       );
@@ -4932,21 +4938,21 @@ editor input
           testFs._files.get("/tmp/lasso-test-uuid.txt"),
           `# [lasso] Available tools:
 
-- **[lasso] web_fetch_html** _(75 tokens)_: Fetch a web page by URL and return its readable content, parsed to extract the main article.
-- **[lasso] web_fetch_json** _(67 tokens)_: Fetch a JSON API endpoint by URL and return the parsed JSON response.
-- **[lasso] load_skill** _(59 tokens)_: Load a skill to get specialized instructions
-- **[lasso] bash** _(241 tokens)_: Execute a bash command and return its output.
-- **[lasso] read_image** _(62 tokens)_: Read an image file from disk so you can look at it
-- **[lasso] mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
-- **[lasso] mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
-- **[lasso] send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
-- **[lasso] list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
-- **[lasso] run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
-- **[lasso] read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
-- **[lasso] stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
-- **[lasso] list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
-- **[lasso] list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **[lasso] launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **web_fetch_html** _(75 tokens)_: Fetch a web page by URL and return its readable content, parsed to extract the main article.
+- **web_fetch_json** _(67 tokens)_: Fetch a JSON API endpoint by URL and return the parsed JSON response.
+- **load_skill** _(59 tokens)_: Load a skill to get specialized instructions
+- **bash** _(241 tokens)_: Execute a bash command and return its output.
+- **read_image** _(62 tokens)_: Read an image file from disk so you can look at it
+- **mcp_list_resources** _(93 tokens)_: List the resources of an mcp server
+- **mcp_read_resource** _(72 tokens)_: Read a resource from an mcp server
+- **send_mail** _(127 tokens)_: Send mail to one or more Lasso sessions, which read it at their next turn step
+- **list_sessions** _(81 tokens)_: List Lasso sessions on this machine with their working directory, last heartbeat, and whether they are still alive; the caller's own row is marked with isSelf
+- **run_in_background** _(72 tokens)_: Start a bash command that keeps running after this turn returns, and get its pid
+- **read_process_output** _(121 tokens)_: Read the captured stdout, stderr, running state, and exit code of a background process
+- **stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
+- **list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
+- **list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
+- **launch_subagent** _(4,102 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 
 `,
         );

@@ -1154,48 +1154,22 @@ ${diffStdout}`,
 }
 
 export async function pageTools() {
-  function formatTool(
-    [name, tool]: [name: string, tool: Tool],
-    context: { type: "harness" } | { type: "mcp"; name: string },
-  ) {
+  function formatTool([name, tool]: [name: string, tool: Tool]) {
     const description =
       typeof tool.description === "string"
         ? tool.description
         : "[no description available]";
 
-    const prefix = context.type === "harness" ? "lasso" : `${context.name} mcp`;
-
-    return `- **[${prefix}] ${name}** ${formatTokenCountAside(stringify(tool, { space: 0 }))}: ${description}`;
+    return `- **${name}** ${formatTokenCountAside(stringify(tool, { space: 0 }))}: ${description}`;
   }
 
   const formattedHarnessTools = Object.entries(harnessTools).map((entry) =>
-    formatTool(entry, { type: "harness" }),
+    formatTool(entry),
   );
 
-  const clientToolSets = await Promise.all(
-    Object.entries(getState().mcp.clients).map(
-      async ([clientName, mcpClient]) => {
-        const toolsResult = await tryCatchAsync(mcpClient.tools());
-        if (!toolsResult.ok) {
-          errorWithSpacing(() =>
-            print.error(
-              `Failed to list the tools of the \`${clientName}\` mcp server, ignoring. Error: ${getMessageFromError(toolsResult.error, { forceSingleLine: true })}`,
-            ),
-          );
-        }
-        return {
-          clientName,
-          mcpToolSet: toolsResult.ok ? toolsResult.value : {},
-        };
-      },
-    ),
-  );
-
-  const formattedMCPTools = clientToolSets.flatMap(
-    ({ clientName, mcpToolSet }) =>
-      Object.entries(mcpToolSet).map((toolEntry) =>
-        formatTool(toolEntry, { type: "mcp", name: clientName }),
-      ),
+  const formattedMCPTools = Object.values(getState().mcp.toolSets).flatMap(
+    (mcpToolSet) =>
+      Object.entries(mcpToolSet).map((toolEntry) => formatTool(toolEntry)),
   );
 
   const initialContentStr = `# [lasso] Available tools:
