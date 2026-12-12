@@ -1,6 +1,5 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import { EventEmitter } from "node:events";
-import { type ChildProcess } from "node:child_process";
 import assert from "node:assert/strict";
 import os from "node:os";
 import { stdin } from "node:process";
@@ -84,6 +83,7 @@ import {
   startBackgroundProcess,
   setupKeypressTests,
   makeFakeRlWithWrites,
+  delegateExeca,
   isInteractiveExecaCall,
   mockEditorSpawn,
   mockFailingDatabase,
@@ -101,13 +101,7 @@ import {
   setLastReadMailId,
   type SessionHistory,
 } from "./storage.ts";
-import {
-  fsDeps,
-  aiDeps,
-  childProcessDeps,
-  execaDeps,
-  processDeps,
-} from "./deps.ts";
+import { fsDeps, aiDeps, execaDeps, processDeps } from "./deps.ts";
 import { baseBatFlags, markdownBatFlags, print } from "./printing.ts";
 import { shellQuote, sleep } from "./utils.ts";
 import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
@@ -213,42 +207,49 @@ function mockRecording({
   chunk = "fake recording",
   spawnError,
 }: { chunk?: string; spawnError?: Error } = {}) {
-  const stdout = new EventEmitter();
-  const stderr = new EventEmitter();
+  const nodeChildProcess = new EventEmitter();
   const killSignals: string[] = [];
-  const child = Object.assign(new EventEmitter(), {
-    stdout,
-    stderr,
-    kill: (signal?: string) => {
-      killSignals.push(signal ?? "");
-      stdout.emit("data", Buffer.from(chunk));
-      const lastCall = spawnCalls[spawnCalls.length - 1];
-      const outputArg = lastCall?.args[lastCall.args.length - 1];
-      if (typeof outputArg === "string") {
-        testFs._files.set(outputArg, chunk);
-      }
-      child.emit("close", 0, signal ?? null);
-    },
-  }) as unknown as ChildProcess;
   const spawnCalls: {
     file: string;
     args: string[];
     options: unknown;
   }[] = [];
-  mock.method(
-    childProcessDeps,
-    "spawn",
-    (file: string, args: string[], options: unknown) => {
-      spawnCalls.push({ file, args, options });
-      process.nextTick(() =>
-        spawnError === undefined
-          ? child.emit("spawn")
-          : child.emit("error", spawnError),
-      );
-      return child;
+  let settle: (result: object) => void = () => undefined;
+  const finished = new Promise<object>((resolve) => {
+    settle = resolve;
+  });
+  const subprocess = Object.assign(finished, {
+    kill: (signal?: string) => {
+      killSignals.push(signal ?? "");
+      const lastCall = spawnCalls[spawnCalls.length - 1];
+      const outputArg = lastCall?.args[lastCall.args.length - 1];
+      if (typeof outputArg === "string") {
+        testFs._files.set(outputArg, chunk);
+      }
+      settle({ failed: true, exitCode: undefined, signal: "SIGINT" });
+      return true;
     },
-  );
-  return { child, stdout, stderr, spawnCalls, killSignals };
+    nodeChildProcess,
+  });
+  const delegate = delegateExeca();
+  mock.method(execaDeps, "execa", ((
+    file: string,
+    args: string[],
+    options: unknown,
+  ) => {
+    if (file !== "sox") return delegate(file, args, options);
+    spawnCalls.push({ file, args, options });
+    process.nextTick(() => {
+      if (spawnError === undefined) {
+        nodeChildProcess.emit("spawn");
+        return;
+      }
+      nodeChildProcess.emit("error", spawnError);
+      settle({ failed: true, exitCode: undefined });
+    });
+    return subprocess;
+  }) as never);
+  return { spawnCalls, killSignals };
 }
 
 function mockReloadDiffs(
@@ -6667,32 +6668,6 @@ Analyze carefully.`,
       assert.strictEqual(testFs._files.has("/tmp/lasso-test-uuid.wav"), false);
     });
 
-    it("returns null and prints an error when the recording process emits an error", async () => {
-      actions.config.setTranscriptionSdkProvider("openai");
-      actions.config.setTranscriptionModel("gpt-4o-transcribe");
-      testProcessEnv._set("LASSO_TRANSCRIPTION_API_KEY", "key");
-      const { child } = mockRecording();
-      const { transcribeCalls } = mockTranscription("hello from the mic");
-      actions.terminal.setRl(
-        makeFakeRl({
-          question: () => {
-            child.emit("error", new Error("spawn sox ENOENT"));
-            return Promise.resolve("");
-          },
-        }),
-      );
-      actions.terminal.resetStdout();
-      const result = await recordAndTranscribeInput();
-      assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), [
-        `${RED}⏺${RESET} Press enter to stop recording \n`,
-        `${RED}‼ Recording failed: spawn sox ENOENT${RESET}\n`,
-      ]);
-      assert.strictEqual(transcribeCalls.length, 0);
-      assert.strictEqual(getState().abortControllers.recordProcess, null);
-      assert.strictEqual(testFs._files.has("/tmp/lasso-test-uuid.wav"), false);
-    });
-
     it("returns null without prompting when the recording process fails to spawn", async () => {
       actions.config.setTranscriptionSdkProvider("openai");
       actions.config.setTranscriptionModel("gpt-4o-transcribe");
@@ -7009,10 +6984,11 @@ Analyze carefully.`,
       ]);
       assert.deepStrictEqual(spawnCalls[0].options, {
         stdio: ["ignore", "pipe", "ignore"],
+        reject: false,
       });
     });
 
-    it("resolves recordingFinished with the close args on stop", async () => {
+    it("resolves recordingFinished with the SIGINT result on stop", async () => {
       actions.abortControllers.setRecordProcess(new AbortController());
       const { killSignals } = mockRecording();
       const { stop, recordingFinished } = recordInput(
@@ -7020,8 +6996,11 @@ Analyze carefully.`,
       );
       stop();
       assert.deepStrictEqual(killSignals, ["SIGINT"]);
-      const closeArgs = await recordingFinished;
-      assert.deepStrictEqual(closeArgs, [0, "SIGINT"]);
+      assert.deepStrictEqual(await recordingFinished, {
+        failed: true,
+        exitCode: undefined,
+        signal: "SIGINT",
+      });
     });
 
     it("kills the recording process when the record process is aborted", () => {
@@ -7047,7 +7026,10 @@ Analyze carefully.`,
         "/tmp/lasso-test-uuid.wav",
       );
       await assert.rejects(recordingReady, { message: "spawn sox ENOENT" });
-      await assert.rejects(recordingFinished, { message: "spawn sox ENOENT" });
+      assert.deepStrictEqual(await recordingFinished, {
+        failed: true,
+        exitCode: undefined,
+      });
     });
   });
 

@@ -910,12 +910,18 @@ export function isInteractiveExecaCall(options: unknown) {
   );
 }
 
+export function delegateExeca() {
+  return execaDeps.execa as unknown as (
+    file: string,
+    args?: unknown,
+    options?: unknown,
+  ) => unknown;
+}
+
 export function mockEditorSpawn(onSpawn?: (cmd: string) => object | undefined) {
   const spawned: string[] = [];
   const spawnOptions: unknown[] = [];
-  const delegate = execaDeps.execa as unknown as (
-    ...args: unknown[]
-  ) => unknown;
+  const delegate = delegateExeca();
   mock.method(execaDeps, "execa", ((
     file: string,
     args?: unknown,

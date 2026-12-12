@@ -33,13 +33,7 @@ import {
   type Skill,
   type SlashCommand,
 } from "./state.ts";
-import {
-  aiDeps,
-  childProcessDeps,
-  execaDeps,
-  fsDeps,
-  processDeps,
-} from "./deps.ts";
+import { aiDeps, execaDeps, fsDeps, processDeps } from "./deps.ts";
 import {
   getGlobalAgentSlashCommandDir,
   getGlobalConfigPath,
@@ -1276,9 +1270,7 @@ export function recordInput(tempFile: string) {
   const abortController = getState().abortControllers.recordProcess;
   assertAtBuildtime(abortController !== null);
 
-  const outputChunks: Buffer[] = [];
-
-  const recordingProcess = childProcessDeps.spawn(
+  const subprocess = execaDeps.execa(
     "sox",
     [
       "-d", // use the default audio input device as the input
@@ -1292,23 +1284,17 @@ export function recordInput(tempFile: string) {
       "16", // output bit depth: 16 bits per sample
       tempFile,
     ],
-    { stdio: ["ignore", "pipe", "ignore"] },
-  );
-  recordingProcess.stdout.on("data", (chunk: Buffer) =>
-    outputChunks.push(chunk),
+    { stdio: ["ignore", "pipe", "ignore"], reject: false },
   );
 
   abortController.signal.addEventListener("abort", () => {
-    recordingProcess.kill("SIGINT");
+    subprocess.kill("SIGINT");
   });
 
-  const recordingFinished = once(recordingProcess, "close");
-  const recordingReady = once(recordingProcess, "spawn");
-
   return {
-    stop: () => recordingProcess.kill("SIGINT"),
-    recordingFinished,
-    recordingReady,
+    stop: () => subprocess.kill("SIGINT"),
+    recordingFinished: subprocess,
+    recordingReady: once(subprocess.nodeChildProcess, "spawn"),
   };
 }
 
@@ -1350,7 +1336,6 @@ export async function recordAndTranscribeInput({
   }
 
   const { stop, recordingFinished, recordingReady } = recordInput(tempFile);
-  const recordingPromise = tryCatchAsync(recordingFinished);
 
   const readyResult = await tryCatchAsync(recordingReady);
   if (!readyResult.ok) {
@@ -1379,17 +1364,8 @@ export async function recordAndTranscribeInput({
   const finishRecordingResult = await tryCatchAsync(questionPromise);
   stop();
 
-  const recordingResult = await recordingPromise;
+  await recordingFinished;
   actions.abortControllers.setRecordProcess(null);
-  if (!recordingResult.ok) {
-    print.error(
-      `Recording failed: ${getMessageFromError(recordingResult.error)}`,
-      { whileBuffering: !isTyped },
-    );
-    await cleanup();
-    return null;
-  }
-
   if (!finishRecordingResult.ok) {
     if (isAbortError(finishRecordingResult.error)) {
       print.warning("Cancelled");
