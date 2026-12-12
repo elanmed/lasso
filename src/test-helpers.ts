@@ -4,7 +4,6 @@ import { mock } from "node:test";
 import assert from "node:assert/strict";
 import readline from "node:readline/promises";
 import { EventEmitter } from "node:events";
-import { type ChildProcess } from "node:child_process";
 import { stdin } from "node:process";
 import { type SignalConstants } from "node:os";
 import { DatabaseSync } from "node:sqlite";
@@ -14,7 +13,6 @@ import { type MCPClient } from "@ai-sdk/mcp";
 import { type ExecaError, type ResultPromise } from "execa";
 import {
   aiDeps,
-  childProcessDeps,
   dbDeps,
   execaDeps,
   fsDeps,
@@ -432,26 +430,6 @@ export function setupTestContext({
   mock.method(processDeps.stdout, "write", () => true);
   mock.method(processDeps.stdout, "isTTY", () => true);
   mock.method(processDeps.stderr, "write", () => true);
-  mock.method(childProcessDeps, "execFile", () => "");
-  mock.method(childProcessDeps, "exec", (command: string) =>
-    Object.assign(
-      Promise.resolve({
-        stdout: command === "git rev-parse --is-inside-work-tree" ? "true" : "",
-        stderr: "",
-      }),
-      { child: { stdin: undefined } },
-    ),
-  );
-  mock.method(childProcessDeps, "spawn", () => {
-    const child = new EventEmitter();
-    queueMicrotask(() => child.emit("exit"));
-    return child as unknown as ChildProcess;
-  });
-  mock.method(childProcessDeps, "spawnSync", () => ({
-    status: 0,
-    stdout: "",
-    stderr: "",
-  }));
   mockExecaSyncSuccess();
   mock.method(execaDeps, "execa", ((file: string, args?: readonly string[]) => {
     const isGitProbe =
@@ -639,41 +617,6 @@ export function getCapturedMessages(
   return messages as ModelMessage[];
 }
 
-export function mockExec(opts: {
-  stdout: string;
-  error?: Error;
-  once?: boolean;
-}) {
-  const { stdout, error, once } = opts;
-  const impl = () => {
-    if (error !== undefined) return Promise.reject(error);
-    return Promise.resolve({ stdout, stderr: "" });
-  };
-  const m = mock.method(childProcessDeps, "exec", impl);
-  if (once === true) {
-    m.mock.mockImplementationOnce(impl);
-  }
-}
-
-export function mockExecCalls(
-  calls: { stdout: string; error?: Error }[],
-  commands?: string[],
-  onCall?: (cmd: string) => void,
-) {
-  const queue = [...calls];
-  mock.method(childProcessDeps, "exec", (cmd: string) => {
-    commands?.push(cmd);
-    onCall?.(cmd);
-    const call = queue.shift();
-    if (call === undefined) {
-      return Promise.reject(new Error("Unexpected exec call"));
-    }
-    const { stdout, error } = call;
-    if (error !== undefined) return Promise.reject(error);
-    return Promise.resolve({ stdout, stderr: "" });
-  });
-}
-
 export function fakeExecaError({
   message,
   exitCode,
@@ -724,7 +667,8 @@ export function fakeExecaSubprocess({
     stderr: null,
     stdio: [null, null, null],
     all: null,
-    nodeChildProcess: new EventEmitter() as unknown as ChildProcess,
+    nodeChildProcess:
+      new EventEmitter() as unknown as ResultPromise["nodeChildProcess"],
   }) as unknown as ResultPromise;
 }
 

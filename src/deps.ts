@@ -10,45 +10,11 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import childProcess, {
-  type ExecFileOptionsWithStringEncoding,
-  type ExecOptionsWithStringEncoding,
-} from "node:child_process";
-import { promisify } from "node:util";
 import { DatabaseSync } from "node:sqlite";
 import { execa, execaSync } from "execa";
 import { generateText, isLoopFinished, transcribe } from "ai";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { drawSessionId } from "./sessionId.ts";
-
-type PromiseExecFile = (
-  file: string,
-  args: string[],
-  options: ExecFileOptionsWithStringEncoding,
-) => Promise<{ stdout: string; stderr: string }>;
-
-const execFile = promisify(childProcess.execFile) as unknown as PromiseExecFile;
-
-interface PromiseExecResult {
-  stdout: string;
-  stderr: string;
-}
-
-type PromiseExec = (
-  command: string,
-  options?: ExecOptionsWithStringEncoding,
-) => Promise<PromiseExecResult> & {
-  child: { stdin: { end: () => void } | null };
-};
-
-const exec: PromiseExec = promisify(childProcess.exec);
-
-export const childProcessDeps = {
-  execFile,
-  exec,
-  spawn: childProcess.spawn,
-  spawnSync: childProcess.spawnSync,
-};
 
 export const execaDeps = { execa, execaSync };
 
@@ -82,19 +48,15 @@ async function glob(pattern: string) {
 }
 
 async function gitLsFiles(regex: string) {
-  const out = await childProcessDeps.execFile(
-    "git",
-    [
-      "ls-files",
-      "--cached",
-      "--others",
-      "--exclude-standard",
-      "-z",
-      "--",
-      regex,
-    ],
-    { encoding: "utf8" },
-  );
+  const out = await execaDeps.execa("git", [
+    "ls-files",
+    "--cached",
+    "--others",
+    "--exclude-standard",
+    "-z",
+    "--",
+    regex,
+  ]);
   return out.stdout.split("\0").filter(Boolean);
 }
 
