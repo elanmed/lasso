@@ -1,7 +1,7 @@
 # Pad the screen so lasso starts at the bottom
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 

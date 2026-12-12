@@ -429,6 +429,7 @@ export function setupTestContext({
   mock.method(processDeps, "argv", () => testProcessArgv.get());
   mock.method(processDeps.stdout, "write", () => true);
   mock.method(processDeps.stdout, "isTTY", () => true);
+  mock.method(processDeps.stdout, "getRows", () => 24);
   mock.method(processDeps.stderr, "write", () => true);
   mockExecaSyncSuccess();
   mock.method(execaDeps, "execa", ((file: string, args?: readonly string[]) => {

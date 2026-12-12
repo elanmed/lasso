@@ -22,6 +22,7 @@ import {
   fork,
   printSessionId,
   initStdin,
+  padScreenToBottom,
   initSigInt,
   initSigTstp,
   recordInput,
@@ -1385,6 +1386,40 @@ describe("input commands", () => {
       emitKey("c", { name: "c", ctrl: true });
       await waitUntil(() => exitMock.mock.calls.length === 1);
       assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [130]);
+    });
+  });
+
+  describe("padScreenToBottom", () => {
+    beforeEach(() => {
+      setupTestContext();
+    });
+
+    it("writes one newline per row", () => {
+      const getWrites = mockStdoutWrites();
+
+      padScreenToBottom();
+
+      assert.deepStrictEqual(getWrites(), [
+        "\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n",
+      ]);
+    });
+
+    it("writes nothing when stdout is not a tty", () => {
+      mock.method(processDeps.stdout, "isTTY", () => false);
+      const getWrites = mockStdoutWrites();
+
+      padScreenToBottom();
+
+      assert.deepStrictEqual(getWrites(), []);
+    });
+
+    it("writes nothing when the terminal reports no rows", () => {
+      mock.method(processDeps.stdout, "getRows", () => undefined);
+      const getWrites = mockStdoutWrites();
+
+      padScreenToBottom();
+
+      assert.deepStrictEqual(getWrites(), []);
     });
   });
 

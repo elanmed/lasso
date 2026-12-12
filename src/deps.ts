@@ -84,6 +84,7 @@ export const processDeps = {
   },
   stdout: {
     getColumns: (): number | undefined => process.stdout.columns,
+    getRows: (): number | undefined => process.stdout.rows,
     write: (out: string | Buffer) => {
       process.stdout.write(out);
     },

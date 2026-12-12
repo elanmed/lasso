@@ -5,7 +5,7 @@ import {
   printMissingConfigWarnings,
 } from "./config.ts";
 import { printLargeContextOverheadWarning } from "./tokens.ts";
-import { initStdin, initStdout } from "./commands.ts";
+import { initStdin, initStdout, padScreenToBottom } from "./commands.ts";
 import { actions } from "./state.ts";
 import { startSession } from "./sessions.ts";
 import { getMessageFromError } from "./utils.ts";
@@ -24,6 +24,7 @@ import { exit } from "./exit.ts";
 
 async function runInteractive() {
   actions.terminal.setIsInitializing(true);
+  padScreenToBottom();
   initStdin();
   initStdout();
   await initState({ argv: processDeps.argv(), onEditorReady: initReadline });

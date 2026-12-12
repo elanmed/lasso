@@ -1941,6 +1941,13 @@ export function initStdin() {
   });
 }
 
+export function padScreenToBottom() {
+  if (!processDeps.stdout.isTTY()) return;
+  const rows = processDeps.stdout.getRows();
+  if (rows === undefined) return;
+  processDeps.stdout.write("\n".repeat(rows));
+}
+
 export function initStdout() {
   if (stdout.isTTY) {
     stdout.on("resize", () => {
