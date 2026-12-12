@@ -114,9 +114,10 @@ export interface SlashCommandDescriptor {
 export const slashCommandDescriptors = {
   edit: {
     onTyped: async () => {
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
-      const content = await spawnAndReadEditorContent();
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
+      const content = await wrapToOpenNonBlockingProcess(
+        () => spawnAndReadEditorContent(),
+        { closeStdinGate: true },
+      );
 
       if (content !== null) {
         appendConversation({
@@ -174,11 +175,10 @@ export const slashCommandDescriptors = {
   },
   paste: {
     onTyped: async () => {
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
-      const content = await spawnAndReadEditorContent({
-        includeClipboardSuffix: true,
-      });
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
+      const content = await wrapToOpenNonBlockingProcess(
+        () => spawnAndReadEditorContent({ includeClipboardSuffix: true }),
+        { closeStdinGate: true },
+      );
 
       if (content !== null) {
         appendConversation({

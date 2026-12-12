@@ -1,7 +1,7 @@
 # Route typed `/edit` and typed `/paste` through the wrapper
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 ## Goal

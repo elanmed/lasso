@@ -5307,11 +5307,25 @@ editor input
       });
 
       it("handles /edit command and logs editor content to the transcript", async () => {
+        let gateClosedDuringEditor: boolean | undefined;
         mockEditorSpawn(() => {
+          gateClosedDuringEditor = getState().terminal.isStdinGateClosed;
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "from editor");
         });
         const result = await resolveSlashCommand("/edit");
         assert.strictEqual(result, "from editor\n");
+        assert.deepStrictEqual(
+          {
+            gateClosedDuringEditor,
+            gateClosedAfter: getState().terminal.isStdinGateClosed,
+            nonBlockingAfter: getState().terminal.isNonBlockingProcessOngoing,
+          },
+          {
+            gateClosedDuringEditor: true,
+            gateClosedAfter: false,
+            nonBlockingAfter: false,
+          },
+        );
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "from editor\n" },
         ]);
@@ -5319,11 +5333,31 @@ editor input
 
       it("handles /paste command and logs editor content to the transcript", async () => {
         mockClipboardPaste("clip");
+        let gateClosedDuringEditor: boolean | undefined;
+        let editorContentDuringEditor: string | undefined;
         mockEditorSpawn(() => {
+          gateClosedDuringEditor = getState().terminal.isStdinGateClosed;
+          editorContentDuringEditor = testFs._files.get(
+            "/tmp/lasso-test-uuid.txt",
+          );
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "pasted content");
         });
         const result = await resolveSlashCommand("/paste");
         assert.strictEqual(result, "pasted content\n");
+        assert.deepStrictEqual(
+          {
+            gateClosedDuringEditor,
+            editorContentDuringEditor,
+            gateClosedAfter: getState().terminal.isStdinGateClosed,
+            nonBlockingAfter: getState().terminal.isNonBlockingProcessOngoing,
+          },
+          {
+            gateClosedDuringEditor: true,
+            editorContentDuringEditor: "clip",
+            gateClosedAfter: false,
+            nonBlockingAfter: false,
+          },
+        );
         assert.deepStrictEqual(getState().conversation.transcript, [
           { timestamp: 0, role: "user", message: "pasted content\n" },
         ]);
