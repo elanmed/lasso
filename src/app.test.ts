@@ -2,7 +2,6 @@ import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import readline from "node:readline/promises";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
-import { type ChildProcess } from "node:child_process";
 import assert from "node:assert/strict";
 import { stringifyTools } from "./tools.ts";
 import { getToolsContentStr } from "./tokens.ts";
@@ -57,10 +56,12 @@ import {
   mockProcessExit,
   testConfig,
   mockEditorSpawn,
+  fakeExecaError,
+  fakeExecaSubprocess,
   mockExecaCalls,
   setupKeypressTests,
 } from "./test-helpers.ts";
-import { childProcessDeps, fsDeps } from "./deps.ts";
+import { execaDeps, fsDeps } from "./deps.ts";
 
 function addSavedSessionRows(sessionId: string, startedAt: number) {
   insertSessionHistoryMessages({
@@ -145,27 +146,32 @@ function mockUserInputSpawn({
   const spawned: string[] = [];
   const spawnArgs: string[][] = [];
   const spawnOptions: unknown[] = [];
-  const children: EventEmitter[] = [];
-  mock.method(
-    childProcessDeps,
-    "spawn",
-    (cmd: string, args: readonly string[], options: unknown) => {
-      spawned.push(cmd);
-      spawnArgs.push([...args]);
-      spawnOptions.push(options);
-      const child = new EventEmitter();
-      children.push(child);
-      if (autoExit) {
-        queueMicrotask(() =>
-          spawnError === undefined
-            ? child.emit("exit", 0, null)
-            : child.emit("error", spawnError),
-        );
-      }
-      return child as unknown as ChildProcess;
-    },
-  );
-  return { spawned, spawnArgs, spawnOptions, children };
+  let settle: (result: object) => void = () => undefined;
+  mock.method(execaDeps, "execa", ((
+    cmd: string,
+    args: readonly string[],
+    options: unknown,
+  ) => {
+    spawned.push(cmd);
+    spawnArgs.push([...args]);
+    spawnOptions.push(options);
+    if (spawnError !== undefined) {
+      return fakeExecaSubprocess({
+        result: fakeExecaError({ message: spawnError.message }),
+      });
+    }
+    const result = new Promise<object>((resolve) => {
+      settle = resolve;
+    });
+    if (autoExit) queueMicrotask(() => settle({ failed: false }));
+    return fakeExecaSubprocess({ result });
+  }) as never);
+  return {
+    spawned,
+    spawnArgs,
+    spawnOptions,
+    settle: (result: object) => settle(result),
+  };
 }
 
 function pollNow(callbacks: (() => void)[]) {
@@ -1830,11 +1836,9 @@ describe("input", () => {
 
   describe("executeUserInput", () => {
     it("spawns the command asynchronously and clears its abort controller after exit", async () => {
-      const { spawned, spawnArgs, spawnOptions, children } = mockUserInputSpawn(
-        {
-          autoExit: false,
-        },
-      );
+      const { spawned, spawnArgs, spawnOptions, settle } = mockUserInputSpawn({
+        autoExit: false,
+      });
       const execution = executeUserInput("! echo hello");
       const controller = getState().abortControllers.executeUserInput;
       assert(controller !== null);
@@ -1845,12 +1849,11 @@ describe("input", () => {
       assert.deepStrictEqual(spawnOptions, [
         {
           stdio: "inherit",
-          signal: controller.signal,
+          cancelSignal: controller.signal,
+          reject: false,
         },
       ]);
-      const child = children[0];
-      assert(child !== undefined);
-      child.emit("exit", 0, null);
+      settle({ failed: false });
       await execution;
 
       assert.strictEqual(getState().abortControllers.executeUserInput, null);
@@ -1906,7 +1909,7 @@ describe("input", () => {
           sigint = listener;
         },
       });
-      const { spawnArgs, spawnOptions, children } = mockUserInputSpawn({
+      const { spawnArgs, spawnOptions, settle } = mockUserInputSpawn({
         autoExit: false,
       });
       const execution = executeUserInput("! sleep 10");
@@ -1921,12 +1924,13 @@ describe("input", () => {
       assert.deepStrictEqual(spawnOptions, [
         {
           stdio: "inherit",
-          signal: controller.signal,
+          cancelSignal: controller.signal,
+          reject: false,
         },
       ]);
-      const child = children[0];
-      assert(child !== undefined);
-      child.emit("error", makeAbortError("The operation was aborted"));
+      settle(
+        fakeExecaError({ message: "Command was killed", isCanceled: true }),
+      );
       await execution;
 
       assert.strictEqual(getState().abortControllers.executeUserInput, null);

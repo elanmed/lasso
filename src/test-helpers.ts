@@ -710,7 +710,7 @@ export function fakeExecaSubprocess({
   error,
   pid = 1234,
 }: {
-  result?: object;
+  result?: object | Promise<object>;
   error?: Error;
   pid?: number;
 }): ResultPromise {

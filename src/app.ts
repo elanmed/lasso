@@ -1,6 +1,5 @@
 import { join, dirname, resolve } from "node:path";
 import readline from "node:readline/promises";
-import { once } from "node:events";
 import { stdin, stdout } from "node:process";
 import { z } from "zod";
 import {
@@ -23,7 +22,7 @@ import { assertAtBuildtime, assertAtRuntime } from "./asserts.ts";
 import { purgeExpiredMail } from "./mail.ts";
 import { waitForMail } from "./inbox.ts";
 import { actions, getState, type ContextEntry, type Skill } from "./state.ts";
-import { childProcessDeps, execaDeps, fsDeps, processDeps } from "./deps.ts";
+import { execaDeps, fsDeps, processDeps } from "./deps.ts";
 import {
   getDebugLogDir,
   getTempFilePath,
@@ -644,16 +643,14 @@ export async function executeUserInput(rawInput: string) {
     `${wrapInColor(bold("$"), "blue")}${wrapInColor(` ${userInput}`, "grey")}`,
   );
   try {
-    const spawnResult = await tryCatchAsync(
-      runUserInput(userInput, abortController.signal),
+    const userInputError = await runUserInput(
+      userInput,
+      abortController.signal,
     );
-    if (!spawnResult.ok) {
-      if (isAbortError(spawnResult.error)) return;
-
+    if (userInputError !== null) {
       print.error(
-        `Error while executing the user input. Error: ${getMessageFromError(spawnResult.error)}`,
+        `Error while executing the user input. Error: ${userInputError}`,
       );
-      return;
     }
   } finally {
     actions.abortControllers.setExecuteUserInput(null);
@@ -672,11 +669,16 @@ async function runUserInput(userInput: string, signal: AbortSignal) {
     const userShellArgs = userShell.endsWith("zsh")
       ? ["-i", "+m", "-c", userInput]
       : ["-i", "-c", userInput];
-    const userProcess = childProcessDeps.spawn(userShell, userShellArgs, {
+    const shellResult = await execaDeps.execa(userShell, userShellArgs, {
       stdio: "inherit",
-      signal,
+      cancelSignal: signal,
+      reject: false,
     });
-    await once(userProcess, "exit");
+    if (shellResult.isCanceled) return null;
+    if (shellResult.failed && shellResult.exitCode === undefined) {
+      return getMessageFromError(shellResult);
+    }
+    return null;
   } finally {
     if (rl !== null) rl.resume();
   }
