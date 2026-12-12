@@ -30,7 +30,7 @@ import {
   testFs,
   makeErrnoError,
   makeAbortError,
-  mockExecCalls,
+  mockExecaCalls,
 } from "./test-helpers.ts";
 import { processDeps, fsDeps } from "./deps.ts";
 
@@ -757,16 +757,18 @@ describe("gitGlobWithFallback", () => {
   });
 
   it("uses git ls-files for relative patterns in a git repository", async () => {
-    mockExecCalls([{ stdout: "true\n" }]);
+    const commands: string[] = [];
+    mockExecaCalls([{ stdout: "true\n" }], commands);
     testFs._gitLsFilesResults.set("**/*.md", ["file.md"]);
 
     const result = await gitGlobWithFallback("**/*.md");
 
     assert.deepStrictEqual(result, { ok: true, value: ["file.md"] });
+    assert.deepStrictEqual(commands, ["git rev-parse --is-inside-work-tree"]);
   });
 
   it("falls back to glob outside a git repository", async () => {
-    mockExecCalls([{ stdout: "false\n" }]);
+    mockExecaCalls([{ stdout: "false\n" }]);
     testFs._globResults.set("**/*.md", ["file.md"]);
 
     const result = await gitGlobWithFallback("**/*.md");
@@ -775,7 +777,7 @@ describe("gitGlobWithFallback", () => {
   });
 
   it("falls back to glob when checking the git repository fails", async () => {
-    mockExecCalls([{ stdout: "", error: new Error("git unavailable") }]);
+    mockExecaCalls([{ error: new Error("git unavailable") }]);
     testFs._globResults.set("**/*.md", ["file.md"]);
 
     const result = await gitGlobWithFallback("**/*.md");
@@ -793,7 +795,7 @@ describe("gitGlobWithFallback", () => {
   });
 
   it("returns an error when listing files fails", async () => {
-    mockExecCalls([{ stdout: "true\n" }]);
+    mockExecaCalls([{ stdout: "true\n" }]);
     const error = new Error("git ls-files failed");
     mock.method(fsDeps, "gitLsFiles", () => Promise.reject(error));
 

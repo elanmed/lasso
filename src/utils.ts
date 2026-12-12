@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { dirname, isAbsolute } from "node:path";
 import * as YAML from "yaml";
-import { processDeps, fsDeps, childProcessDeps } from "./deps.ts";
+import { processDeps, fsDeps, execaDeps } from "./deps.ts";
 
 interface OptionSuccess<T> {
   ok: true;
@@ -375,7 +375,7 @@ export async function gitGlobWithFallback(regex: string) {
   if (isAbsolute(regex)) return await tryCatchAsync(fsDeps.glob(regex));
 
   const gitResult = await tryCatchAsync(
-    childProcessDeps.exec("git rev-parse --is-inside-work-tree"),
+    execaDeps.execa("git", ["rev-parse", "--is-inside-work-tree"]),
   );
   if (!gitResult.ok || gitResult.value.stdout.trim() !== "true") {
     return await tryCatchAsync(fsDeps.glob(regex));
