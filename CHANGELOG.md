@@ -1,35 +1,29 @@
 # Changelog
 
-## Unreleased
+## v0.24.0 - 2026-12-12
 
-- Run the user's shell for an editor draft that starts with `!`, so the draft behaves like the prompt's own `!cmd` — the same `$ cmd` line, no message sent and no turn run — in both readline and edit-on-type modes and while initializing; a draft whose first line starts with `!` and runs onto a second line stays a message.
-- Add `editOnType`, off by default, which opens the editor on any printable keypress at the prompt so a message is drafted there instead of typed: the fence, the prompt prefix and the draft echo are unchanged, keymap-bound keys still run their command, and the questions that want a keystroke answer rather than a message — the exit confirmation and `/record`'s stop — stay on the prompt.
-- Pad the screen with one newline per row at boot, so the prompt starts on the terminal's last row and the transcript grows upward instead of filling the window top-down; nothing is cleared, so the command that launched lasso stays in scrollback, and headless modes never reach it.
-- Discard the keys typed into the lasso pane while an editor, `paste`'s clipboard edit, the pager or `!cmd` owns the terminal, instead of leaving them to queue in the pty and burst into the next prompt: readline now reads a `PassThrough` fed by one `stdin` listener that drops chunks while a gate is closed, closing the gate erases the `-- Input --` fence where the prompt is redrawn on return, and `/record` leaves the gate open so its Enter still stops the recording.
-- Run every child process through `execa`, so owning the process group, the 1 MiB output cap and the error shapes is the library's rather than four hand-rolled seams of ours, and `node:child_process` is gone from `src/`.
-- Add `/repeat`, which sends the last user message again as a new turn, and point `/lastmessage` at the transcript, so a repeat resends what the model received — a custom slash command's expansion rather than its name — while the message `/lastmessage` shows is the one the user typed, untouched by a mail letter or a compaction.
-- Deliver no mail to a session whose registry row is gone, since the row is the mailbox: an ended session's missing cursor was read as `0`, so every letter of the retention window counted as undelivered, and a ctrl-c that deleted the row before waiting on the MCP servers closing printed the whole backlog when a poll landed in that window.
-- Close a subagent that waits ten idle minutes for mail that never arrives, exiting `124` so its parent's letter reads `closed after 10 idle minutes with no mail` instead of a finish, since a child nobody stops would otherwise linger for the life of the machine; the parent's prompt tells it to stop a child it is finished with, and a `listen` session a human started still never expires.
-- Run the keymaps bound to editor-opening commands during Initializing, so ctrl+g and a bound `paste` open the editor in the first seconds of a process instead of being silently skipped: keymap dispatch sat behind the Initializing branch, while a keymap bound to any other command does not run there, since it would page output or type into a prompt that does not exist yet, and a printable keypress still opens the editor.
-- Stop `/fork` from sending a `Continue` message, so a fork copies the history, prints which session it left and lands on the prompt without a model call.
-- Rename `--read-only` to `--readOnly`, so the hand-written flags are spelled the way config keys are. **Breaking**: the old spelling is not aliased and now exits `1`.
-- Make every settings key a flag named after it — `--model`, `--baseURL`, `--reasoning`, `--mcps '{"fs": …}'` — carried as a top config layer resolved `cli ?? local ?? global ?? default` per key, so one run can change a setting without editing a file; map keys such as `mcps` add to their file entries, `/reload` reapplies the layer so a flag survives it, a bad value is one stderr line and exit `1` before the session starts, and `/config` prints the layer above the two files.
+- Run the user's shell for an editor draft that starts with `!`, so the draft behaves like the prompt's own `!cmd`.
+- Add `editOnType`, off by default, which opens the editor on any printable keypress at the prompt so a message is drafted there instead of typed.
+- Pad the screen with one newline per row at boot, so the prompt starts on the terminal's last row and the transcript grows upward instead of filling the window top-down.
+- Run every child process through `execa`, so owning the process group, the 1 MiB output cap and the error shapes is the library's.
+- Add `/repeat`, which sends the last user message again as a new turn, and point `/lastmessage` at the transcript, so a repeat resends what the model received.
+- Deliver no mail to a session whose registry row is gone.
+- Close a subagent that waits ten idle minutes for mail that never arrives, exiting `124` so its parent's letter reads `closed after 10 idle minutes with no mail` instead of a finish.
+- Run the keymaps bound to editor-opening commands during Initializing, so ctrl+g and a bound `paste` open the editor in the first seconds of a process.
+- Stop `/fork` from sending a `Continue` message.
+- Make every settings key a flag named after it — `--model`, `--baseURL`, `--reasoning`, `--mcps '{"fs": …}'`.
 - Resolve `--model` before the defaulting logic and in every mode, so `subagentModels`, the pricing and context-window warnings and the `baseURL` requirement see it and `lasso --model x` interactively is no longer discarded.
 - Add `--help`, which prints the generated flag names plus `--mode`, `--readOnly` and itself, then exits `0` before any validation runs.
-- Draw a session id as three dashed words from a curated thousand-word list instead of twelve random characters, so the id a user reads off a fork hint, retypes into `/fork` or hands to another session as a mail address can be said out loud; a drawn id is checked against the store and redrawn rather than silently failing to register, ids already stored keep their old form, and debug logs and temp files keep their random names.
-- Give the Session lifecycle one module: `startSession`, `forkSession(sourceSessionId)`, `startNewSession`, `endSession` and `listSessions` in `sessions.ts` own the ordering that `session.ts`, `sessions.ts`, `inbox.ts`, `conversation.ts` and `state.ts` used to share, so the session slice's six setters collapse into one `begin` and one `end`, the Mail module no longer starts or ends Sessions, and a half-switched process — one Session's id with another's conversation, heartbeat or usage — is no longer reachable.
-- Write leaving the process once in an `exit` module — stop the spinner, close readline, end the Session, close every MCP server and print each close failure, then exit with the given code — and route the interactive exit, the fatal-error exit, the headless exit and ctrl-c during initialization through it, so a ctrl-c before the first prompt no longer leaves every MCP server connected.
-- Key session history by the session id instead of the session start date, so one handle addresses a session everywhere — in state, in `lasso.db`, in listings and in command arguments — and the timestamp survives only as `started_at`, which orders lists and keys nothing.
-- Replace `/resume` with `/fork`, which copies an earlier conversation into a new session with an id of its own and leaves the source untouched, so a conversation can be branched and forked again rather than only continued; `/fork` takes a session id or an index, a start date is rejected, forking a live session or the current one is allowed, and the copy is written immediately so the new id is addressable and forkable at once.
-- Add `/id`, which prints this session's id and the id it was forked from, and record that fork source in `sessions.forked_from_session_id` beside the subagent lineage `parent_session_id`.
+- Draw a session id as three dashed words from a curated thousand-word list instead of twelve random characters.
+- Key session history by the session id instead of the session start date, so one handle addresses a session everywhere.
+- Replace `/resume` with `/fork`, which copies an earlier conversation into a new session with an id of its own and leaves the source untouched, so a conversation can be branched and forked again rather than only continued.
+- Add `/id`, which prints this session's id and the id it was forked from.
 - Order `/sessions` by the most recent heartbeat with live sessions first, and bare `/fork` newest session first, showing session ids in place of start dates.
-- Drop the durable mail cursor in `session_mail_cursors` and the `migrateSessionColumns` schema shim: a fork mints a new session id instead of re-adopting an old one, so no session ever begins twice, and the only database that ever needed the shim is the one `pnpm reset-state` deletes.
-- Add `pnpm reset-state`, which deletes `$XDG_STATE_HOME/lasso` — the database with its journals, the fetched webpages and the debug logs — printing each path it removes. **A database written by an earlier version is not migrated**, so run it once after upgrading; configuration in `$XDG_CONFIG_HOME/lasso` and `.lasso/` is untouched.
-
-- Give the `bat` pager of a view opened at its end the `-R` flag, so `less +G` no longer shows bat's colours as literal `ESC[` codes; bat itself pages with `less -R -K`, and `--pager` replaces that verbatim.
-- Name the API keys instead of holding them: `apiKeyEnv` and `transcriptionApiKeyEnv` are settings holding the environment variable to read, defaulting to `LASSO_API_KEY` and `LASSO_TRANSCRIPTION_API_KEY`, resolved through the usual layers and settable as flags, so a key that already lives under a name of your own needs no copy; the missing-key warning and `/config` name the variable in effect, and no config file, flag or tool argument can carry a key value.
-- **Breaking**: `launch_subagent` loses its top-level `model` and gains one sparse `config` argument — `model` required and drawn from `subagentModels`, any other settings key allowed — whose entries reach the child as `--<key> <value>`, so a subagent runs on another provider's key by naming `apiKeyEnv` while the value stays in the environment it inherits.
-- Let a `null` entry drop an inherited `mcps` server or `keymaps` binding, as `pricingPerModel` and `contextWindowPerModel` already allowed, so a local config can refuse a global one instead of only overriding it; `keymaps.edit` is the one binding that cannot be removed.
+- A fork mints a new session id instead of re-adopting an old one.
+- Add `pnpm reset-state`, which deletes `$XDG_STATE_HOME/lasso`.
+- Give the `bat` pager of a view opened at its end the `-R` flag, so `less +G` no longer shows bat's colours as literal `ESC[` codes.
+- Add `apiKeyEnv` and `transcriptionApiKeyEnv` config values, defaulting to `LASSO_API_KEY` and `LASSO_TRANSCRIPTION_API_KEY`.
+- Let a `null` entry drop an inherited `mcps` server or `keymaps` binding, as `pricingPerModel` and `contextWindowPerModel` already allowed.
 
 ## v0.23.0 - 2026-12-06
 
