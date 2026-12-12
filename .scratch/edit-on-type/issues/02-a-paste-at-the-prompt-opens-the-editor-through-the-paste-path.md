@@ -15,6 +15,10 @@ With `editOnType` on, a bracketed paste at the prompt opens the editor with the 
 - The characters between `paste-start` and `paste-end` arrive while the non-blocking guard is already set, so they spawn no second editor, and the stdin gate has already discarded them before readline.
 - With the flag off, `paste-start` falls through untouched and readline handles the paste as it does today.
 
+## Prerequisite
+
+Lasso never writes `\x1b[?2004h`, so the terminal has no reason to wrap a paste in `\x1b[200~` / `\x1b[201~` and `paste-start` rarely arrives: Node decodes those markers, but nothing asks for them. Enabling bracketed paste mode in `initStdout`, and turning it back off on exit, comes first. That is a decision of its own, because it changes what the terminal sends for every paste — and it also stops a multi-line paste reaching readline as several submissions.
+
 ## Acceptance criteria
 
 - With `editOnType` on, `paste-start` spawns the editor once and the temp file it is given holds the clipboard content and its suffix.
