@@ -67,6 +67,7 @@ describe("state", () => {
       assert.strictEqual(getState().terminal.isHeadless, false);
       assert.strictEqual(getState().terminal.isReadOnly, false);
       assert.strictEqual(getState().terminal.isRecording, false);
+      assert.strictEqual(getState().terminal.isStdinGateClosed, false);
       assert.strictEqual(getState().terminal.stdoutTail, "");
       assert.strictEqual(getState().terminal.rl, null);
       assert.strictEqual(getState().terminal.loadingStateTimeout, null);
@@ -312,6 +313,16 @@ describe("state", () => {
       assert.equal(getState().terminal.isRecording, true);
       actions.terminal.setIsRecording(false);
       assert.equal(getState().terminal.isRecording, false);
+    });
+  });
+
+  describe("stdin gate state", () => {
+    it("close-and-open", () => {
+      assert.equal(getState().terminal.isStdinGateClosed, false);
+      actions.terminal.closeStdinGate();
+      assert.equal(getState().terminal.isStdinGateClosed, true);
+      actions.terminal.openStdinGate();
+      assert.equal(getState().terminal.isStdinGateClosed, false);
     });
   });
 

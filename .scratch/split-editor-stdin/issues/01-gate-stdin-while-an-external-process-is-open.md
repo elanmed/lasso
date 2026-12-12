@@ -1,7 +1,7 @@
 # Gate stdin while an external process owns the terminal
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 

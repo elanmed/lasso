@@ -32,6 +32,7 @@ import {
   parseInputFromEditor,
   resolveNextInput,
   executeUserInput,
+  createGatedStdinInput,
   type NextInput,
 } from "./app.ts";
 import {
@@ -99,6 +100,14 @@ function makeTerminalRl() {
   });
   actions.terminal.setRl(rl);
   return { rl, input };
+}
+
+function makeGatedTerminalRl(source: PassThrough) {
+  return readline.createInterface({
+    input: createGatedStdinInput(source),
+    output: mutedStdout,
+    terminal: true,
+  });
 }
 
 function mockAbortableQuestion(answersAfterFirstCall: (string | Error)[] = []) {
@@ -1834,6 +1843,43 @@ describe("input", () => {
     getWrites = mockStdoutWrites();
   });
 
+  describe("createGatedStdinInput", () => {
+    it("discards keys typed while the gate is closed", async () => {
+      const source = new PassThrough();
+      const rl = makeGatedTerminalRl(source);
+      let answer = "";
+      const questionPromise = rl.question("prompt: ").then((value) => {
+        answer = value;
+        return value;
+      });
+
+      actions.terminal.closeStdinGate();
+      source.write("abc\r");
+      await flushPromises();
+
+      assert.strictEqual(rl.line, "");
+      assert.strictEqual(answer, "");
+
+      actions.terminal.openStdinGate();
+      source.write("yes\r");
+      await questionPromise;
+
+      assert.strictEqual(answer, "yes");
+      rl.close();
+    });
+
+    it("forwards keys typed while the gate is open", async () => {
+      const source = new PassThrough();
+      const rl = makeGatedTerminalRl(source);
+
+      source.write("hello");
+      await flushPromises();
+
+      assert.strictEqual(rl.line, "hello");
+      rl.close();
+    });
+  });
+
   describe("executeUserInput", () => {
     it("spawns the command asynchronously and clears its abort controller after exit", async () => {
       const { spawned, spawnArgs, spawnOptions, settle } = mockUserInputSpawn({
@@ -1860,18 +1906,25 @@ describe("input", () => {
       assert.strictEqual(getState().terminal.isExecutingUserInput, false);
     });
 
-    it("pauses readline while the shell runs and resumes it afterward", async () => {
-      const calls: string[] = [];
-      actions.terminal.setRl(
-        makeFakeRl({
-          pause: () => calls.push("pause"),
-          resume: () => calls.push("resume"),
-        }),
-      );
+    it("closes the stdin gate while the shell runs and opens it afterward", async () => {
+      const { settle } = mockUserInputSpawn({ autoExit: false });
+
+      const execution = executeUserInput("! echo hello");
+      assert.strictEqual(getState().terminal.isStdinGateClosed, true);
+
+      settle({ failed: false });
+      await execution;
+
+      assert.strictEqual(getState().terminal.isStdinGateClosed, false);
+    });
+
+    it("opens the stdin gate when the command fails to spawn", async () => {
+      mockUserInputSpawn({ spawnError: new Error("spawn failed") });
+      mockStdoutWrites();
 
       await executeUserInput("! echo hello");
 
-      assert.deepStrictEqual(calls, ["pause", "resume"]);
+      assert.strictEqual(getState().terminal.isStdinGateClosed, false);
     });
 
     it("falls back to /bin/sh when SHELL is unset", async () => {

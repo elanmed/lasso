@@ -4416,6 +4416,31 @@ editor input
     });
 
     describe("runs edit and paste", () => {
+      it("closes the stdin gate while the editor owns the terminal", async () => {
+        actions.abortControllers.setQuestion(null);
+        let gateClosedDuringEditor: boolean | undefined;
+        const { spawned } = mockEditorSpawn(() => {
+          gateClosedDuringEditor = getState().terminal.isStdinGateClosed;
+          testFs.writeFile("/tmp/lasso-test-uuid.txt", "draft");
+        });
+
+        harness.emitKey({ name: "g", ctrl: true });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          {
+            spawned,
+            gateClosedDuringEditor,
+            gateClosedAfter: getState().terminal.isStdinGateClosed,
+          },
+          {
+            spawned: ["vi '/tmp/lasso-test-uuid.txt'"],
+            gateClosedDuringEditor: true,
+            gateClosedAfter: false,
+          },
+        );
+      });
+
       it("opens the editor for printable input during initialization", async () => {
         actions.terminal.setIsInitializing(true);
         actions.abortControllers.setQuestion(null);
@@ -5463,10 +5488,12 @@ editor input
         actions.config.setTranscriptionModel("gpt-4o-transcribe");
         actions.terminal.resetStdout();
         let recordingDuringQuestion: boolean | undefined;
+        let gateClosedDuringQuestion: boolean | undefined;
         actions.terminal.setRl(
           makeFakeRlWithWrites({
             question: () => {
               recordingDuringQuestion = getState().terminal.isRecording;
+              gateClosedDuringQuestion = getState().terminal.isStdinGateClosed;
               return Promise.resolve("");
             },
           }).rl,
@@ -5481,6 +5508,7 @@ editor input
           "[Message transcribed; may contain errors] hello from the mic",
         );
         assert.strictEqual(recordingDuringQuestion, true);
+        assert.strictEqual(gateClosedDuringQuestion, false);
         assert.strictEqual(getState().terminal.isRecording, false);
         assert.deepStrictEqual(getState().conversation.transcript, [
           {

@@ -191,8 +191,9 @@ export const slashCommandDescriptors = {
       return content;
     },
     onKeypress: async ({ rl }) => {
-      const editorContent = await wrapToOpenNonBlockingProcess(() =>
-        spawnAndReadEditorContent({ includeClipboardSuffix: true }),
+      const editorContent = await wrapToOpenNonBlockingProcess(
+        () => spawnAndReadEditorContent({ includeClipboardSuffix: true }),
+        { closeStdinGate: true },
       );
 
       if (editorContent === null) {
@@ -422,7 +423,7 @@ export const slashCommandDescriptors = {
       actions.terminal.setIsRecording(true);
       const transcriptionInput = await wrapToOpenNonBlockingProcess(
         recordAndTranscribeInput,
-        { pauseStdin: false }, // rl.question needs stdin to receive Enter and stop recording.
+        { closeStdinGate: false }, // rl.question needs the gate open to receive Enter and stop recording.
       );
       actions.terminal.setIsRecording(false);
 
@@ -593,19 +594,22 @@ export async function openWithPager({
       : `less ${shellQuote(tempFile)}`;
   })();
 
-  await wrapToOpenNonBlockingProcess(async () => {
-    const pagerResult = await execaDeps.execa(pagerCommand, {
-      shell: true,
-      stdio: "inherit",
-      reject: false,
-    });
-    if (pagerResult.failed && pagerResult.exitCode === undefined) {
-      print.error(
-        `Error while spawning the pager: ${getMessageFromError(pagerResult)}`,
-      );
-    }
-    await tryCatchAsync(fsDeps.unlink(tempFile));
-  });
+  await wrapToOpenNonBlockingProcess(
+    async () => {
+      const pagerResult = await execaDeps.execa(pagerCommand, {
+        shell: true,
+        stdio: "inherit",
+        reject: false,
+      });
+      if (pagerResult.failed && pagerResult.exitCode === undefined) {
+        print.error(
+          `Error while spawning the pager: ${getMessageFromError(pagerResult)}`,
+        );
+      }
+      await tryCatchAsync(fsDeps.unlink(tempFile));
+    },
+    { closeStdinGate: true },
+  );
 }
 
 function getDefaultPasteCmd() {
@@ -2242,6 +2246,7 @@ async function openEditor(
 ) {
   const editorContentPromise = wrapToOpenNonBlockingProcess(
     spawnAndReadEditorContent,
+    { closeStdinGate: true },
   );
   if (clearReadlineLine) {
     rl.write(null, { ctrl: true, name: "u" });

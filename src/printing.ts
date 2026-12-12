@@ -1,5 +1,4 @@
 import os from "node:os";
-import { stdin } from "node:process";
 import {
   tryCatchAsync,
   getMessageFromError,
@@ -530,13 +529,16 @@ export function mailPrint(request: MailPrintRequest) {
 
 export async function wrapToOpenNonBlockingProcess<T>(
   cb: () => Promise<T>,
-  { pauseStdin = true }: { pauseStdin?: boolean } = {},
+  { closeStdinGate }: { closeStdinGate: boolean },
 ) {
   actions.terminal.setIsNonBlockingProcessOngoing(true);
   stopLoadingState();
-  if (pauseStdin) stdin.pause();
+  if (closeStdinGate) {
+    actions.terminal.closeStdinGate();
+    erasePromptFence();
+  }
   const ret = await cb();
-  stdin.resume();
+  actions.terminal.openStdinGate();
   actions.terminal.setIsNonBlockingProcessOngoing(false);
   const bufferedStdout = getState().terminal.bufferedStdoutWhileEditorOpen;
   if (bufferedStdout.length > 0) {

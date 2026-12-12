@@ -1,6 +1,7 @@
 import { join, dirname, resolve } from "node:path";
 import readline from "node:readline/promises";
 import { stdin, stdout } from "node:process";
+import { PassThrough } from "node:stream";
 import { z } from "zod";
 import {
   isAbortError,
@@ -370,9 +371,18 @@ Object.defineProperties(mutedStdout, {
   },
 });
 
+export function createGatedStdinInput(source: NodeJS.ReadableStream) {
+  const gatedStdin = new PassThrough();
+  source.on("data", (chunk: Buffer) => {
+    if (getState().terminal.isStdinGateClosed) return;
+    gatedStdin.write(chunk);
+  });
+  return gatedStdin;
+}
+
 export function initReadline() {
   const rl = readline.createInterface({
-    input: stdin,
+    input: createGatedStdinInput(stdin),
     output: mutedStdout,
     terminal: true,
   });
@@ -659,9 +669,8 @@ export async function executeUserInput(rawInput: string) {
 }
 
 async function runUserInput(userInput: string, signal: AbortSignal) {
-  const { rl } = getState().terminal;
-  // Pause readline so it cannot compete with the inherited shell for terminal input.
-  if (rl !== null) rl.pause();
+  // Close the gate so keys typed while the inherited shell owns the terminal are discarded.
+  actions.terminal.closeStdinGate();
 
   try {
     const userShell = processDeps.env.get("SHELL") ?? "/bin/sh";
@@ -680,7 +689,7 @@ async function runUserInput(userInput: string, signal: AbortSignal) {
     }
     return null;
   } finally {
-    if (rl !== null) rl.resume();
+    actions.terminal.openStdinGate();
   }
 }
 

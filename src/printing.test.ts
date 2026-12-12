@@ -1,6 +1,5 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert, { AssertionError } from "node:assert/strict";
-import { stdin } from "node:process";
 import {
   startLoadingState,
   startInitializingLoadingState,
@@ -53,11 +52,6 @@ import { processDeps, fsDeps } from "./deps.ts";
 import { getPrettyApiDuration } from "./app.ts";
 import { getPrettyContextWindowUsage } from "./tokens.ts";
 import { getPrettyTokenUsage } from "./usage.ts";
-
-function mockStdinFlow() {
-  mock.method(stdin, "pause", () => stdin);
-  mock.method(stdin, "resume", () => stdin);
-}
 
 const fencePrint = createFencePrint({
   sessionInfoSegments: [
@@ -1624,12 +1618,13 @@ describe("initializing loading state", () => {
   it("restores the initializing line after a non-blocking process ends", async () => {
     const callbacks = mockSetInterval();
     mockClearInterval(callbacks);
-    mockStdinFlow();
     actions.terminal.setIsInitializing(true);
     const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
     startInitializingLoadingState();
 
-    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null));
+    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
+      closeStdinGate: true,
+    });
 
     assert.deepStrictEqual(getWrites(), [
       "\r| Initializing… (type to queue a message)",
@@ -1641,16 +1636,18 @@ describe("initializing loading state", () => {
   it("starts no loading state when initialization ends while the editor is open", async () => {
     const callbacks = mockSetInterval();
     mockClearInterval(callbacks);
-    mockStdinFlow();
     actions.terminal.setIsInitializing(true);
     const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
     const startTime = startInitializingLoadingState();
 
-    await wrapToOpenNonBlockingProcess(() => {
-      actions.terminal.setIsInitializing(false);
-      finishInitializingLoadingState(startTime);
-      return Promise.resolve(null);
-    });
+    await wrapToOpenNonBlockingProcess(
+      () => {
+        actions.terminal.setIsInitializing(false);
+        finishInitializingLoadingState(startTime);
+        return Promise.resolve(null);
+      },
+      { closeStdinGate: true },
+    );
 
     assert.deepStrictEqual(getWrites(), [
       "\r| Initializing… (type to queue a message)",
@@ -1663,12 +1660,77 @@ describe("initializing loading state", () => {
   it("starts no loading state after a non-blocking process when none was active", async () => {
     const callbacks = mockSetInterval();
     mockClearInterval(callbacks);
-    mockStdinFlow();
     const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
 
-    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null));
+    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
+      closeStdinGate: true,
+    });
 
     assert.deepStrictEqual(getWrites(), []);
     assert.strictEqual(getState().terminal.loadingStateTimeout, null);
+  });
+});
+
+describe("wrapToOpenNonBlockingProcess", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("closes the stdin gate for the callback and opens it afterwards", async () => {
+    const gatesDuringCallback: boolean[] = [];
+
+    await wrapToOpenNonBlockingProcess(
+      () => {
+        gatesDuringCallback.push(getState().terminal.isStdinGateClosed);
+        return Promise.resolve(null);
+      },
+      { closeStdinGate: true },
+    );
+
+    assert.deepStrictEqual(gatesDuringCallback, [true]);
+    assert.strictEqual(getState().terminal.isStdinGateClosed, false);
+  });
+
+  it("leaves the stdin gate open when the caller keeps it open", async () => {
+    const gatesDuringCallback: boolean[] = [];
+
+    await wrapToOpenNonBlockingProcess(
+      () => {
+        gatesDuringCallback.push(getState().terminal.isStdinGateClosed);
+        return Promise.resolve(null);
+      },
+      { closeStdinGate: false },
+    );
+
+    assert.deepStrictEqual(gatesDuringCallback, [false]);
+    assert.strictEqual(getState().terminal.isStdinGateClosed, false);
+  });
+
+  it("erases the prompt fence when it closes the gate", async () => {
+    printPromptFence();
+    const getWrites = mockStdoutWrites();
+
+    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
+      closeStdinGate: true,
+    });
+
+    assert.deepStrictEqual(getWrites(), ["\x1b[1A\x1b[0J\x1b[1A\x1b[0J"]);
+    assert.strictEqual(getState().terminal.canErasePromptFence, false);
+  });
+
+  it("keeps the prompt fence when it leaves the gate open", async () => {
+    printPromptFence();
+    const getWrites = mockStdoutWrites();
+
+    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
+      closeStdinGate: false,
+    });
+
+    assert.deepStrictEqual(getWrites(), []);
+    assert.strictEqual(getState().terminal.canErasePromptFence, true);
   });
 });

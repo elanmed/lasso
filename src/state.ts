@@ -117,6 +117,7 @@ interface TerminalState {
   isReadOnly: boolean;
   isRecording: boolean;
   isSilent: boolean;
+  isStdinGateClosed: boolean;
   canErasePromptFence: boolean;
   bufferedStdoutWhileEditorOpen: string;
   stdoutTail: string;
@@ -209,6 +210,7 @@ const createInitialState = (): State => ({
     isReadOnly: false,
     isRecording: false,
     isSilent: false,
+    isStdinGateClosed: false,
     canErasePromptFence: false,
     stdoutTail: "",
     rl: null,
@@ -437,6 +439,12 @@ export const actions = {
     },
     setIsRecording(isRecording: boolean) {
       state.terminal.isRecording = isRecording;
+    },
+    closeStdinGate() {
+      state.terminal.isStdinGateClosed = true;
+    },
+    openStdinGate() {
+      state.terminal.isStdinGateClosed = false;
     },
     setCanErasePromptFence(canErasePromptFence: boolean) {
       state.terminal.canErasePromptFence = canErasePromptFence;
