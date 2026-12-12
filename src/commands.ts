@@ -600,14 +600,14 @@ export async function openWithPager({
   })();
 
   await wrapToOpenNonBlockingProcess(async () => {
-    const pagerProcess = childProcessDeps.spawn(pagerCommand, {
+    const pagerResult = await execaDeps.execa(pagerCommand, {
       shell: true,
       stdio: "inherit",
+      reject: false,
     });
-    const onceResult = await tryCatchAsync(once(pagerProcess, "exit"));
-    if (!onceResult.ok) {
+    if (pagerResult.failed && pagerResult.exitCode === undefined) {
       print.error(
-        `Error while spawning the pager: ${getMessageFromError(onceResult.error)}`,
+        `Error while spawning the pager: ${getMessageFromError(pagerResult)}`,
       );
     }
     await tryCatchAsync(fsDeps.unlink(tempFile));

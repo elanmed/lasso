@@ -173,21 +173,39 @@ function mockPager() {
   return { spawned };
 }
 
-function mockPagerSpawn({ spawnError }: { spawnError?: Error } = {}) {
+function isPagerExecaCall(options?: unknown) {
+  const opts = options as { shell?: boolean; stdio?: string } | undefined;
+  return opts?.shell === true && opts.stdio === "inherit";
+}
+
+function mockPagerSpawn({
+  spawnError,
+  exitCode,
+}: {
+  spawnError?: Error;
+  exitCode?: number;
+} = {}) {
   const spawned: string[] = [];
   const spawnOptions: unknown[] = [];
   const unlinked: string[] = [];
-  mock.method(childProcessDeps, "spawn", (cmd: string, options: unknown) => {
+  mock.method(execaDeps, "execa", ((cmd: string, options?: unknown) => {
+    if (!isPagerExecaCall(options)) {
+      return fakeExecaSubprocess({
+        result: { stdout: "", stderr: "", exitCode: 0 },
+      });
+    }
     spawned.push(cmd);
     spawnOptions.push(options);
-    const child = new EventEmitter();
-    queueMicrotask(() =>
-      spawnError === undefined
-        ? child.emit("exit")
-        : child.emit("error", spawnError),
-    );
-    return child as unknown as ChildProcess;
-  });
+    if (spawnError !== undefined) {
+      return fakeExecaSubprocess({
+        result: fakeExecaError({ message: spawnError.message }),
+      });
+    }
+    if (exitCode !== undefined) {
+      return fakeExecaSubprocess({ result: { failed: true, exitCode } });
+    }
+    return fakeExecaSubprocess({ result: { failed: false } });
+  }) as never);
   mock.method(fsDeps, "unlink", (path: string) => {
     unlinked.push(path);
     return Promise.resolve();
@@ -244,7 +262,8 @@ function mockReloadDiffs(
     onDiff?: (prefix: string) => void;
   } = {},
 ) {
-  mock.method(execaDeps, "execa", ((file: string) => {
+  const pagerCommands: string[] = [];
+  mock.method(execaDeps, "execa", ((file: string, options?: unknown) => {
     if (file === "git") {
       return fakeExecaSubprocess({
         result: { stdout: "", stderr: "", exitCode: 0 },
@@ -255,6 +274,10 @@ function mockReloadDiffs(
         result: { stdout: "delta 0.18.2", stderr: "", exitCode: 0 },
       });
     }
+    if (isPagerExecaCall(options)) {
+      pagerCommands.push(file);
+      return fakeExecaSubprocess({ result: { failed: false } });
+    }
     const prefix = /lasso-(\w+)-before-/.exec(file)?.[1] ?? "";
     opts.onDiff?.(prefix);
     if (opts.error !== undefined) {
@@ -264,6 +287,7 @@ function mockReloadDiffs(
       result: { stdout: diffs[prefix] ?? "", stderr: "", exitCode: 0 },
     });
   }) as never);
+  return { pagerCommands };
 }
 
 function mockReloadSnapshots(diffs: Record<string, string>) {
@@ -933,7 +957,7 @@ describe("openWithPager", () => {
               "start",
               "markdown",
             ),
-            options: { shell: true, stdio: "inherit" },
+            options: { shell: true, stdio: "inherit", reject: false },
           },
         );
       });
@@ -985,6 +1009,20 @@ describe("openWithPager", () => {
         assert.deepStrictEqual(getWrites(), [
           `${RED}‼ Error while spawning the pager: pager unavailable${RESET}\n`,
         ]);
+        assert.deepStrictEqual(pager.unlinked, ["/tmp/lasso-test-uuid.txt"]);
+      });
+
+      it("prints nothing when the pager exits non-zero", async () => {
+        const pager = mockPagerSpawn({ exitCode: 1 });
+        const getWrites = mockStdoutWrites();
+
+        await openWithPager({
+          initialContentStr: "content",
+          contentType: "markdown",
+          anchor: "start",
+        });
+
+        assert.deepStrictEqual(getWrites(), []);
         assert.deepStrictEqual(pager.unlinked, ["/tmp/lasso-test-uuid.txt"]);
       });
 
@@ -4953,8 +4991,7 @@ log content
           }),
         );
         testProcessEnv._set("LASSO_PAGER", "cat __FILE__");
-        const { spawned } = mockPagerSpawn();
-        mockReloadDiffs({
+        const { pagerCommands } = mockReloadDiffs({
           global: "global diff\n",
           local: "local diff\n",
           applied: "applied diff\n",
@@ -4969,7 +5006,7 @@ log content
         harness.emitKey({ name: "w", ctrl: true });
         await harness.flush();
         assert.deepStrictEqual(prompts, [true]);
-        assert.notStrictEqual(spawned.length, 0);
+        assert.deepStrictEqual(pagerCommands, ["cat /tmp/lasso-test-uuid.txt"]);
       });
     });
 
