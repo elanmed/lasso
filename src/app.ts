@@ -23,7 +23,7 @@ import { assertAtBuildtime, assertAtRuntime } from "./asserts.ts";
 import { purgeExpiredMail } from "./mail.ts";
 import { waitForMail } from "./inbox.ts";
 import { actions, getState, type ContextEntry, type Skill } from "./state.ts";
-import { childProcessDeps, fsDeps, processDeps } from "./deps.ts";
+import { childProcessDeps, execaDeps, fsDeps, processDeps } from "./deps.ts";
 import {
   getDebugLogDir,
   getTempFilePath,
@@ -307,7 +307,7 @@ export async function initStateRepeatable({ argv }: { argv: string[] }) {
 }
 
 export async function initBatAvailable() {
-  const batResult = await tryCatchAsync(childProcessDeps.exec("bat --version"));
+  const batResult = await tryCatchAsync(execaDeps.execa("bat", ["--version"]));
   actions.content.setBatAvailable(batResult.ok);
   if (!batResult.ok) {
     actions.content.appendConfigWarningMessage(

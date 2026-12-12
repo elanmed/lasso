@@ -27,6 +27,7 @@ import {
   getSkills,
   getSkillJSON,
   getPrettyApiDuration,
+  initBatAvailable,
   initState,
   initStateRepeatable,
   parseInputFromEditor,
@@ -56,6 +57,7 @@ import {
   mockProcessExit,
   testConfig,
   mockEditorSpawn,
+  mockExecaCalls,
   setupKeypressTests,
 } from "./test-helpers.ts";
 import { childProcessDeps, fsDeps } from "./deps.ts";
@@ -1777,6 +1779,30 @@ describe("config", () => {
 
         assert.deepStrictEqual(getWrites(), []);
       });
+    });
+  });
+
+  describe("initBatAvailable", () => {
+    it("sets bat as available and warns about nothing when the probe resolves", async () => {
+      const commands: string[] = [];
+      mockExecaCalls([{ stdout: "bat 0.24.0\n" }], commands);
+
+      await initBatAvailable();
+
+      assert.deepStrictEqual(getState().content.batAvailable, true);
+      assert.deepStrictEqual(getState().content.configWarningMessages, []);
+      assert.deepStrictEqual(commands, ["bat --version"]);
+    });
+
+    it("unsets bat and warns when the probe rejects", async () => {
+      mockExecaCalls([{ error: new Error("bat: command not found") }]);
+
+      await initBatAvailable();
+
+      assert.deepStrictEqual(getState().content.batAvailable, false);
+      assert.deepStrictEqual(getState().content.configWarningMessages, [
+        "`bat` is not available; consider installing it to properly render markdown responses",
+      ]);
     });
   });
 });

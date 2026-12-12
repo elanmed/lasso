@@ -21,7 +21,7 @@ import {
   testProcessArgv,
   testProcessEnv,
   testFs,
-  mockExec,
+  mockExecaCalls,
   mockStdoutWrites,
   RESET,
   YELLOW,
@@ -1982,7 +1982,7 @@ describe("config", () => {
               suppressConfigWarnings: true,
             }),
           );
-          mockExec({ stdout: "", error: new Error("bat: command not found") });
+          mockExecaCalls([{ error: new Error("bat: command not found") }]);
 
           const getWrites = mockStdoutWrites();
           await initState({ argv: [] });
