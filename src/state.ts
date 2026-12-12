@@ -118,6 +118,7 @@ interface TerminalState {
   isRecording: boolean;
   isSilent: boolean;
   isStdinGateClosed: boolean;
+  isAwaitingMessage: boolean;
   canErasePromptFence: boolean;
   bufferedStdoutWhileEditorOpen: string;
   stdoutTail: string;
@@ -211,6 +212,7 @@ const createInitialState = (): State => ({
     isRecording: false,
     isSilent: false,
     isStdinGateClosed: false,
+    isAwaitingMessage: false,
     canErasePromptFence: false,
     stdoutTail: "",
     rl: null,
@@ -242,6 +244,7 @@ const createInitialState = (): State => ({
     asciiOnly: defaultConfig.asciiOnly,
     suppressStartupDurations: defaultConfig.suppressStartupDurations,
     suppressToolEditDiffs: defaultConfig.suppressToolEditDiffs,
+    editOnType: defaultConfig.editOnType,
     messageQueueDelimiter: defaultConfig.messageQueueDelimiter,
     reasoning: defaultConfig.reasoning,
     mcps: structuredClone(defaultConfig.mcps),
@@ -270,6 +273,9 @@ export const isQuestionPending = () => state.abortControllers.question !== null;
 
 export const isApiStreamOngoing = () =>
   state.abortControllers.apiStream !== null;
+
+export const shouldOpenEditorOnType = () =>
+  state.config.editOnType && state.terminal.isAwaitingMessage;
 
 export const actions = {
   debug: {
@@ -440,6 +446,9 @@ export const actions = {
     setIsRecording(isRecording: boolean) {
       state.terminal.isRecording = isRecording;
     },
+    setIsAwaitingMessage(isAwaitingMessage: boolean) {
+      state.terminal.isAwaitingMessage = isAwaitingMessage;
+    },
     closeStdinGate() {
       state.terminal.isStdinGateClosed = true;
     },
@@ -547,6 +556,9 @@ export const actions = {
     },
     setSuppressToolEditDiffs(suppressToolEditDiffs: boolean) {
       state.config.suppressToolEditDiffs = suppressToolEditDiffs;
+    },
+    setEditOnType(editOnType: boolean) {
+      state.config.editOnType = editOnType;
     },
     setReasoning(reasoning: Reasoning) {
       state.config.reasoning = reasoning;

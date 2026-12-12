@@ -1,7 +1,7 @@
 # Edit on type opens the editor on any printable keypress
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: split-editor-stdin 01
 
 ## Goal

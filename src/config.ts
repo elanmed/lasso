@@ -353,6 +353,7 @@ export function resolveConfig({
     asciiOnly: layers.getOrDefault("asciiOnly"),
     suppressStartupDurations: layers.getOrDefault("suppressStartupDurations"),
     suppressToolEditDiffs: layers.getOrDefault("suppressToolEditDiffs"),
+    editOnType: layers.getOrDefault("editOnType"),
     messageQueueDelimiter: layers.getOrDefault("messageQueueDelimiter"),
     reasoning: layers.getOrDefault("reasoning"),
     mcps: layers.merge("mcps"),

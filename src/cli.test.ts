@@ -41,6 +41,7 @@ function assertHelpExit(argv: string[]) {
   --asciiOnly
   --suppressStartupDurations
   --suppressToolEditDiffs
+  --editOnType
   --messageQueueDelimiter
   --reasoning
   --mcps
@@ -135,6 +136,10 @@ const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
   {
     argv: ["--suppressToolEditDiffs", "true"],
     cliConfig: { suppressToolEditDiffs: true },
+  },
+  {
+    argv: ["--editOnType", "true"],
+    cliConfig: { editOnType: true },
   },
   {
     argv: ["--messageQueueDelimiter", ";;"],

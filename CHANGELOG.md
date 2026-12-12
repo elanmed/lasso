@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `editOnType`, off by default, which opens the editor on any printable keypress at the prompt so a message is drafted there instead of typed: the fence, the prompt prefix and the draft echo are unchanged, keymap-bound keys still run their command, and the questions that want a keystroke answer rather than a message — the exit confirmation and `/record`'s stop — stay on the prompt.
 - Pad the screen with one newline per row at boot, so the prompt starts on the terminal's last row and the transcript grows upward instead of filling the window top-down; nothing is cleared, so the command that launched lasso stays in scrollback, and headless modes never reach it.
 - Discard the keys typed into the lasso pane while an editor, `paste`'s clipboard edit, the pager or `!cmd` owns the terminal, instead of leaving them to queue in the pty and burst into the next prompt: readline now reads a `PassThrough` fed by one `stdin` listener that drops chunks while a gate is closed, closing the gate erases the `-- Input --` fence where the prompt is redrawn on return, and `/record` leaves the gate open so its Enter still stops the recording.
 - Run every child process through `execa`, so owning the process group, the 1 MiB output cap and the error shapes is the library's rather than four hand-rolled seams of ours, and `node:child_process` is gone from `src/`.

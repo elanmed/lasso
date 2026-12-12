@@ -128,6 +128,8 @@ const SuppressConfigWarningsSchema = z.boolean();
 
 const SuppressToolEditDiffsSchema = z.boolean();
 
+const EditOnTypeSchema = z.boolean();
+
 const AsciiOnlySchema = z.boolean();
 
 const SuppressStartupDurationsSchema = z.boolean();
@@ -207,6 +209,7 @@ export const ConfigSchema = z.strictObject({
   asciiOnly: AsciiOnlySchema.optional(),
   suppressStartupDurations: SuppressStartupDurationsSchema.optional(),
   suppressToolEditDiffs: SuppressToolEditDiffsSchema.optional(),
+  editOnType: EditOnTypeSchema.optional(),
   messageQueueDelimiter: MessageQueueDelimiterSchema.optional(),
   reasoning: ReasoningSchema.optional(),
   mcps: McpsSchema.optional(),
@@ -240,6 +243,7 @@ export const DefaultedConfigSchema = z.strictObject({
   asciiOnly: AsciiOnlySchema,
   suppressStartupDurations: SuppressStartupDurationsSchema,
   suppressToolEditDiffs: SuppressToolEditDiffsSchema,
+  editOnType: EditOnTypeSchema,
   messageQueueDelimiter: MessageQueueDelimiterSchema,
   reasoning: ReasoningSchema,
   mcps: DefaultedMcpsSchema,
@@ -286,6 +290,7 @@ export const defaultConfig: DefaultedConfig = {
   asciiOnly: false,
   suppressStartupDurations: false,
   suppressToolEditDiffs: false,
+  editOnType: false,
   messageQueueDelimiter: "..",
   reasoning: "provider-default",
   mcps: {},

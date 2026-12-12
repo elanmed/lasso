@@ -279,6 +279,7 @@ describe("resolveConfig", () => {
         asciiOnly: false,
         suppressStartupDurations: false,
         suppressToolEditDiffs: false,
+        editOnType: false,
         messageQueueDelimiter: "..",
         reasoning: "high",
         mcps: { shared: { type: "stdio", command: "shared-mcp" } },
@@ -381,6 +382,7 @@ describe("resolveConfig", () => {
         asciiOnly: false,
         suppressStartupDurations: false,
         suppressToolEditDiffs: false,
+        editOnType: false,
         messageQueueDelimiter: "..",
         reasoning: "provider-default",
         mcps: {},
@@ -1410,6 +1412,27 @@ describe("config", () => {
         assert.strictEqual(getState().config.suppressToolEditDiffs, false);
       });
 
+      it("uses its editOnType over the global config, default config", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            editOnType: true,
+          }),
+        );
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            editOnType: false,
+          }),
+        );
+
+        await initState({ argv: [] });
+
+        assert.strictEqual(getState().config.editOnType, false);
+      });
+
       it("uses its messageQueueDelimiter over the global config, default config", async () => {
         testFs._files.set(
           getGlobalConfigPath(),
@@ -2418,6 +2441,11 @@ describe("config", () => {
       {
         key: "suppressToolEditDiffs",
         argv: ["--suppressToolEditDiffs", "true"],
+        expected: true,
+      },
+      {
+        key: "editOnType",
+        argv: ["--editOnType", "true"],
         expected: true,
       },
       {

@@ -29,7 +29,9 @@ import { listProcesses } from "./supervisor.ts";
 import {
   actions,
   getState,
+  isApiStreamOngoing,
   isQuestionPending,
+  shouldOpenEditorOnType,
   type Skill,
   type SlashCommand,
 } from "./state.ts";
@@ -2324,10 +2326,10 @@ function initKeypress(
         return;
       }
 
-      if (
-        getState().abortControllers.apiStream !== null &&
-        isPrintableCharacter(char, key)
-      ) {
+      const opensEditorOnType =
+        isApiStreamOngoing() || shouldOpenEditorOnType();
+
+      if (opensEditorOnType && isPrintableCharacter(char, key)) {
         await openEditor(rl, { clearReadlineLine: true });
         return;
       }

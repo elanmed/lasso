@@ -507,12 +507,14 @@ async function resolveReadlineQuestion({
   actions.abortControllers.setQuestion(new AbortController());
   const abortController = getState().abortControllers.question;
   assertAtBuildtime(abortController !== null);
+  actions.terminal.setIsAwaitingMessage(true);
   const questionResult = tryCatchAsync(
     rl.question(getState().config.promptPrefix, {
       signal: abortController.signal,
     }),
   );
   const inputResult = await questionResult;
+  actions.terminal.setIsAwaitingMessage(false);
   actions.abortControllers.setQuestion(null);
 
   if (inputResult.ok) actions.terminal.setCanErasePromptFence(false);

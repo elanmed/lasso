@@ -1998,6 +1998,33 @@ describe("input", () => {
       actions.terminal.setRl(makeFakeRl());
     });
 
+    it("marks the message prompt pending while its question runs", async () => {
+      let awaitingDuringQuestion: boolean | undefined;
+      actions.terminal.setRl(
+        makeFakeRl({
+          question: () => {
+            awaitingDuringQuestion = getState().terminal.isAwaitingMessage;
+            return Promise.resolve("hello");
+          },
+        }),
+      );
+
+      const result = await resolveNextInput({ isFirstInput: true });
+
+      assert.deepStrictEqual(
+        {
+          result,
+          awaitingDuringQuestion,
+          awaitingAfter: getState().terminal.isAwaitingMessage,
+        },
+        {
+          result: { type: "input", value: "hello" },
+          awaitingDuringQuestion: true,
+          awaitingAfter: false,
+        },
+      );
+    });
+
     describe("editor input", () => {
       it("consumes an editor draft typed during API loading on the next input", async () => {
         const harness = setupKeypressTests();

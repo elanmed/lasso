@@ -4501,6 +4501,93 @@ editor input
         );
       });
 
+      it("opens the editor on a printable keypress at the prompt when editOnType is on", async () => {
+        actions.config.setEditOnType(true);
+        actions.terminal.setIsAwaitingMessage(true);
+        let editorContent: string | undefined;
+        const { spawned } = mockEditorSpawn(() => {
+          editorContent = testFs._files.get("/tmp/lasso-test-uuid.txt");
+          testFs.writeFile("/tmp/lasso-test-uuid.txt", "draft");
+        });
+        Object.defineProperty(harness.rl, "line", { value: "h" });
+
+        harness.emitKey({ name: "h" });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          { spawned, editorContent },
+          {
+            spawned: ["vi '/tmp/lasso-test-uuid.txt'"],
+            editorContent: "h",
+          },
+        );
+      });
+
+      it("leaves a printable keypress on the prompt when editOnType is off", async () => {
+        actions.terminal.setIsAwaitingMessage(true);
+        const { spawned } = mockEditorSpawn();
+
+        harness.emitKey({ name: "h" });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          { spawned, readlineWrites: harness.writes },
+          { spawned: [], readlineWrites: [] },
+        );
+      });
+
+      it("leaves a printable keypress on the exit confirmation with editOnType on", async () => {
+        actions.config.setEditOnType(true);
+        const { spawned } = mockEditorSpawn();
+
+        harness.emitKey({ name: "y" });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          { spawned, readlineWrites: harness.writes },
+          { spawned: [], readlineWrites: [] },
+        );
+      });
+
+      it("runs a keymap instead of the editor with editOnType on", async () => {
+        actions.config.setEditOnType(true);
+        actions.terminal.setIsAwaitingMessage(true);
+        actions.abortControllers.setQuestion(new AbortController());
+        actions.config.setKeymaps({
+          ...defaultConfig.keymaps,
+          new: { name: "c", ctrl: true },
+        });
+        const { spawned } = mockEditorSpawn();
+
+        harness.emitKey({ name: "c", ctrl: true });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          { spawned, readlineWrites: harness.writes },
+          {
+            spawned: [],
+            readlineWrites: [
+              { chunk: null, key: { ctrl: true, name: "u" } },
+              { chunk: "/new\n", key: undefined },
+            ],
+          },
+        );
+      });
+
+      it("opens the editor while initializing with editOnType on", async () => {
+        actions.config.setEditOnType(true);
+        actions.terminal.setIsInitializing(true);
+        actions.abortControllers.setQuestion(null);
+        const { spawned } = mockEditorSpawn(() => {
+          testFs.writeFile("/tmp/lasso-test-uuid.txt", "startup draft");
+        });
+
+        harness.emitKey({ name: "t" });
+        await harness.flush();
+
+        assert.deepStrictEqual(spawned, ["vi '/tmp/lasso-test-uuid.txt'"]);
+      });
+
       it("closes the stdin gate while the paste keypress owns the terminal", async () => {
         actions.abortControllers.setQuestion(null);
         actions.config.setKeymaps({
@@ -5828,6 +5915,7 @@ log content
   "asciiOnly": false,
   "suppressStartupDurations": false,
   "suppressToolEditDiffs": false,
+  "editOnType": false,
   "messageQueueDelimiter": "..",
   "reasoning": "provider-default",
   "mcps": {}
@@ -5879,6 +5967,7 @@ reasoning: high`,
   "asciiOnly": false,
   "suppressStartupDurations": false,
   "suppressToolEditDiffs": false,
+  "editOnType": false,
   "messageQueueDelimiter": "..",
   "reasoning": "high",
   "mcps": {}
@@ -5926,6 +6015,7 @@ reasoning: high`,
   "asciiOnly": false,
   "suppressStartupDurations": false,
   "suppressToolEditDiffs": false,
+  "editOnType": false,
   "messageQueueDelimiter": "..",
   "reasoning": "provider-default",
   "mcps": {}

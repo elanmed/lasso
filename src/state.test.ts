@@ -6,6 +6,7 @@ import {
   getState,
   isApiStreamOngoing,
   isQuestionPending,
+  shouldOpenEditorOnType,
 } from "./state.ts";
 import { defaultConfig, MISSING } from "./schemas.ts";
 import {
@@ -99,6 +100,7 @@ describe("state", () => {
         asciiOnly: defaultConfig.asciiOnly,
         suppressStartupDurations: defaultConfig.suppressStartupDurations,
         suppressToolEditDiffs: defaultConfig.suppressToolEditDiffs,
+        editOnType: defaultConfig.editOnType,
         messageQueueDelimiter: defaultConfig.messageQueueDelimiter,
         reasoning: defaultConfig.reasoning,
         mcps: structuredClone(defaultConfig.mcps),
@@ -513,6 +515,16 @@ describe("state", () => {
       assert.strictEqual(isApiStreamOngoing(), false);
     });
 
+    it("opens the editor on type only with the flag on and a message awaited", () => {
+      assert.strictEqual(shouldOpenEditorOnType(), false);
+      actions.config.setEditOnType(true);
+      assert.strictEqual(shouldOpenEditorOnType(), false);
+      actions.terminal.setIsAwaitingMessage(true);
+      assert.strictEqual(shouldOpenEditorOnType(), true);
+      actions.config.setEditOnType(false);
+      assert.strictEqual(shouldOpenEditorOnType(), false);
+    });
+
     it("set-keymaps", () => {
       actions.config.setKeymaps({
         edit: { name: "v", ctrl: false, meta: false, shift: false },
@@ -896,6 +908,12 @@ hello`,
       assert.strictEqual(getState().config.messageQueueDelimiter, "..");
       actions.config.setMessageQueueDelimiter("---");
       assert.strictEqual(getState().config.messageQueueDelimiter, "---");
+    });
+
+    it("set-edit-on-type", () => {
+      assert.strictEqual(getState().config.editOnType, false);
+      actions.config.setEditOnType(true);
+      assert.strictEqual(getState().config.editOnType, true);
     });
 
     it("set-ascii-only", () => {

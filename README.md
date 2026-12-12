@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~11,100 lines of source code, ~26,500 lines of tests
+- **Minimal**: ~11,100 lines of source code, ~26,600 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -17,7 +17,7 @@ _A minimal agent harness to rein in your llm_
     - Executing `/steer` skips the prompt and triggers the next LLM call using the editor's current content
   - Prefix an input with `!` to execute it directly as bash
   - Record non-blocking audio transcriptions with `/record`
-  - Typing while Node's Readline is busy, and the `edit` and `paste` keymaps, automatically open a non-blocking editor to queue a message, including while `lasso` initializes
+  - Typing while Node's Readline is busy, and the `edit` and `paste` keymaps, automatically open a non-blocking editor to queue a message, including while `lasso` initializes; with `editOnType` on, any printable keypress at the prompt opens it too
 - **Tools**: 15 built-in tools, plus tools exposed by configured MCP servers
   - The agent is given instructions on how to perform filesystem operations via the bash tool
   - File edits made through the bash tool are shown as diffs, rendered with `delta` when available
@@ -91,6 +91,7 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `suppressConfigWarnings`    | `boolean`                                                                            | `false`                         | Suppress the config warning list shown at startup                          | Overwrite      |
 | `suppressStartupDurations`  | `boolean`                                                                            | `false`                         | Hide durations of startup operations from the screen                       | Overwrite      |
 | `suppressToolEditDiffs`     | `boolean`                                                                            | `false`                         | Suppress file-change diffs from tool editing files                         | Overwrite      |
+| `editOnType`                | `boolean`                                                                            | `false`                         | Open the editor on any printable keypress at the prompt                    | Overwrite      |
 | `asciiOnly`                 | `boolean`                                                                            | `false`                         | Replace unicode characters with ASCII equivalents                          | Overwrite      |
 | `messageQueueDelimiter`     | `string`                                                                             | `..`                            | Delimiter line separating multiple messages in the editor input            | Overwrite      |
 | `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`              | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
@@ -142,6 +143,7 @@ promptPrefix: "> " # default
 suppressConfigWarnings: false # default
 suppressStartupDurations: false # default
 suppressToolEditDiffs: false # default
+editOnType: false # default
 asciiOnly: false # default
 messageQueueDelimiter: ".." # default
 reasoning: "provider-default" # default
