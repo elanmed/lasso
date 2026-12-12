@@ -1126,7 +1126,6 @@ describe("startup editor", () => {
       mockEditorSpawn(() => {
         testFs.writeFile("/tmp/lasso-test-uuid.txt", "saved draft");
       });
-      Object.defineProperty(harness.rl, "line", { value: "h" });
 
       harness.emitKey({ name: "h", ctrl: false });
       await harness.flush();
@@ -4509,8 +4508,6 @@ editor input
           editorContent = testFs._files.get("/tmp/lasso-test-uuid.txt");
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "draft");
         });
-        Object.defineProperty(harness.rl, "line", { value: "h" });
-
         harness.emitKey({ name: "h" });
         await harness.flush();
 
@@ -4578,14 +4575,22 @@ editor input
         actions.config.setEditOnType(true);
         actions.terminal.setIsInitializing(true);
         actions.abortControllers.setQuestion(null);
+        let editorContent: string | undefined;
         const { spawned } = mockEditorSpawn(() => {
+          editorContent = testFs._files.get("/tmp/lasso-test-uuid.txt");
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "startup draft");
         });
 
         harness.emitKey({ name: "t" });
         await harness.flush();
 
-        assert.deepStrictEqual(spawned, ["vi '/tmp/lasso-test-uuid.txt'"]);
+        assert.deepStrictEqual(
+          { spawned, editorContent },
+          {
+            spawned: ["vi '/tmp/lasso-test-uuid.txt'"],
+            editorContent: "t",
+          },
+        );
       });
 
       it("closes the stdin gate while the paste keypress owns the terminal", async () => {
@@ -4634,7 +4639,6 @@ editor input
           initialContent = testFs._files.get("/tmp/lasso-test-uuid.txt") ?? "";
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "startup draft");
         });
-        Object.defineProperty(harness.rl, "line", { value: "t" });
 
         harness.emitKey({ name: "t", ctrl: false });
         await harness.flush();
@@ -4692,7 +4696,6 @@ editor input
         const { spawned } = mockEditorSpawn(() => {
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "printable draft");
         });
-        Object.defineProperty(harness.rl, "line", { value: "t" });
 
         harness.emitKey({ name: "t", ctrl: false });
         await harness.flush();
@@ -4771,7 +4774,6 @@ editor input
           initialContent = testFs._files.get("/tmp/lasso-test-uuid.txt") ?? "";
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "saved draft");
         });
-        Object.defineProperty(harness.rl, "line", { value: "t" });
 
         harness.emitKey({ name: "t" });
         await harness.flush();
@@ -4824,7 +4826,6 @@ editor input
         actions.abortControllers.setQuestion(null);
         actions.abortControllers.setApiStream(new AbortController());
         mockEditorSpawn();
-        Object.defineProperty(harness.rl, "line", { value: "t" });
 
         harness.emitKey({ name: "t" });
         await harness.flush();

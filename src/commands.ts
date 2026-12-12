@@ -132,7 +132,7 @@ export const slashCommandDescriptors = {
       return content;
     },
     onKeypress: async ({ rl }) => {
-      await openEditor(rl, { clearReadlineLine: false });
+      await openEditor(rl, { clearReadlineLine: false, typedChar: "" });
     },
     opensEditor: true,
   },
@@ -633,6 +633,7 @@ function getReadlineContent(rl: readline.Interface) {
 
 async function getEditorInitialContent(opts: {
   includeClipboardSuffix: boolean;
+  typedChar: string;
 }) {
   const rl = getState().terminal.rl;
   assertAtBuildtime(rl !== null);
@@ -656,7 +657,7 @@ async function getEditorInitialContent(opts: {
     }
   }
 
-  return `${prefilledEditorContent}${readlineContent}${clipboardContent}`;
+  return `${prefilledEditorContent}${opts.typedChar}${readlineContent}${clipboardContent}`;
 }
 
 function getEditCommand(tempFile: string) {
@@ -681,11 +682,14 @@ function getEditCommand(tempFile: string) {
 
 export async function spawnAndReadEditorContent(opts?: {
   includeClipboardSuffix?: boolean;
+  typedChar?: string;
 }) {
   const includeClipboardSuffix = opts?.includeClipboardSuffix ?? false;
+  const typedChar = opts?.typedChar ?? "";
 
   const initialContent = await getEditorInitialContent({
     includeClipboardSuffix,
+    typedChar,
   });
 
   const tempFile = getState().terminal.tempFilePaths.editor;
@@ -2240,7 +2244,10 @@ export function redrawPendingQuestion(rl: readline.Interface) {
   actions.terminal.appendStdoutTail(getState().config.promptPrefix);
 }
 
-export function isPrintableCharacter(char: string | undefined, key: Key) {
+export function isPrintableCharacter(
+  char: string | undefined,
+  key: Key,
+): char is string {
   if (typeof char !== "string" || char.length === 0) return false;
   if (!isTypeableKey(key)) return false;
   const codePoint = char.codePointAt(0);
@@ -2251,10 +2258,13 @@ export function isPrintableCharacter(char: string | undefined, key: Key) {
 
 async function openEditor(
   rl: readline.Interface,
-  { clearReadlineLine }: { clearReadlineLine: boolean },
+  {
+    clearReadlineLine,
+    typedChar,
+  }: { clearReadlineLine: boolean; typedChar: string },
 ) {
   const editorContentPromise = wrapToOpenNonBlockingProcess(
-    spawnAndReadEditorContent,
+    () => spawnAndReadEditorContent({ typedChar }),
     { closeStdinGate: true },
   );
   if (clearReadlineLine) {
@@ -2321,7 +2331,7 @@ function initKeypress(
 
       if (isInitializing) {
         if (isPrintableCharacter(char, key)) {
-          await openEditor(rl, { clearReadlineLine: true });
+          await openEditor(rl, { clearReadlineLine: true, typedChar: char });
         }
         return;
       }
@@ -2330,7 +2340,7 @@ function initKeypress(
         isApiStreamOngoing() || shouldOpenEditorOnType();
 
       if (opensEditorOnType && isPrintableCharacter(char, key)) {
-        await openEditor(rl, { clearReadlineLine: true });
+        await openEditor(rl, { clearReadlineLine: true, typedChar: char });
         return;
       }
 
