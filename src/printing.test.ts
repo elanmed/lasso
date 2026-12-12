@@ -47,7 +47,7 @@ import {
   BOLD_RESET,
   mockExecaCalls,
   fakeExecaError,
-  mockSpawnSync,
+  mockExecaSync,
 } from "./test-helpers.ts";
 import { processDeps, fsDeps } from "./deps.ts";
 import { getPrettyApiDuration } from "./app.ts";
@@ -1215,39 +1215,28 @@ describe("terminal formatting", () => {
     describe("uses the bat output", () => {
       it("outputs the content through bat when available", () => {
         actions.content.setBatAvailable(true);
-        mockSpawnSync({ echoInput: true });
+        const commands: string[] = [];
+        mockExecaSync([{ stdout: "# Hello" }], commands);
 
         const getWrites = mockStdoutWrites();
 
         executeBat("# Hello\n");
 
-        assert.deepStrictEqual(getWrites(), ["# Hello\n\n"]);
-      });
-
-      it("prints bat stdout when status is null", () => {
-        actions.content.setBatAvailable(true);
-        mockSpawnSync({
-          result: { status: null, stdout: "bat-rendered\n", stderr: "" },
-        });
-
-        const getWrites = mockStdoutWrites();
-
-        executeBat("test content\n");
-
-        assert.deepStrictEqual(getWrites(), ["bat-rendered\n\n"]);
+        assert.deepStrictEqual(getWrites(), ["# Hello\n"]);
+        assert.deepStrictEqual(commands, [
+          "bat --style=plain --color=always --language md --italic-text=always --paging=never -",
+        ]);
       });
 
       it("prints bat stdout when stderr is empty", () => {
         actions.content.setBatAvailable(true);
-        mockSpawnSync({
-          result: { status: 0, stdout: "bat-rendered\n", stderr: "" },
-        });
+        mockExecaSync([{ stdout: "bat-rendered" }]);
 
         const getWrites = mockStdoutWrites();
 
         executeBat("test content\n");
 
-        assert.deepStrictEqual(getWrites(), ["bat-rendered\n\n"]);
+        assert.deepStrictEqual(getWrites(), ["bat-rendered\n"]);
       });
     });
 
@@ -1264,7 +1253,7 @@ describe("terminal formatting", () => {
 
       it("falls back to plain text when bat spawn fails", () => {
         actions.content.setBatAvailable(true);
-        mockSpawnSync({ error: new Error("spawn failed") });
+        mockExecaSync([{ error: new Error("spawn failed") }]);
 
         const getWrites = mockStdoutWrites();
 
@@ -1276,31 +1265,31 @@ describe("terminal formatting", () => {
         ]);
       });
 
-      it("falls back to plain text when bat exits with non-zero status", () => {
+      it("falls back to plain text when bat exits non-zero", () => {
         actions.content.setBatAvailable(true);
-        mockSpawnSync({
-          result: { status: 1, stdout: "bat-rendered\n", stderr: "bat error" },
-        });
+        mockExecaSync([
+          {
+            error: fakeExecaError({
+              message: "Command failed with exit code 1: bat -",
+              exitCode: 1,
+              stderr: "bat error",
+            }),
+          },
+        ]);
 
         const getWrites = mockStdoutWrites();
 
         executeBat("test content\n");
 
         assert.deepStrictEqual(getWrites(), [
-          `${RED}‼ Falling back to plain text rendering, an error occurred when spawning \`bat\`: \`bat\` returned code 1${RESET}\n`,
+          `${RED}‼ Falling back to plain text rendering, an error occurred when spawning \`bat\`: Command failed with exit code 1: bat -${RESET}\n`,
           "test content\n\n",
         ]);
       });
 
       it("falls back to plain text when bat writes stderr", () => {
         actions.content.setBatAvailable(true);
-        mockSpawnSync({
-          result: {
-            status: 0,
-            stdout: "bat-rendered\n",
-            stderr: "bat warning",
-          },
-        });
+        mockExecaSync([{ stdout: "bat-rendered", stderr: "bat warning" }]);
 
         const getWrites = mockStdoutWrites();
 
@@ -1386,16 +1375,14 @@ describe("printMailTurn", () => {
 
   it("prints the blue label and then the bat-rendered answer", () => {
     actions.content.setBatAvailable(true);
-    mockSpawnSync({
-      result: { status: 0, stdout: "bat-rendered\n", stderr: "" },
-    });
+    mockExecaSync([{ stdout: "bat-rendered" }]);
     const getWrites = mockStdoutWrites();
 
     printMailTurn("the answer\n");
 
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}Mail turn:${RESET}\n`,
-      "bat-rendered\n\n",
+      "bat-rendered\n",
     ]);
   });
 

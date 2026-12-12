@@ -452,6 +452,7 @@ export function setupTestContext({
     stdout: "",
     stderr: "",
   }));
+  mockExecaSyncSuccess();
   mock.method(execaDeps, "execa", ((file: string, args?: readonly string[]) => {
     const isGitProbe =
       file === "git" &&
@@ -729,6 +730,47 @@ function isRejectFalse(options: unknown) {
   return "reject" in options && options.reject === false;
 }
 
+function parseExecaCall(file: string, args: unknown, options: unknown) {
+  const rest = Array.isArray(args) ? args : undefined;
+  return {
+    command:
+      rest !== undefined && rest.length > 0
+        ? `${file} ${rest.join(" ")}`
+        : file,
+    callOptions: rest === undefined ? args : options,
+  };
+}
+
+export function mockExecaSyncSuccess() {
+  mock.method(execaDeps, "execaSync", (() => ({
+    stdout: "",
+    stderr: "",
+    exitCode: 0,
+  })) as never);
+}
+
+export function mockExecaSync(
+  calls: (
+    { stdout?: string; stderr?: string; exitCode?: number } | { error: Error }
+  )[],
+  commands?: string[],
+  onCall?: (cmd: string, options: unknown) => void,
+) {
+  const queue = [...calls];
+  const implementation = (file: string, args?: unknown, options?: unknown) => {
+    const { command, callOptions } = parseExecaCall(file, args, options);
+    commands?.push(command);
+    onCall?.(command, callOptions);
+    const call = queue.shift();
+    if (call === undefined) {
+      throw new Error(`Unexpected execa call: ${command}`);
+    }
+    if ("error" in call) throw call.error;
+    return { stdout: "", stderr: "", exitCode: 0, ...call };
+  };
+  mock.method(execaDeps, "execaSync", implementation as never);
+}
+
 export function mockExecaCalls(
   calls: ({ stdout: string; stderr?: string } | { error: Error })[],
   commands?: string[],
@@ -736,12 +778,7 @@ export function mockExecaCalls(
 ) {
   const queue = [...calls];
   const implementation = (file: string, args?: unknown, options?: unknown) => {
-    const rest = Array.isArray(args) ? args : undefined;
-    const callOptions = rest === undefined ? args : options;
-    const command =
-      rest !== undefined && rest.length > 0
-        ? `${file} ${rest.join(" ")}`
-        : file;
+    const { command, callOptions } = parseExecaCall(file, args, options);
     commands?.push(command);
     onCall?.(command, callOptions);
     const call = queue.shift();
@@ -782,39 +819,6 @@ export function makeBashWriteCall(filePaths: string[], toolCallId = "call-1") {
     },
   };
 }
-interface SpawnSyncResult {
-  status: number | null;
-  stdout?: string;
-  stderr?: string;
-}
-
-export function mockSpawnSync(
-  opts: {
-    result?: SpawnSyncResult;
-    error?: Error;
-    echoInput?: boolean;
-  } = {},
-) {
-  const { result, error, echoInput } = opts;
-  mock.method(
-    childProcessDeps,
-    "spawnSync",
-    (_cmd: string, _args: readonly string[], options: { input?: string }) => {
-      if (error !== undefined) {
-        throw error;
-      }
-      if (echoInput === true) {
-        return {
-          status: 0,
-          stdout: options.input ?? "",
-          stderr: "",
-        };
-      }
-      return result;
-    },
-  );
-}
-
 export function startBackgroundProcess(
   command: string,
   options: Partial<RunInBackgroundOptions> = {},

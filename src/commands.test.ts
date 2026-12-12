@@ -74,7 +74,7 @@ import {
   fakeExecaError,
   fakeExecaSubprocess,
   setMcpClients,
-  mockSpawnSync,
+  mockExecaSyncSuccess,
   mockMcpClients,
   makeFakeMcpToolSet,
   addSessionRow,
@@ -5200,7 +5200,7 @@ editor input
   describe("resolveSlashCommand", () => {
     beforeEach(() => {
       actions.terminal.setRl(makeFakeRl({ line: "" }));
-      mockSpawnSync();
+      mockExecaSyncSuccess();
     });
 
     describe("editing commands", () => {

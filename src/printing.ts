@@ -17,7 +17,7 @@ import {
 import { assertAtRuntime } from "./asserts.ts";
 import { actions, getState, isApiStreamOngoing } from "./state.ts";
 import { getTempFilePath } from "./paths.ts";
-import { childProcessDeps, execaDeps, fsDeps, processDeps } from "./deps.ts";
+import { execaDeps, fsDeps, processDeps } from "./deps.ts";
 
 export function getUnicodeChar(char: string) {
   const map = {
@@ -415,13 +415,6 @@ export function executeBat(content: string) {
       baseMessage.concat(getMessageFromError(batResult.error)),
     );
   }
-  if (batResult.value.status !== null && batResult.value.status !== 0) {
-    return fallbackPrint(
-      baseMessage.concat(
-        `\`bat\` returned code ${String(batResult.value.status)}`,
-      ),
-    );
-  }
   if (batResult.value.stderr.length !== 0) {
     return fallbackPrint(baseMessage.concat(batResult.value.stderr));
   }
@@ -615,13 +608,10 @@ export async function execGitDiff(opts: {
 
 export function spawnBat(input: string) {
   return tryCatch(() =>
-    childProcessDeps.spawnSync(
+    execaDeps.execaSync(
       "bat",
       [...baseBatFlags(), ...markdownBatFlags, "--paging=never", "-"],
-      {
-        input,
-        encoding: "utf8",
-      },
+      { input, encoding: "utf8" },
     ),
   );
 }
