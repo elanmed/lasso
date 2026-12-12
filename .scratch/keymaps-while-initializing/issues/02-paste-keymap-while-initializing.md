@@ -4,8 +4,8 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A bound `paste` key during Initializing spawns the editor with the clipboard suffix included in its content.
-- [ ] Saving the editor queues the clipboard content as the first message like any other draft.
-- [ ] `paste` behaves as it does today when not Initializing.
+- [x] A bound `paste` key during Initializing spawns the editor with the clipboard suffix included in its content.
+- [x] Saving the editor queues the clipboard content as the first message like any other draft.
+- [x] `paste` behaves as it does today when not Initializing.

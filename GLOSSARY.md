@@ -43,7 +43,7 @@ _Avoid_: Request, exchange
 ## User input and control
 
 **Initializing**:
-The window between process start and the first prompt, during which a printable keypress opens the editor to draft an input instead of submitting one. It is not the loading state, which is the spinner and also runs during a **Turn**.
+The window between process start and the first prompt, during which the editor is the input path: a printable keypress opens it to draft an input instead of submitting one, and so does a keymap bound to an editor-opening **Slash command** such as `edit`. A keymap bound to any other command does not run it there, and a printable keypress still opens the editor. It is not the loading state, which is the spinner and also runs during a **Turn**.
 _Avoid_: initializing loading state, startup
 
 **Reload**:

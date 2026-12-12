@@ -107,6 +107,7 @@ export interface SlashCommandDescriptor {
     ctx: SlashCommandTypedContext,
   ) => string | null | Promise<string | null>;
   onKeypress?: (ctx: SlashCommandKeypressContext) => void | Promise<void>;
+  opensEditor?: true;
   takesArgs?: true;
 }
 
@@ -130,6 +131,7 @@ export const slashCommandDescriptors = {
     onKeypress: async ({ rl }) => {
       await openEditor(rl, { clearReadlineLine: false });
     },
+    opensEditor: true,
   },
   editpage: {
     onTyped: async () => {
@@ -199,6 +201,7 @@ export const slashCommandDescriptors = {
         abortRlQuestionForEditorIfActive(editorContent);
       }
     },
+    opensEditor: true,
   },
   skills: {
     onTyped: async () => {
@@ -2288,13 +2291,7 @@ function initKeypress(
       if (getState().terminal.isRecording) return;
       if (getState().terminal.isExecutingUserInput) return;
 
-      if (getState().terminal.isInitializing) {
-        if (isPrintableCharacter(char, key)) {
-          await openEditor(rl, { clearReadlineLine: true });
-        }
-        return;
-      }
-
+      const isInitializing = getState().terminal.isInitializing;
       const keymaps = getState().config.keymaps;
 
       for (const command of builtinSlashCommands) {
@@ -2302,7 +2299,10 @@ function initKeypress(
         if (keymap === undefined) continue;
         if (!isSameKey(key, keymap)) continue;
 
-        const onKeypress = getSlashCommandDescriptor(command).onKeypress;
+        const descriptor = getSlashCommandDescriptor(command);
+        if (isInitializing && descriptor.opensEditor !== true) continue;
+
+        const onKeypress = descriptor.onKeypress;
         if (onKeypress === undefined) continue;
 
         await onKeypress({ rl, reloadState });
@@ -2313,9 +2313,17 @@ function initKeypress(
         const keymap = keymaps[slashCommand.name];
         if (keymap === undefined) continue;
         if (!isSameKey(key, keymap)) continue;
+        if (isInitializing) continue;
 
         if (isQuestionPending()) {
           typeCommand(rl, slashCommand.name);
+        }
+        return;
+      }
+
+      if (isInitializing) {
+        if (isPrintableCharacter(char, key)) {
+          await openEditor(rl, { clearReadlineLine: true });
         }
         return;
       }

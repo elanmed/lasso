@@ -4379,6 +4379,114 @@ editor input
         );
       });
 
+      it("opens the editor for the edit keymap during initialization", async () => {
+        const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+        actions.terminal.setIsInitializing(true);
+        actions.abortControllers.setQuestion(null);
+        const { spawned } = mockEditorSpawn(() => {
+          testFs.writeFile("/tmp/lasso-test-uuid.txt", "ctrl+g draft");
+        });
+
+        harness.emitKey({ name: "g", ctrl: true });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          {
+            spawned,
+            editorInputValue: getState().terminal.editorInputValue,
+            readlineWrites: harness.writes,
+            stdout: getWrites().map(String),
+          },
+          {
+            spawned: ["vi '/tmp/lasso-test-uuid.txt'"],
+            editorInputValue: "ctrl+g draft",
+            readlineWrites: [],
+            stdout: ["\r| Initializing… (type to queue a message)"],
+          },
+        );
+      });
+
+      it("keeps the edit keymap ahead of the printable-key fallback during initialization", async () => {
+        actions.terminal.setIsInitializing(true);
+        actions.abortControllers.setQuestion(null);
+        actions.config.setKeymaps({
+          ...defaultConfig.keymaps,
+          edit: { name: "t", ctrl: false },
+        });
+        const { spawned } = mockEditorSpawn(() => {
+          testFs.writeFile("/tmp/lasso-test-uuid.txt", "printable draft");
+        });
+        Object.defineProperty(harness.rl, "line", { value: "t" });
+
+        harness.emitKey({ name: "t", ctrl: false });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          {
+            spawned,
+            editorInputValue: getState().terminal.editorInputValue,
+            readlineWrites: harness.writes,
+          },
+          {
+            spawned: ["vi '/tmp/lasso-test-uuid.txt'"],
+            editorInputValue: "printable draft",
+            readlineWrites: [],
+          },
+        );
+      });
+
+      it("queues nothing and restarts the spinner when the editor is saved empty during initialization", async () => {
+        const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
+        actions.terminal.setIsInitializing(true);
+        actions.abortControllers.setQuestion(null);
+        mockEditorSpawn();
+
+        harness.emitKey({ name: "g", ctrl: true });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          {
+            editorInputValue: getState().terminal.editorInputValue,
+            stdout: getWrites().map(String),
+          },
+          {
+            editorInputValue: null,
+            stdout: ["\r| Initializing… (type to queue a message)"],
+          },
+        );
+      });
+
+      it("opens the editor with the clipboard for the paste keymap during initialization", async () => {
+        actions.terminal.setIsInitializing(true);
+        actions.abortControllers.setQuestion(null);
+        actions.config.setKeymaps({
+          ...defaultConfig.keymaps,
+          paste: { name: "v", ctrl: true },
+        });
+        mockClipboardPaste("world");
+        let initialContent = "";
+        const { spawned } = mockEditorSpawn(() => {
+          initialContent = testFs._files.get("/tmp/lasso-test-uuid.txt") ?? "";
+          testFs.writeFile("/tmp/lasso-test-uuid.txt", "hello world modified");
+        });
+
+        harness.emitKey({ name: "v", ctrl: true });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          {
+            spawned,
+            initialContent,
+            editorInputValue: getState().terminal.editorInputValue,
+          },
+          {
+            spawned: ["vi '/tmp/lasso-test-uuid.txt'"],
+            initialContent: "world",
+            editorInputValue: "hello world modified",
+          },
+        );
+      });
+
       it("opens the editor with the first character typed during an API call", async () => {
         actions.abortControllers.setQuestion(null);
         actions.abortControllers.setApiStream(new AbortController());
