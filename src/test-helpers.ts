@@ -900,20 +900,38 @@ export function mockBackgroundSpawn({
   return { spawnCalls, children };
 }
 
-export function mockEditorSpawn(
-  onSpawn?: (cmd: string, child: EventEmitter) => void,
-) {
+export function isInteractiveExecaCall(options: unknown) {
+  if (typeof options !== "object" || options === null) return false;
+  return (
+    "shell" in options &&
+    options.shell === true &&
+    "stdio" in options &&
+    options.stdio === "inherit"
+  );
+}
+
+export function mockEditorSpawn(onSpawn?: (cmd: string) => object | undefined) {
   const spawned: string[] = [];
-  mock.method(childProcessDeps, "spawn", (cmd: string) => {
-    spawned.push(cmd);
-    const child = new EventEmitter();
-    queueMicrotask(() => {
-      onSpawn?.(cmd, child);
-      child.emit("exit");
+  const spawnOptions: unknown[] = [];
+  const delegate = execaDeps.execa as unknown as (
+    ...args: unknown[]
+  ) => unknown;
+  mock.method(execaDeps, "execa", ((
+    file: string,
+    args?: unknown,
+    options?: unknown,
+  ) => {
+    const callOptions = Array.isArray(args) ? options : args;
+    if (!isInteractiveExecaCall(callOptions)) {
+      return delegate(file, args, options);
+    }
+    spawned.push(file);
+    spawnOptions.push(callOptions);
+    return fakeExecaSubprocess({
+      result: onSpawn?.(file) ?? { failed: false },
     });
-    return child as unknown as ChildProcess;
-  });
-  return { spawned };
+  }) as never);
+  return { spawned, spawnOptions };
 }
 
 export function setupKeypressTests() {

@@ -84,6 +84,7 @@ import {
   startBackgroundProcess,
   setupKeypressTests,
   makeFakeRlWithWrites,
+  isInteractiveExecaCall,
   mockEditorSpawn,
   mockFailingDatabase,
   waitUntil,
@@ -173,11 +174,6 @@ function mockPager() {
   return { spawned };
 }
 
-function isPagerExecaCall(options?: unknown) {
-  const opts = options as { shell?: boolean; stdio?: string } | undefined;
-  return opts?.shell === true && opts.stdio === "inherit";
-}
-
 function mockPagerSpawn({
   spawnError,
   exitCode,
@@ -189,7 +185,7 @@ function mockPagerSpawn({
   const spawnOptions: unknown[] = [];
   const unlinked: string[] = [];
   mock.method(execaDeps, "execa", ((cmd: string, options?: unknown) => {
-    if (!isPagerExecaCall(options)) {
+    if (!isInteractiveExecaCall(options)) {
       return fakeExecaSubprocess({
         result: { stdout: "", stderr: "", exitCode: 0 },
       });
@@ -274,7 +270,7 @@ function mockReloadDiffs(
         result: { stdout: "delta 0.18.2", stderr: "", exitCode: 0 },
       });
     }
-    if (isPagerExecaCall(options)) {
+    if (isInteractiveExecaCall(options)) {
       pagerCommands.push(file);
       return fakeExecaSubprocess({ result: { failed: false } });
     }
@@ -1433,19 +1429,39 @@ describe("input commands", () => {
 
   describe("spawnAndReadEditorContent", () => {
     let spawned: string[];
+    let spawnOptions: unknown[];
 
     beforeEach(() => {
-      spawned = [];
       actions.terminal.setRl(makeFakeRl({ line: "" }));
-      mockEditorSpawn((cmd) => {
-        spawned.push(cmd);
+      const editor = mockEditorSpawn();
+      spawned = editor.spawned;
+      spawnOptions = editor.spawnOptions;
+    });
+
+    it("spawns the editor with shell and inherit stdio", async () => {
+      await spawnAndReadEditorContent();
+      assert.deepStrictEqual(
+        { command: spawned[0], options: spawnOptions[0] },
+        {
+          command: "vi '/tmp/lasso-test-uuid.txt'",
+          options: { shell: true, stdio: "inherit", reject: false },
+        },
+      );
+    });
+
+    it("reads the temp file back when the editor exits non-zero", async () => {
+      mockEditorSpawn(() => {
+        testFs.writeFile("/tmp/lasso-test-uuid.txt", "edited");
+        return { failed: true, exitCode: 1 };
       });
+
+      const result = await spawnAndReadEditorContent();
+
+      assert.strictEqual(result, "edited\n");
     });
 
     it("returns null and prints an error when the editor process errors", async () => {
-      mockEditorSpawn((_cmd, child) => {
-        child.emit("error", new Error("spawn failed"));
-      });
+      mockEditorSpawn(() => fakeExecaError({ message: "spawn failed" }));
       const getWrites = mockStdoutWrites();
 
       const result = await spawnAndReadEditorContent();
@@ -1639,6 +1655,7 @@ second
       it("returns null when includeClipboardSuffix is true and editor is closed without saving", async () => {
         actions.terminal.setRl(makeFakeRl({ line: "query" }));
         mockClipboardPaste("clip");
+        mockEditorSpawn();
         const result = await spawnAndReadEditorContent({
           includeClipboardSuffix: true,
         });
@@ -1650,6 +1667,7 @@ second
         mock.method(os, "platform", () => "darwin");
         const commands: string[] = [];
         mockExecaCalls([{ stdout: "clip" }], commands);
+        mockEditorSpawn();
         const result = await spawnAndReadEditorContent({
           includeClipboardSuffix: true,
         });

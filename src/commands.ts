@@ -704,14 +704,14 @@ export async function spawnAndReadEditorContent(opts?: {
 
   const statBefore = await tryCatchAsync(fsDeps.stat(tempFile));
 
-  const editorProcess = childProcessDeps.spawn(editCommand, {
+  const editorResult = await execaDeps.execa(editCommand, {
     shell: true,
     stdio: "inherit",
+    reject: false,
   });
-  const onceResult = await tryCatchAsync(once(editorProcess, "exit"));
-  if (!onceResult.ok) {
+  if (editorResult.failed && editorResult.exitCode === undefined) {
     print.error(
-      `Error while spawning the editor: ${getMessageFromError(onceResult.error)}`,
+      `Error while spawning the editor: ${getMessageFromError(editorResult)}`,
     );
     await tryCatchAsync(fsDeps.unlink(tempFile));
     return null;
