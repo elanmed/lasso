@@ -46,6 +46,10 @@ _Avoid_: Request, exchange
 The window between process start and the first prompt, during which the editor is the input path: a printable keypress opens it to draft an input instead of submitting one, and so does a keymap bound to an editor-opening **Slash command** such as `edit`. A keymap bound to any other command does not run it there, and a printable keypress still opens the editor. It is not the loading state, which is the spinner and also runs during a **Turn**.
 _Avoid_: initializing loading state, startup
 
+**Edit on type**:
+A config mode in which any printable keypress at the prompt opens the editor, so a message is drafted there instead of being typed at the prompt. The prompt, the fence and the draft echo are unchanged; only the input path moves. Keymap-bound keys still run their command, and the questions that ask for a keystroke answer rather than a message — the exit confirmation, the one that stops a recording — stay on the prompt.
+_Avoid_: Editor mode, vim mode
+
 **Reload**:
 Re-reading configuration and **Context** into the running process without replacing the **Session**.
 _Avoid_: Restart, refresh
