@@ -6,14 +6,17 @@ import readline from "node:readline/promises";
 import { EventEmitter } from "node:events";
 import { type ChildProcess } from "node:child_process";
 import { stdin } from "node:process";
+import { type SignalConstants } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
 import { type LanguageModelUsage, type ModelMessage } from "ai";
 import { type MCPClient } from "@ai-sdk/mcp";
+import { type ExecaError, type ResultPromise } from "execa";
 import {
   aiDeps,
   childProcessDeps,
   dbDeps,
+  execaDeps,
   fsDeps,
   mcpDeps,
   processDeps,
@@ -449,6 +452,15 @@ export function setupTestContext({
     stdout: "",
     stderr: "",
   }));
+  mock.method(execaDeps, "execa", ((file: string, args?: readonly string[]) => {
+    const isGitProbe =
+      file === "git" &&
+      Array.isArray(args) &&
+      args.join(" ") === "rev-parse --is-inside-work-tree";
+    return fakeExecaSubprocess({
+      result: { stdout: isGitProbe ? "true" : "" },
+    });
+  }) as never);
   mock.method(os, "homedir", () => "/fake-home");
   mock.method(os, "tmpdir", () => "/tmp");
   mockShortId("test-uuid");
@@ -659,6 +671,81 @@ export function mockExecCalls(
     if (error !== undefined) return Promise.reject(error);
     return Promise.resolve({ stdout, stderr: "" });
   });
+}
+
+export function fakeExecaError({
+  message,
+  exitCode,
+  signal,
+  isMaxBuffer = false,
+  stdout = "",
+  stderr = "",
+}: {
+  message: string;
+  exitCode?: number;
+  signal?: keyof SignalConstants;
+  isMaxBuffer?: boolean;
+  stdout?: string;
+  stderr?: string;
+}): ExecaError {
+  return Object.assign(new Error(message), {
+    name: "ExecaError",
+    shortMessage: message,
+    failed: true,
+    isTerminated: signal !== undefined,
+    isMaxBuffer,
+    exitCode,
+    signal,
+    stdout,
+    stderr,
+  }) as unknown as ExecaError;
+}
+
+export function fakeExecaSubprocess({
+  result,
+  error,
+  pid = 1234,
+}: {
+  result?: Record<string, unknown>;
+  error?: Error;
+  pid?: number;
+}): ResultPromise {
+  const promise =
+    error === undefined
+      ? Promise.resolve({ stderr: "", ...result })
+      : Promise.reject(error);
+  return Object.assign(promise, {
+    pid,
+    kill: () => true,
+    stdin: null,
+    stdout: null,
+    stderr: null,
+    stdio: [null, null, null],
+    all: null,
+    nodeChildProcess: new EventEmitter() as unknown as ChildProcess,
+  }) as unknown as ResultPromise;
+}
+
+export function mockExecaCalls(
+  calls: ({ stdout: string; stderr?: string } | { error: Error })[],
+  commands?: string[],
+  onCall?: (cmd: string) => void,
+) {
+  const queue = [...calls];
+  const implementation = (file: string, args?: unknown) => {
+    const command = Array.isArray(args) ? `${file} ${args.join(" ")}` : file;
+    commands?.push(command);
+    onCall?.(command);
+    const call = queue.shift();
+    if (call === undefined) {
+      return fakeExecaSubprocess({
+        error: new Error(`Unexpected execa call: ${command}`),
+      });
+    }
+    if ("error" in call) return fakeExecaSubprocess({ error: call.error });
+    return fakeExecaSubprocess({ result: call });
+  };
+  mock.method(execaDeps, "execa", implementation as never);
 }
 
 export function mockGenerateText(implementation: unknown) {

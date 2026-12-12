@@ -16,6 +16,7 @@ import childProcess, {
 } from "node:child_process";
 import { promisify } from "node:util";
 import { DatabaseSync } from "node:sqlite";
+import { execa, execaSync } from "execa";
 import { generateText, isLoopFinished, transcribe } from "ai";
 import { createMCPClient } from "@ai-sdk/mcp";
 import { drawSessionId } from "./sessionId.ts";
@@ -48,6 +49,8 @@ export const childProcessDeps = {
   spawn: childProcess.spawn,
   spawnSync: childProcess.spawnSync,
 };
+
+export const execaDeps = { execa, execaSync };
 
 export const dbDeps = {
   open: (path: string) => new DatabaseSync(path),
