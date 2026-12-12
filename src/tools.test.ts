@@ -52,7 +52,8 @@ import {
   makeFakeMcpClient,
   setMcpClients,
   RED,
-  mockExecCalls,
+  mockExecaCalls,
+  fakeExecaError,
   addSessionRow,
   mockBackgroundSpawn,
   mockProcessKill,
@@ -2126,7 +2127,7 @@ describe("createToolCallDiffer", () => {
       const commands: string[] = [];
       const getWrites = mockStdoutWrites();
       const differ = createToolCallDiffer();
-      mockExecCalls([], commands);
+      mockExecaCalls([], commands);
 
       await differ.setTempFiles("call-1", ["/tmp/file.txt"]);
       testFs._files.set("/tmp/file.txt", "new content");
@@ -2143,7 +2144,7 @@ describe("createToolCallDiffer", () => {
       const commands: string[] = [];
       const getWrites = mockStdoutWrites();
       const differ = createToolCallDiffer();
-      mockExecCalls(
+      mockExecaCalls(
         [{ stdout: "delta 0.18.2" }, { stdout: "+created content\n" }],
         commands,
       );
@@ -2174,7 +2175,7 @@ describe("createToolCallDiffer", () => {
       testFs._files.set("/test/b.txt", "original b");
       const commands: string[] = [];
       const differ = createToolCallDiffer();
-      mockExecCalls(
+      mockExecaCalls(
         [
           { stdout: "delta 0.18.2" },
           { stdout: "delta 0.18.2" },
@@ -2215,7 +2216,7 @@ describe("createToolCallDiffer", () => {
       const commands: string[] = [];
       const getWrites = mockStdoutWrites();
       const differ = createToolCallDiffer();
-      mockExecCalls(
+      mockExecaCalls(
         [{ stdout: "delta 0.18.2" }, { stdout: "+created content\n" }],
         commands,
       );
@@ -2238,7 +2239,7 @@ describe("createToolCallDiffer", () => {
       testFs._files.set("/source/file.txt", "original content");
       const commands: string[] = [];
       const differ = createToolCallDiffer();
-      mockExecCalls(
+      mockExecaCalls(
         [{ stdout: "delta 0.18.2" }, { stdout: "diff output" }],
         commands,
       );
@@ -2259,7 +2260,7 @@ describe("createToolCallDiffer", () => {
       testFs._files.set("/test/file.txt", "original content");
       const commands: string[] = [];
       const differ = createToolCallDiffer();
-      mockExecCalls(
+      mockExecaCalls(
         [{ stdout: "delta 0.18.2" }, { stdout: "diff output" }],
         commands,
       );
@@ -2282,7 +2283,7 @@ describe("createToolCallDiffer", () => {
       testFs._files.set("/test/file.txt", "original content");
       const getWrites = mockStdoutWrites();
       const differ = createToolCallDiffer();
-      mockExecCalls([{ stdout: "delta 0.18.2" }, { stdout: "+added line\n" }]);
+      mockExecaCalls([{ stdout: "delta 0.18.2" }, { stdout: "+added line\n" }]);
 
       await differ.setTempFiles("call-1", ["/test/file.txt"]);
       await differ.diffAndCleanup("call-1", ["/test/file.txt"]);
@@ -2308,9 +2309,10 @@ describe("diffAndCleanup error and empty output", () => {
 
     it("prints an error and skips appending when the diff command fails", async () => {
       const getWrites = mockStdoutWrites();
-      const err = new Error("fatal") as Error & { code: number };
-      err.code = 128;
-      mockExecCalls([{ stdout: "delta 0.18.2" }, { stdout: "", error: err }]);
+      mockExecaCalls([
+        { stdout: "delta 0.18.2" },
+        { error: fakeExecaError({ message: "fatal", exitCode: 128 }) },
+      ]);
       const differ = createToolCallDiffer();
       testFs._files.set("/test/file.txt", "original content");
       await differ.setTempFiles("call-1", ["/test/file.txt"]);
@@ -2343,7 +2345,7 @@ describe("diffAndCleanup error and empty output", () => {
     it("does not append or print when the diff stdout is empty", async () => {
       const getWrites = mockStdoutWrites();
       testFs._files.set("/test/file.txt", "original content");
-      mockExecCalls([{ stdout: "delta 0.18.2" }, { stdout: "" }]);
+      mockExecaCalls([{ stdout: "delta 0.18.2" }, { stdout: "" }]);
       const differ = createToolCallDiffer();
       await differ.setTempFiles("call-1", ["/test/file.txt"]);
       await differ.diffAndCleanup("call-1", ["/test/file.txt"]);

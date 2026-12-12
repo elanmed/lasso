@@ -71,6 +71,8 @@ import {
   mockClearInterval,
   makeErrnoError,
   mockExecaCalls,
+  fakeExecaError,
+  fakeExecaSubprocess,
   setMcpClients,
   mockSpawnSync,
   mockMcpClients,
@@ -98,7 +100,13 @@ import {
   setLastReadMailId,
   type SessionHistory,
 } from "./storage.ts";
-import { fsDeps, aiDeps, childProcessDeps, processDeps } from "./deps.ts";
+import {
+  fsDeps,
+  aiDeps,
+  childProcessDeps,
+  execaDeps,
+  processDeps,
+} from "./deps.ts";
 import { baseBatFlags, markdownBatFlags, print } from "./printing.ts";
 import { shellQuote, sleep } from "./utils.ts";
 import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
@@ -236,18 +244,26 @@ function mockReloadDiffs(
     onDiff?: (prefix: string) => void;
   } = {},
 ) {
-  mock.method(childProcessDeps, "exec", (cmd: string) => {
-    if (cmd.startsWith("git rev-parse")) {
-      return Promise.resolve({ stdout: "", stderr: "" });
+  mock.method(execaDeps, "execa", ((file: string) => {
+    if (file === "git") {
+      return fakeExecaSubprocess({
+        result: { stdout: "", stderr: "", exitCode: 0 },
+      });
     }
-    if (cmd.startsWith("delta --version")) {
-      return Promise.resolve({ stdout: "delta 0.18.2", stderr: "" });
+    if (file === "delta") {
+      return fakeExecaSubprocess({
+        result: { stdout: "delta 0.18.2", stderr: "", exitCode: 0 },
+      });
     }
-    const prefix = /lasso-(\w+)-before-/.exec(cmd)?.[1] ?? "";
+    const prefix = /lasso-(\w+)-before-/.exec(file)?.[1] ?? "";
     opts.onDiff?.(prefix);
-    if (opts.error !== undefined) return Promise.reject(opts.error);
-    return Promise.resolve({ stdout: diffs[prefix] ?? "", stderr: "" });
-  });
+    if (opts.error !== undefined) {
+      return fakeExecaSubprocess({ result: opts.error });
+    }
+    return fakeExecaSubprocess({
+      result: { stdout: diffs[prefix] ?? "", stderr: "", exitCode: 0 },
+    });
+  }) as never);
 }
 
 function mockReloadSnapshots(diffs: Record<string, string>) {
@@ -6066,9 +6082,10 @@ commands diff
       });
 
       it("cleans up reload temp files when a diff fails", async () => {
-        const err = new Error("fatal") as Error & { code: number };
-        err.code = 128;
-        mockReloadDiffs({}, { error: err });
+        mockReloadDiffs(
+          {},
+          { error: fakeExecaError({ message: "fatal", exitCode: 128 }) },
+        );
         const writes = mockStdoutWrites();
 
         const result = await resolveSlashCommand("/reload");

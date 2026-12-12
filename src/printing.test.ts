@@ -45,7 +45,8 @@ import {
   GREY,
   BOLD,
   BOLD_RESET,
-  mockExecCalls,
+  mockExecaCalls,
+  fakeExecaError,
   mockSpawnSync,
 } from "./test-helpers.ts";
 import { processDeps, fsDeps } from "./deps.ts";
@@ -985,9 +986,11 @@ describe("execGitDiff", () => {
   describe("uses delta", () => {
     it("uses delta and three context lines by default", async () => {
       const commands: string[] = [];
-      mockExecCalls(
+      const options: unknown[] = [];
+      mockExecaCalls(
         [{ stdout: "delta 0.18.2" }, { stdout: "diff output" }],
         commands,
+        (_cmd, opts) => options.push(opts),
       );
       const result = await execGitDiff({
         tempFileBeforePath: "a",
@@ -998,11 +1001,15 @@ describe("execGitDiff", () => {
         "delta --version",
         "git diff --no-index --color=always -U3 a b | delta --paging=never --line-numbers --hunk-header-style=omit --file-style=omit",
       ]);
+      assert.deepStrictEqual(options, [
+        undefined,
+        { shell: true, cwd: "/tmp", reject: false },
+      ]);
     });
 
     it("includes the filename when requested", async () => {
       const commands: string[] = [];
-      mockExecCalls(
+      mockExecaCalls(
         [{ stdout: "delta 0.18.2" }, { stdout: "diff output" }],
         commands,
       );
@@ -1018,9 +1025,10 @@ describe("execGitDiff", () => {
     });
 
     it("resolves when delta exits with code 1 (differences found)", async () => {
-      const err = new Error("diff failed") as Error & { code: number };
-      err.code = 1;
-      mockExecCalls([{ stdout: "delta 0.18.2" }, { stdout: "", error: err }]);
+      mockExecaCalls([
+        { stdout: "delta 0.18.2" },
+        { error: fakeExecaError({ message: "diff failed", exitCode: 1 }) },
+      ]);
       const result = await execGitDiff({
         tempFileBeforePath: "a",
         tempFileAfterPath: "b",
@@ -1029,12 +1037,17 @@ describe("execGitDiff", () => {
     });
 
     it("returns the diff from the error output when delta exits with code 1", async () => {
-      const err = Object.assign(new Error("diff failed"), {
-        code: 1,
-        stdout: "delta diff output",
-        stderr: "delta warning",
-      });
-      mockExecCalls([{ stdout: "delta 0.18.2" }, { stdout: "", error: err }]);
+      mockExecaCalls([
+        { stdout: "delta 0.18.2" },
+        {
+          error: fakeExecaError({
+            message: "diff failed",
+            exitCode: 1,
+            stdout: "delta diff output",
+            stderr: "delta warning",
+          }),
+        },
+      ]);
       const result = await execGitDiff({
         tempFileBeforePath: "a",
         tempFileAfterPath: "b",
@@ -1048,8 +1061,8 @@ describe("execGitDiff", () => {
 
   describe("plain git diff", () => {
     it("falls back to plain git diff when delta is not available", async () => {
-      mockExecCalls([
-        { stdout: "", error: new Error("not found") },
+      mockExecaCalls([
+        { error: new Error("not found") },
         { stdout: "plain diff" },
       ]);
       const result = await execGitDiff({
@@ -1060,11 +1073,9 @@ describe("execGitDiff", () => {
     });
 
     it("resolves when plain git diff exits with code 1 (differences found)", async () => {
-      const err = new Error("diff failed") as Error & { code: number };
-      err.code = 1;
-      mockExecCalls([
-        { stdout: "", error: new Error("not found") },
-        { stdout: "", error: err },
+      mockExecaCalls([
+        { error: new Error("not found") },
+        { error: fakeExecaError({ message: "diff failed", exitCode: 1 }) },
       ]);
       const result = await execGitDiff({
         tempFileBeforePath: "a",
@@ -1074,14 +1085,15 @@ describe("execGitDiff", () => {
     });
 
     it("returns the diff from the error output when plain git diff exits with code 1", async () => {
-      const err = Object.assign(new Error("diff failed"), {
-        code: 1,
-        stdout: "plain diff output",
-        stderr: "",
-      });
-      mockExecCalls([
-        { stdout: "", error: new Error("not found") },
-        { stdout: "", error: err },
+      mockExecaCalls([
+        { error: new Error("not found") },
+        {
+          error: fakeExecaError({
+            message: "diff failed",
+            exitCode: 1,
+            stdout: "plain diff output",
+          }),
+        },
       ]);
       const result = await execGitDiff({
         tempFileBeforePath: "a",
@@ -1094,13 +1106,11 @@ describe("execGitDiff", () => {
     });
 
     it("resolves on plain git diff error with an unexpected low exit code", async () => {
-      const err = new Error("unexpected failure") as Error & {
-        code: number;
-      };
-      err.code = 3;
-      mockExecCalls([
-        { stdout: "", error: new Error("not found") },
-        { stdout: "", error: err },
+      mockExecaCalls([
+        { error: new Error("not found") },
+        {
+          error: fakeExecaError({ message: "unexpected failure", exitCode: 3 }),
+        },
       ]);
       const result = await execGitDiff({
         tempFileBeforePath: "a",
@@ -1111,12 +1121,23 @@ describe("execGitDiff", () => {
   });
 
   describe("rejects on errors", () => {
+    it("rejects when delta exits with code 2 (usage error)", async () => {
+      mockExecaCalls([
+        { stdout: "delta 0.18.2" },
+        {
+          error: fakeExecaError({ message: "delta usage error", exitCode: 2 }),
+        },
+      ]);
+      await assert.rejects(
+        execGitDiff({ tempFileBeforePath: "a", tempFileAfterPath: "b" }),
+        /delta usage error/,
+      );
+    });
+
     it("rejects when plain git diff exits with code 2 (usage error)", async () => {
-      const err = new Error("usage error") as Error & { code: number };
-      err.code = 2;
-      mockExecCalls([
-        { stdout: "", error: new Error("not found") },
-        { stdout: "", error: err },
+      mockExecaCalls([
+        { error: new Error("not found") },
+        { error: fakeExecaError({ message: "usage error", exitCode: 2 }) },
       ]);
       await assert.rejects(
         execGitDiff({ tempFileBeforePath: "a", tempFileAfterPath: "b" }),
@@ -1125,13 +1146,14 @@ describe("execGitDiff", () => {
     });
 
     it("rejects when git is not installed (plain git diff exit code 127)", async () => {
-      const err = new Error("git: command not found") as Error & {
-        code: number;
-      };
-      err.code = 127;
-      mockExecCalls([
-        { stdout: "", error: new Error("not found") },
-        { stdout: "", error: err },
+      mockExecaCalls([
+        { error: new Error("not found") },
+        {
+          error: fakeExecaError({
+            message: "git: command not found",
+            exitCode: 127,
+          }),
+        },
       ]);
       await assert.rejects(
         execGitDiff({ tempFileBeforePath: "a", tempFileAfterPath: "b" }),
@@ -1140,11 +1162,9 @@ describe("execGitDiff", () => {
     });
 
     it("rejects when plain git diff is killed by a signal (141)", async () => {
-      const err = new Error("killed") as Error & { code: number };
-      err.code = 141;
-      mockExecCalls([
-        { stdout: "", error: new Error("not found") },
-        { stdout: "", error: err },
+      mockExecaCalls([
+        { error: new Error("not found") },
+        { error: fakeExecaError({ message: "killed", exitCode: 141 }) },
       ]);
       await assert.rejects(
         execGitDiff({ tempFileBeforePath: "a", tempFileAfterPath: "b" }),
@@ -1153,15 +1173,24 @@ describe("execGitDiff", () => {
     });
 
     it("rejects on fatal plain git diff error", async () => {
-      const err = new Error("fatal") as Error & { code: number };
-      err.code = 128;
-      mockExecCalls([
-        { stdout: "", error: new Error("not found") },
-        { stdout: "", error: err },
+      mockExecaCalls([
+        { error: new Error("not found") },
+        { error: fakeExecaError({ message: "fatal", exitCode: 128 }) },
       ]);
       await assert.rejects(
         execGitDiff({ tempFileBeforePath: "a", tempFileAfterPath: "b" }),
         /fatal/,
+      );
+    });
+
+    it("rejects when the pipeline fails to spawn", async () => {
+      mockExecaCalls([
+        { stdout: "delta 0.18.2" },
+        { error: fakeExecaError({ message: "spawn /bin/sh ENOENT" }) },
+      ]);
+      await assert.rejects(
+        execGitDiff({ tempFileBeforePath: "a", tempFileAfterPath: "b" }),
+        /ENOENT/,
       );
     });
   });

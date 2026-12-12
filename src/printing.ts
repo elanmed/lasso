@@ -17,7 +17,7 @@ import {
 import { assertAtRuntime } from "./asserts.ts";
 import { actions, getState, isApiStreamOngoing } from "./state.ts";
 import { getTempFilePath } from "./paths.ts";
-import { childProcessDeps, fsDeps, processDeps } from "./deps.ts";
+import { childProcessDeps, execaDeps, fsDeps, processDeps } from "./deps.ts";
 
 export function getUnicodeChar(char: string) {
   const map = {
@@ -586,7 +586,7 @@ export async function execGitDiff(opts: {
   includeFilename?: boolean;
 }): Promise<{ stdout: string; stderr: string }> {
   const deltaResult = await tryCatchAsync(
-    childProcessDeps.exec("delta --version"),
+    execaDeps.execa("delta", ["--version"]),
   );
   const isDeltaAvailable = deltaResult.ok;
 
@@ -596,46 +596,21 @@ export async function execGitDiff(opts: {
   const command = isDeltaAvailable
     ? `${base} | delta --paging=never --line-numbers --hunk-header-style=omit --file-style=${fileStyle}`
     : base;
-  const result = await tryCatchAsync(
-    childProcessDeps.exec(command, { cwd: os.tmpdir() }),
-  );
-  // exit code 1 for files that differ
-  // exec treats exit code 1 as an error
+  const result = await execaDeps.execa(command, {
+    shell: true,
+    cwd: os.tmpdir(),
+    reject: false,
+  });
 
-  if (!result.ok) {
-    const code = (result.error as { code?: number }).code;
-    const isError = (() => {
-      if (code === undefined) return true;
-      if (isDeltaAvailable) return code > 1;
-      return [2, 127, 128].includes(code) || code > 128;
-    })();
+  const isError = (() => {
+    if (result.exitCode === undefined) return true;
+    if (isDeltaAvailable) return result.exitCode > 1;
+    return [2, 127, 128].includes(result.exitCode) || result.exitCode > 128;
+  })();
 
-    if (isError) {
-      throw result.error;
-    }
-  }
+  if (isError) throw result as Error;
 
-  if (result.ok) return result.value;
-
-  const obj: { stdout: string; stderr: string } = { stderr: "", stdout: "" };
-  if (
-    typeof result.error === "object" &&
-    result.error !== null &&
-    "stdout" in result.error &&
-    typeof result.error.stdout === "string"
-  ) {
-    obj.stdout = result.error.stdout;
-  }
-
-  if (
-    typeof result.error === "object" &&
-    result.error !== null &&
-    "stderr" in result.error &&
-    typeof result.error.stderr === "string"
-  ) {
-    obj.stderr = result.error.stderr;
-  }
-  return obj;
+  return { stdout: result.stdout, stderr: result.stderr };
 }
 
 export function spawnBat(input: string) {

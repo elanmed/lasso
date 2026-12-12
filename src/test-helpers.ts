@@ -702,18 +702,16 @@ export function fakeExecaError({
 }
 
 export function fakeExecaSubprocess({
-  result,
+  result = {},
   error,
   pid = 1234,
 }: {
-  result?: Record<string, unknown>;
+  result?: object;
   error?: Error;
   pid?: number;
 }): ResultPromise {
   const promise =
-    error === undefined
-      ? Promise.resolve({ stderr: "", ...result })
-      : Promise.reject(error);
+    error === undefined ? Promise.resolve(result) : Promise.reject(error);
   return Object.assign(promise, {
     pid,
     kill: () => true,
@@ -726,27 +724,41 @@ export function fakeExecaSubprocess({
   }) as unknown as ResultPromise;
 }
 
+function isRejectFalse(options: unknown) {
+  if (typeof options !== "object" || options === null) return false;
+  return "reject" in options && options.reject === false;
+}
+
 export function mockExecaCalls(
   calls: ({ stdout: string; stderr?: string } | { error: Error })[],
   commands?: string[],
-  onCall?: (cmd: string) => void,
+  onCall?: (cmd: string, options: unknown) => void,
 ) {
   const queue = [...calls];
-  const implementation = (file: string, args?: unknown) => {
+  const implementation = (file: string, args?: unknown, options?: unknown) => {
+    const rest = Array.isArray(args) ? args : undefined;
+    const callOptions = rest === undefined ? args : options;
     const command =
-      Array.isArray(args) && args.length > 0
-        ? `${file} ${args.join(" ")}`
+      rest !== undefined && rest.length > 0
+        ? `${file} ${rest.join(" ")}`
         : file;
     commands?.push(command);
-    onCall?.(command);
+    onCall?.(command, callOptions);
     const call = queue.shift();
     if (call === undefined) {
       return fakeExecaSubprocess({
         error: new Error(`Unexpected execa call: ${command}`),
       });
     }
-    if ("error" in call) return fakeExecaSubprocess({ error: call.error });
-    return fakeExecaSubprocess({ result: call });
+    if ("error" in call) {
+      if (isRejectFalse(callOptions)) {
+        return fakeExecaSubprocess({ result: call.error });
+      }
+      return fakeExecaSubprocess({ error: call.error });
+    }
+    return fakeExecaSubprocess({
+      result: { stderr: "", exitCode: 0, ...call },
+    });
   };
   mock.method(execaDeps, "execa", implementation as never);
 }

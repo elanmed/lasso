@@ -13,7 +13,7 @@ import {
   getCapturedMessages,
   getToolExecutionEndCallback,
   testFs,
-  mockExec,
+  mockExecaCalls,
   mockFailingDatabase,
   mockStdoutWrites,
   BLUE,
@@ -806,7 +806,7 @@ describe("turn", () => {
             return makeGenerateTextResult();
           },
         );
-        mockExec({ stdout: "+added line" });
+        mockExecaCalls([{ stdout: "delta 0.18.2" }, { stdout: "+added line" }]);
         await runTurn("edit file");
         assert.deepStrictEqual(getWrites(), [
           `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}write${RESET}\n`,
@@ -1002,7 +1002,7 @@ describe("turn", () => {
       });
 
       it("reports the files a step changed, once per step", async () => {
-        mockExec({ stdout: "" });
+        mockExecaCalls([{ stdout: "delta 0.18.2" }, { stdout: "" }]);
         mock.method(
           aiDeps,
           "generateText",
