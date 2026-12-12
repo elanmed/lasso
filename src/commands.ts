@@ -33,7 +33,13 @@ import {
   type Skill,
   type SlashCommand,
 } from "./state.ts";
-import { aiDeps, childProcessDeps, fsDeps, processDeps } from "./deps.ts";
+import {
+  aiDeps,
+  childProcessDeps,
+  execaDeps,
+  fsDeps,
+  processDeps,
+} from "./deps.ts";
 import {
   getGlobalAgentSlashCommandDir,
   getGlobalConfigPath,
@@ -640,7 +646,9 @@ async function getEditorInitialContent(opts: {
     const pasteCmd =
       processDeps.env.get("LASSO_CLIPBOARD_PASTE") ?? getDefaultPasteCmd();
 
-    const pasteResult = await tryCatchAsync(childProcessDeps.exec(pasteCmd));
+    const pasteResult = await tryCatchAsync(
+      execaDeps.execa(pasteCmd, [], { shell: true }),
+    );
     if (pasteResult.ok) {
       clipboardContent = pasteResult.value.stdout;
     } else {

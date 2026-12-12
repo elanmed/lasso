@@ -70,7 +70,7 @@ import {
   mockSetInterval,
   mockClearInterval,
   makeErrnoError,
-  mockExecCalls,
+  mockExecaCalls,
   setMcpClients,
   mockSpawnSync,
   mockMcpClients,
@@ -85,7 +85,6 @@ import {
   mockEditorSpawn,
   mockFailingDatabase,
   waitUntil,
-  mockExec,
   mockProcessKill,
 } from "./test-helpers.ts";
 import { reportProcessExit, sendMail } from "./mail.ts";
@@ -152,12 +151,12 @@ Lasso reserves 25% of the context window for compacted summaries with the assump
 
 function mockClipboardPaste(stdout: string) {
   mock.method(os, "platform", () => "linux");
-  mockExec({ stdout });
+  mockExecaCalls([{ stdout }]);
 }
 
 function mockClipboardPasteFailure(error: Error) {
   mock.method(os, "platform", () => "linux");
-  mockExec({ stdout: "", error });
+  mockExecaCalls([{ error }]);
 }
 
 function mockPager() {
@@ -1554,7 +1553,6 @@ describe("input commands", () => {
         mockClipboardPaste(`first
 
 second
-
 `);
         let initialEditorContent = "";
         mockEditorSpawn(() => {
@@ -1568,7 +1566,6 @@ second
           `first
 
 second
-
 `,
         );
       });
@@ -1598,7 +1595,7 @@ second
         actions.terminal.setRl(makeFakeRl({ line: "query" }));
         mock.method(os, "platform", () => "darwin");
         const commands: string[] = [];
-        mockExecCalls([{ stdout: "clip" }], commands);
+        mockExecaCalls([{ stdout: "clip" }], commands);
         const result = await spawnAndReadEditorContent({
           includeClipboardSuffix: true,
         });

@@ -733,7 +733,10 @@ export function mockExecaCalls(
 ) {
   const queue = [...calls];
   const implementation = (file: string, args?: unknown) => {
-    const command = Array.isArray(args) ? `${file} ${args.join(" ")}` : file;
+    const command =
+      Array.isArray(args) && args.length > 0
+        ? `${file} ${args.join(" ")}`
+        : file;
     commands?.push(command);
     onCall?.(command);
     const call = queue.shift();
