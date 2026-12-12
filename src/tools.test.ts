@@ -1,4 +1,6 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
+import childProcess from "node:child_process";
+import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { join } from "node:path";
@@ -587,6 +589,10 @@ three`,
   });
 
   describe("executeBashTool", () => {
+    beforeEach(() => {
+      mock.method(childProcessDeps, "exec", promisify(childProcess.exec));
+    });
+
     it("returns a successful tool_result with stdout/stderr JSON", async () => {
       const result = await executeBashTool(
         {

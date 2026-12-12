@@ -420,6 +420,15 @@ export function setupTestContext({
   mock.method(processDeps.stdout, "isTTY", () => true);
   mock.method(processDeps.stderr, "write", () => true);
   mock.method(childProcessDeps, "execFile", () => "");
+  mock.method(childProcessDeps, "exec", (command: string) =>
+    Object.assign(
+      Promise.resolve({
+        stdout: command === "git rev-parse --is-inside-work-tree" ? "true" : "",
+        stderr: "",
+      }),
+      { child: { stdin: undefined } },
+    ),
+  );
   mock.method(childProcessDeps, "spawn", () => {
     const child = new EventEmitter();
     queueMicrotask(() => child.emit("exit"));
