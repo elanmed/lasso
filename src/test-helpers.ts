@@ -679,6 +679,7 @@ export function fakeExecaError({
   exitCode,
   signal,
   isMaxBuffer = false,
+  isCanceled = false,
   stdout = "",
   stderr = "",
 }: {
@@ -686,6 +687,7 @@ export function fakeExecaError({
   exitCode?: number;
   signal?: keyof SignalConstants;
   isMaxBuffer?: boolean;
+  isCanceled?: boolean;
   stdout?: string;
   stderr?: string;
 }): ExecaError {
@@ -695,6 +697,7 @@ export function fakeExecaError({
     failed: true,
     isTerminated: signal !== undefined,
     isMaxBuffer,
+    isCanceled,
     exitCode,
     signal,
     stdout,

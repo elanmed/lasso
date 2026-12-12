@@ -4,7 +4,7 @@ import TurndownService from "turndown";
 import { type FilePart, tool } from "ai";
 import { z } from "zod";
 import { ConfigSchema } from "./schemas.ts";
-import { childProcessDeps, fsDeps } from "./deps.ts";
+import { execaDeps, fsDeps } from "./deps.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import {
@@ -134,32 +134,43 @@ export async function executeBashTool(
   { command: bashCommand }: BashToolInput,
   signal?: AbortSignal,
 ): Promise<ToolResult> {
-  const bashPromise = childProcessDeps.exec(bashCommand, {
+  if (signal?.aborted === true) {
+    const timeoutError = getTimeoutError(signal);
+    if (timeoutError !== null) {
+      return { content: getMessageFromError(timeoutError), isError: true };
+    }
+    throw new DOMException("This operation was aborted", "AbortError");
+  }
+
+  const bashResult = await execaDeps.execa(bashCommand, {
     shell: "/bin/bash",
-    ...(signal === undefined ? undefined : { signal }),
+    encoding: "buffer",
+    maxBuffer: 1024 * 1024,
+    stdin: "ignore",
+    killDescendants: true,
+    reject: false,
+    ...(signal === undefined ? undefined : { cancelSignal: signal }),
   });
-  bashPromise.child.stdin?.end();
-  const bashResult = await tryCatchAsync(bashPromise);
-  if (!bashResult.ok) {
-    if (isAbortError(bashResult.error)) {
+
+  if (bashResult.failed) {
+    if (bashResult.isCanceled) {
       const timeoutError = getTimeoutError(signal);
       if (timeoutError !== null) {
         return { content: getMessageFromError(timeoutError), isError: true };
       }
-      throw bashResult.error;
+      throw bashResult as Error;
     }
-
-    const error = getMessageFromError(bashResult.error);
-    return {
-      content: error,
-      isError: true,
-    };
+    if (bashResult.isMaxBuffer) {
+      return { content: "stdout maxBuffer length exceeded", isError: true };
+    }
+    return { content: getMessageFromError(bashResult), isError: true };
   }
+
   return {
     content: stringify(
       {
-        stdout: bashResult.value.stdout,
-        stderr: bashResult.value.stderr,
+        stdout: Buffer.from(bashResult.stdout).toString("utf8"),
+        stderr: Buffer.from(bashResult.stderr).toString("utf8"),
       },
       { space: 0 },
     ),

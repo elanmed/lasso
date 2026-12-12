@@ -1,10 +1,9 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
-import childProcess from "node:child_process";
-import { promisify } from "node:util";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import { join } from "node:path";
 import { z } from "zod";
+import { execa } from "execa";
 import {
   launchSubagentToolSchema,
   harnessTools,
@@ -37,7 +36,7 @@ import {
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import { stringify } from "./utils.ts";
-import { childProcessDeps, fsDeps, processDeps } from "./deps.ts";
+import { execaDeps, fsDeps, processDeps } from "./deps.ts";
 import {
   mockFailingDatabase,
   BLUE,
@@ -87,17 +86,6 @@ function makeFakeFetch(
     };
     return Promise.resolve(response as Response);
   };
-}
-
-function mockExecRecordingOptions() {
-  const optionsCalls: unknown[] = [];
-  mock.method(childProcessDeps, "exec", (_cmd: string, options: unknown) => {
-    optionsCalls.push(options);
-    return Object.assign(Promise.resolve({ stdout: "", stderr: "" }), {
-      child: { stdin: undefined },
-    });
-  });
-  return optionsCalls;
 }
 
 function parseJson(text: string): unknown {
@@ -591,33 +579,26 @@ three`,
 
   describe("executeBashTool", () => {
     beforeEach(() => {
-      mock.method(childProcessDeps, "exec", promisify(childProcess.exec));
+      mock.method(execaDeps, "execa", execa);
     });
-
     it("returns a successful tool_result with stdout/stderr JSON", async () => {
       const result = await executeBashTool(
-        {
-          fileSystemAccessType: "read",
-          command: "echo hello",
-        },
+        { fileSystemAccessType: "read", command: "echo hello" },
         undefined,
       );
       assert.deepStrictEqual(result, {
-        content: JSON.stringify({ stdout: "hello\n", stderr: "" }),
+        content: JSON.stringify({ stdout: "hello", stderr: "" }),
         isError: false,
       });
     });
 
     it("captures stderr in the JSON payload", async () => {
       const result = await executeBashTool(
-        {
-          fileSystemAccessType: "read",
-          command: "echo error >&2",
-        },
+        { fileSystemAccessType: "read", command: "echo error >&2" },
         undefined,
       );
       assert.deepStrictEqual(result, {
-        content: JSON.stringify({ stdout: "", stderr: "error\n" }),
+        content: JSON.stringify({ stdout: "", stderr: "error" }),
         isError: false,
       });
     });
@@ -628,18 +609,13 @@ three`,
         undefined,
       );
       assert.strictEqual(result.isError, true);
-      assert.match(result.content, /Command failed: exit 1/);
+      assert.match(result.content, /Command failed with exit code 1: exit 1/);
     });
 
-    it("returns a timeout error instead of rethrowing an abort", async () => {
+    it("returns the timeout error without spawning when already aborted", async () => {
+      const commands: string[] = [];
+      mockExecaCalls([{ stdout: "hi" }], commands);
       const controller = new AbortController();
-      const bashPromise = Object.assign(
-        Promise.reject(
-          new DOMException("This operation was aborted", "AbortError"),
-        ),
-        { child: { stdin: null } },
-      );
-      mock.method(childProcessDeps, "exec", () => bashPromise);
       controller.abort(
         new DOMException(
           "The operation was aborted due to timeout",
@@ -656,26 +632,115 @@ three`,
         isError: true,
         content: "The operation was aborted due to timeout",
       });
+      assert.deepStrictEqual(commands, []);
     });
 
-    it("runs the command with /bin/bash as the shell", async () => {
-      const optionsCalls = mockExecRecordingOptions();
+    it("throws without spawning when an aborted signal has no timeout reason", async () => {
+      const commands: string[] = [];
+      mockExecaCalls([{ stdout: "hi" }], commands);
+      const controller = new AbortController();
+      controller.abort();
+
+      await assert.rejects(
+        executeBashTool(
+          { fileSystemAccessType: "read", command: "slow command" },
+          controller.signal,
+        ),
+        { name: "AbortError", message: "This operation was aborted" },
+      );
+      assert.deepStrictEqual(commands, []);
+    });
+
+    it("returns the timeout error when cancelled after the command starts", async () => {
+      const controller = new AbortController();
+      mockExecaCalls(
+        [
+          {
+            error: fakeExecaError({
+              message: "Command was killed with SIGTERM: sleep 30",
+              isCanceled: true,
+            }),
+          },
+        ],
+        undefined,
+        () => {
+          controller.abort(
+            new DOMException(
+              "The operation was aborted due to timeout",
+              "TimeoutError",
+            ),
+          );
+        },
+      );
+
+      const result = await executeBashTool(
+        { fileSystemAccessType: "read", command: "sleep 30" },
+        controller.signal,
+      );
+
+      assert.deepStrictEqual(result, {
+        isError: true,
+        content: "The operation was aborted due to timeout",
+      });
+    });
+
+    it("returns the maxBuffer error when the output exceeds 1 MiB", async () => {
+      const result = await executeBashTool(
+        { fileSystemAccessType: "read", command: "head -c 1100000 /dev/zero" },
+        undefined,
+      );
+
+      assert.deepStrictEqual(result, {
+        isError: true,
+        content: "stdout maxBuffer length exceeded",
+      });
+    });
+
+    it("runs the command through /bin/bash with a byte cap and no stdin", async () => {
+      const options: unknown[] = [];
+      mockExecaCalls([{ stdout: "hi" }], undefined, (_cmd, opts) =>
+        options.push(opts),
+      );
+
       await executeBashTool(
         { fileSystemAccessType: "read", command: "echo hi" },
         undefined,
       );
-      assert.deepStrictEqual(optionsCalls, [{ shell: "/bin/bash" }]);
+
+      assert.deepStrictEqual(options, [
+        {
+          shell: "/bin/bash",
+          encoding: "buffer",
+          maxBuffer: 1048576,
+          stdin: "ignore",
+          killDescendants: true,
+          reject: false,
+        },
+      ]);
     });
 
-    it("passes the abort signal alongside the bash shell", async () => {
-      const optionsCalls = mockExecRecordingOptions();
+    it("passes the abort signal as the cancel signal", async () => {
+      const options: unknown[] = [];
+      mockExecaCalls([{ stdout: "hi" }], undefined, (_cmd, opts) =>
+        options.push(opts),
+      );
       const controller = new AbortController();
+
       await executeBashTool(
         { fileSystemAccessType: "read", command: "echo hi" },
         controller.signal,
       );
-      assert.deepStrictEqual(optionsCalls, [
-        { shell: "/bin/bash", signal: controller.signal },
+
+      assert.deepStrictEqual(options, [
+        {
+          shell: "/bin/bash",
+          encoding: "buffer",
+          maxBuffer: 1048576,
+          stdin: "ignore",
+          killDescendants: true,
+          reject: false,
+          cancelSignal: controller.signal,
+        },
       ]);
     });
   });
@@ -1113,11 +1178,7 @@ three`,
 
     it("runs a read command", async () => {
       actions.terminal.setIsReadOnly(true);
-      const bashPromise = Object.assign(
-        Promise.resolve({ stdout: "ok", stderr: "" }),
-        { child: { stdin: { end: () => undefined } } },
-      );
-      mock.method(childProcessDeps, "exec", () => bashPromise);
+      mockExecaCalls([{ stdout: "ok" }]);
 
       const result = await harnessTools.bash.execute(
         { command: "cat file.txt", fileSystemAccessType: "read" },
