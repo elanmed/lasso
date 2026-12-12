@@ -22,11 +22,11 @@ Blocked by: 01
 
 ## Acceptance criteria
 
-- `echo hi` returns `{"stdout":"hi\n","stderr":""}` with `isError: false`; `echo error >&2` returns `{"stdout":"","stderr":"error\n"}`.
+- `echo hi` returns `{"stdout":"hi","stderr":""}` with `isError: false`; `echo error >&2` returns `{"stdout":"","stderr":"error"}`.
 - `exit 1` returns `isError: true` and a content matching `Command failed with exit code 1: exit 1`.
 - Aborting mid-command returns the `getTimeoutError` text and throws nothing; a pre-aborted signal records no call at all.
 - Output past 1 MiB returns `isError: true` with `stdout maxBuffer length exceeded`.
-- The recorded options are `{ shell: "/bin/bash", encoding: "buffer", maxBuffer: 1048576, stdin: "ignore", killDescendants: true }` plus `cancelSignal` when a signal is passed.
+- The recorded options are `{ shell: "/bin/bash", encoding: "buffer", maxBuffer: 1048576, stdin: "ignore", killDescendants: true, reject: false }` plus `cancelSignal` when a signal is passed.
 - `git diff --stat` for this ticket touches `src/tools.ts` and `src/tools.test.ts` only.
 - `./agent-pnpm-run.sh ci` passes.
 
