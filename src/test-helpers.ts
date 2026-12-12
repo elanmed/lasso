@@ -848,55 +848,77 @@ export interface FakeBackgroundChild extends EventEmitter {
   stdout: EventEmitter;
   stderr: EventEmitter;
   stdin: FakeBackgroundStdin;
+  unrefed: boolean;
   unref: () => void;
 }
 
 export interface FakeSpawnOptions {
   shell: string;
   detached: boolean;
+  cleanup: boolean;
+  buffer: boolean;
   stdio: string[];
   env?: Record<string, string>;
+  reject: boolean;
 }
 
 export function mockBackgroundSpawn({
   pid = 4_242,
   withPid = true,
   pidStep = 1,
-}: { pid?: number; withPid?: boolean; pidStep?: number } = {}) {
+  spawnError,
+}: {
+  pid?: number;
+  withPid?: boolean;
+  pidStep?: number;
+  spawnError?: Error;
+} = {}) {
   const spawnCalls: { command: string; options: FakeSpawnOptions }[] = [];
   const children: FakeBackgroundChild[] = [];
-  mock.method(
-    childProcessDeps,
-    "spawn",
-    (command: string, options: unknown) => {
-      spawnCalls.push({ command, options: options as FakeSpawnOptions });
-      const stdin: FakeBackgroundStdin = Object.assign(new EventEmitter(), {
-        writes: [] as string[],
-        ended: false,
-        write: (chunk: string) => {
-          stdin.writes.push(chunk);
-        },
-        end: () => {
-          stdin.ended = true;
-        },
-      });
-      const child: FakeBackgroundChild = Object.assign(new EventEmitter(), {
-        ...(withPid ? { pid: pid + children.length * pidStep } : {}),
-        stdout: new EventEmitter(),
-        stderr: new EventEmitter(),
-        stdin,
-        unref: () => undefined,
-      });
-      const emit = child.emit.bind(child);
-      child.emit = (event: string, ...args: unknown[]) => {
-        const result = emit(event, ...args);
-        if (event === "exit") emit("close", ...args);
-        return result;
-      };
-      children.push(child);
-      return child as unknown as ChildProcess;
-    },
-  );
+  mock.method(execaDeps, "execa", ((command: string, options: unknown) => {
+    spawnCalls.push({ command, options: options as FakeSpawnOptions });
+    const stdin: FakeBackgroundStdin = Object.assign(new EventEmitter(), {
+      writes: [] as string[],
+      ended: false,
+      write: (chunk: string) => {
+        stdin.writes.push(chunk);
+      },
+      end: () => {
+        stdin.ended = true;
+      },
+    });
+    const child: FakeBackgroundChild = Object.assign(new EventEmitter(), {
+      ...(withPid ? { pid: pid + children.length * pidStep } : {}),
+      stdout: new EventEmitter(),
+      stderr: new EventEmitter(),
+      stdin,
+      unrefed: false,
+      unref: () => {
+        child.unrefed = true;
+      },
+    });
+    const emit = child.emit.bind(child);
+    child.emit = (event: string, ...args: unknown[]) => {
+      const result = emit(event, ...args);
+      if (event === "exit") emit("close", ...args);
+      return result;
+    };
+    children.push(child);
+    const result =
+      spawnError === undefined
+        ? Promise.resolve({ failed: false })
+        : Promise.reject(spawnError);
+    return Object.assign(result, {
+      pid: child.pid,
+      nodeChildProcess: child,
+      kill: () => true,
+      stdin: child.stdin,
+      stdout: child.stdout,
+      stderr: child.stderr,
+      stdio: [null, child.stdout, child.stderr],
+      all: null,
+    });
+  }) as never);
   return { spawnCalls, children };
 }
 

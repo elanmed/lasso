@@ -1,6 +1,5 @@
 import { constants } from "node:os";
-import type { SpawnOptions } from "node:child_process";
-import { childProcessDeps, processDeps } from "./deps.ts";
+import { execaDeps, processDeps } from "./deps.ts";
 import { print } from "./printing.ts";
 import { tryCatch } from "./utils.ts";
 
@@ -94,21 +93,26 @@ export function runInBackground(
   command: string,
   options: RunInBackgroundOptions,
 ): number | null {
-  const spawnOptions: SpawnOptions = {
+  const subprocess = execaDeps.execa(command, {
     shell: "/bin/bash",
     detached: true,
+    cleanup: false,
+    buffer: false,
     stdio:
       options.stdin === undefined
         ? ["ignore", "pipe", "pipe"]
         : ["pipe", "pipe", "pipe"],
-  };
-  if (options.env !== undefined) {
-    spawnOptions.env = processDeps.env.merge(options.env);
-  }
-  const child = childProcessDeps.spawn(command, spawnOptions);
-  const pid = child.pid;
+    ...(options.env === undefined
+      ? {}
+      : { env: processDeps.env.merge(options.env) }),
+    reject: false,
+  });
+  const pid = subprocess.pid;
   if (pid === undefined) return null;
+  const child = subprocess.nodeChildProcess;
   child.unref();
+  // nothing awaits the subprocess, so a rejection would be unhandled
+  subprocess.catch(() => undefined);
 
   if (processes.has(pid)) {
     processes.delete(pid);

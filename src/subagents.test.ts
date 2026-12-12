@@ -262,6 +262,8 @@ describe("subagents", () => {
           options: {
             shell: "/bin/bash",
             detached: true,
+            cleanup: false,
+            buffer: false,
             stdio: ["pipe", "pipe", "pipe"],
             env: {
               LASSO_API_KEY: "api-key",
@@ -269,6 +271,7 @@ describe("subagents", () => {
               LASSO_SESSION_ID: "amber-tiger-lantern",
               LASSO_TASK: "port the parser",
             },
+            reject: false,
           },
         },
       ]);
@@ -357,6 +360,8 @@ describe("subagents", () => {
           options: {
             shell: "/bin/bash",
             detached: true,
+            cleanup: false,
+            buffer: false,
             stdio: ["pipe", "pipe", "pipe"],
             env: {
               LASSO_API_KEY: "api-key",
@@ -364,6 +369,7 @@ describe("subagents", () => {
               LASSO_SESSION_ID: "test-uuid",
               LASSO_TASK: "port the parser",
             },
+            reject: false,
           },
         },
       ]);

@@ -1614,6 +1614,8 @@ three`,
           options: {
             shell: "/bin/bash",
             detached: true,
+            cleanup: false,
+            buffer: false,
             stdio: ["pipe", "pipe", "pipe"],
             env: {
               LASSO_API_KEY: "api-key",
@@ -1621,6 +1623,7 @@ three`,
               LASSO_SESSION_ID: "test-uuid",
               LASSO_TASK: "port the parser",
             },
+            reject: false,
           },
         },
       ]);

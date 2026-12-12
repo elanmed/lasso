@@ -52,7 +52,10 @@ describe("supervisor", () => {
         options: {
           shell: "/bin/bash",
           detached: true,
+          cleanup: false,
+          buffer: false,
           stdio: ["ignore", "pipe", "pipe"],
+          reject: false,
         },
       },
     ]);
@@ -84,12 +87,15 @@ describe("supervisor", () => {
         options: {
           shell: "/bin/bash",
           detached: true,
+          cleanup: false,
+          buffer: false,
           stdio: ["pipe", "pipe", "pipe"],
           env: {
             PATH: "/usr/bin",
             LASSO_API_KEY: "api-key",
             LASSO_PARENT_SESSION_ID: "test-uuid",
           },
+          reject: false,
         },
       },
     ]);
@@ -213,6 +219,35 @@ describe("supervisor", () => {
       stderr: "",
       isRunning: false,
       exitCode: 0,
+      signal: null,
+    });
+  });
+
+  it("returns the subprocess pid and unrefs the child", () => {
+    const { children } = mockBackgroundSpawn({ pid: 4_242 });
+
+    assert.strictEqual(
+      startBackgroundProcess("sleep 10", { onExit: () => undefined }),
+      4_242,
+    );
+    assert(children[0] !== undefined);
+    assert.strictEqual(children[0].unrefed, true);
+  });
+
+  it("keeps supervising a command whose subprocess promise fails", async () => {
+    mockBackgroundSpawn({ spawnError: new Error("spawn /bin/bash ENOENT") });
+
+    assert.strictEqual(
+      startBackgroundProcess("sleep 10", { onExit: () => undefined }),
+      4_242,
+    );
+    await new Promise((resolve) => setImmediate(resolve));
+
+    assert.deepStrictEqual(readProcessOutput(4_242), {
+      stdout: "",
+      stderr: "",
+      isRunning: true,
+      exitCode: null,
       signal: null,
     });
   });
