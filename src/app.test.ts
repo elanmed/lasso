@@ -1988,6 +1988,7 @@ describe("input", () => {
 
       assert.strictEqual(getState().abortControllers.executeUserInput, null);
       assert.strictEqual(getState().terminal.isExecutingUserInput, false);
+      assert.strictEqual(getState().terminal.isStdinGateClosed, false);
     });
   });
 

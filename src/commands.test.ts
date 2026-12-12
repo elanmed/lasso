@@ -171,9 +171,11 @@ function mockPager() {
 function mockPagerSpawn({
   spawnError,
   exitCode,
+  onSpawn,
 }: {
   spawnError?: Error;
   exitCode?: number;
+  onSpawn?: () => void;
 } = {}) {
   const spawned: string[] = [];
   const spawnOptions: unknown[] = [];
@@ -186,6 +188,7 @@ function mockPagerSpawn({
     }
     spawned.push(cmd);
     spawnOptions.push(options);
+    onSpawn?.();
     if (spawnError !== undefined) {
       return fakeExecaSubprocess({
         result: fakeExecaError({ message: spawnError.message }),
@@ -792,6 +795,28 @@ describe("openWithPager", () => {
     });
 
     describe("selects the pager", () => {
+      it("closes the stdin gate while the pager owns the terminal", async () => {
+        const gatesDuringPager: boolean[] = [];
+        mockPagerSpawn({
+          onSpawn: () =>
+            gatesDuringPager.push(getState().terminal.isStdinGateClosed),
+        });
+
+        await openWithPager({
+          initialContentStr: "",
+          contentType: "markdown",
+          anchor: "start",
+        });
+
+        assert.deepStrictEqual(
+          {
+            gatesDuringPager,
+            gateClosedAfter: getState().terminal.isStdinGateClosed,
+          },
+          { gatesDuringPager: [true], gateClosedAfter: false },
+        );
+      });
+
       it("ignores per-view pager env vars in favor of LASSO_PAGER", async () => {
         testProcessEnv._set("LASSO_PAGER_HISTORY", "nano __FILE__");
         testProcessEnv._set("LASSO_PAGER", "bat __FILE__");
@@ -4436,6 +4461,40 @@ editor input
           {
             spawned: ["vi '/tmp/lasso-test-uuid.txt'"],
             gateClosedDuringEditor: true,
+            gateClosedAfter: false,
+          },
+        );
+      });
+
+      it("closes the stdin gate while the paste keypress owns the terminal", async () => {
+        actions.abortControllers.setQuestion(null);
+        actions.config.setKeymaps({
+          ...defaultConfig.keymaps,
+          paste: { name: "p", ctrl: true },
+        });
+        mockClipboardPaste("clip");
+        let gateClosedDuringEditor: boolean | undefined;
+        let editorContentDuringEditor: string | undefined;
+        mockEditorSpawn(() => {
+          gateClosedDuringEditor = getState().terminal.isStdinGateClosed;
+          editorContentDuringEditor = testFs._files.get(
+            "/tmp/lasso-test-uuid.txt",
+          );
+          testFs.writeFile("/tmp/lasso-test-uuid.txt", "pasted");
+        });
+
+        harness.emitKey({ name: "p", ctrl: true });
+        await harness.flush();
+
+        assert.deepStrictEqual(
+          {
+            gateClosedDuringEditor,
+            editorContentDuringEditor,
+            gateClosedAfter: getState().terminal.isStdinGateClosed,
+          },
+          {
+            gateClosedDuringEditor: true,
+            editorContentDuringEditor: "clip",
             gateClosedAfter: false,
           },
         );
