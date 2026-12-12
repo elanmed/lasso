@@ -535,7 +535,6 @@ export async function wrapToOpenNonBlockingProcess<T>(
   stopLoadingState();
   if (closeStdinGate) {
     actions.terminal.closeStdinGate();
-    erasePromptFence();
   }
   const ret = await cb();
   actions.terminal.openStdinGate();

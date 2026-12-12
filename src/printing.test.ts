@@ -1710,7 +1710,7 @@ describe("wrapToOpenNonBlockingProcess", () => {
     assert.strictEqual(getState().terminal.isStdinGateClosed, false);
   });
 
-  it("erases the prompt fence when it closes the gate", async () => {
+  it("keeps the prompt fence when it closes the gate", async () => {
     printPromptFence();
     const getWrites = mockStdoutWrites();
 
@@ -1718,8 +1718,8 @@ describe("wrapToOpenNonBlockingProcess", () => {
       closeStdinGate: true,
     });
 
-    assert.deepStrictEqual(getWrites(), ["\x1b[1A\x1b[0J\x1b[1A\x1b[0J"]);
-    assert.strictEqual(getState().terminal.canErasePromptFence, false);
+    assert.deepStrictEqual(getWrites(), []);
+    assert.strictEqual(getState().terminal.canErasePromptFence, true);
   });
 
   it("keeps the prompt fence when it leaves the gate open", async () => {
