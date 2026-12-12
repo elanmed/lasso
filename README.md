@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~11,000 lines of source code, ~25,900 lines of tests
+- **Minimal**: ~11,000 lines of source code, ~26,000 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -251,6 +251,7 @@ Slash commands are triggered with `/command` at the prompt.
 | `/mail`         | View the mail this session sent and received in a pager, oldest first and opened at the newest note                      |
 | `/lastresponse` | View the latest assistant response in a pager                                                                            |
 | `/lastmessage`  | View the last user message in a pager                                                                                    |
+| `/repeat`       | Send the last user message again as a new turn                                                                           |
 | `/lastdiff`     | View the last turn's tool edit diffs in a pager                                                                          |
 | `/paste`        | Call the `paste` keymap                                                                                                  |
 | `/record`       | Record audio and transcribe it into the prompt                                                                           |

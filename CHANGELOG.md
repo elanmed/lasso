@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Add `/repeat`, which sends the last user message again as a new turn, and point `/lastmessage` at the transcript, so a repeat resends what the model received — a custom slash command's expansion rather than its name — while the message `/lastmessage` shows is the one the user typed, untouched by a mail letter or a compaction.
 - Deliver no mail to a session whose registry row is gone, since the row is the mailbox: an ended session's missing cursor was read as `0`, so every letter of the retention window counted as undelivered, and a ctrl-c that deleted the row before waiting on the MCP servers closing printed the whole backlog when a poll landed in that window.
 - Close a subagent that waits ten idle minutes for mail that never arrives, exiting `124` so its parent's letter reads `closed after 10 idle minutes with no mail` instead of a finish, since a child nobody stops would otherwise linger for the life of the machine; the parent's prompt tells it to stop a child it is finished with, and a `listen` session a human started still never expires.
 - Stop `/fork` from sending a `Continue` message, so a fork copies the history, prints which session it left and lands on the prompt without a model call.

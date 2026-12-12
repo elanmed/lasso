@@ -418,6 +418,35 @@ describe("built-in slash command descriptors", () => {
   });
 });
 
+describe("repeat", () => {
+  beforeEach(() => {
+    setupTestContext();
+    actions.terminal.setRl(makeFakeRl({ line: "" }));
+  });
+
+  it("returns the last user message and prints nothing", async () => {
+    actions.conversation.setLastUserMessage("hello");
+    const getWrites = mockStdoutWrites();
+
+    const result = await resolveSlashCommand("/repeat");
+
+    assert.strictEqual(result, "hello");
+    assert.deepStrictEqual(getWrites(), []);
+  });
+
+  it("warns when there is no user message to repeat", async () => {
+    const getWrites = mockStdoutWrites();
+
+    const result = await resolveSlashCommand("/repeat");
+
+    assert.strictEqual(result, null);
+    assert.deepStrictEqual(getWrites(), [
+      `${YELLOW}▲ No user message to repeat${RESET}\n`,
+      "\n",
+    ]);
+  });
+});
+
 describe("getAvailableSlashCommands", () => {
   afterEach(() => {
     mock.restoreAll();
@@ -2992,7 +3021,7 @@ second
     it("prints no messages when there is no user message", () => {
       pageLastMessage({ isTyped: true });
       assert.deepStrictEqual(getWrites(), [
-        `${YELLOW}▲ No user messages${RESET}\n`,
+        `${YELLOW}▲ No user message${RESET}\n`,
         "\n",
       ]);
     });
@@ -3001,7 +3030,7 @@ second
       await pageLastMessage();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${YELLOW}▲ No user messages${RESET}\n`,
+        `${YELLOW}▲ No user message${RESET}\n`,
         "\n",
       ]);
     });
@@ -3010,23 +3039,33 @@ second
       actions.abortControllers.setApiStream(new AbortController());
       await pageLastMessage();
       assert.deepStrictEqual(getWrites(), [
-        `${YELLOW}▲ No user messages${RESET}\n`,
+        `${YELLOW}▲ No user message${RESET}\n`,
       ]);
     });
 
-    it("opens the latest user message in a pager", async () => {
+    it("warns when the last typed message is empty", async () => {
+      actions.conversation.setTranscript([
+        { timestamp: 1, role: "user", message: "older" },
+        { timestamp: 2, role: "user", message: "" },
+      ]);
+      const getWrites = mockStdoutWrites();
+
+      await pageLastMessage();
+
+      assert.deepStrictEqual(getWrites(), [
+        "\n",
+        `${YELLOW}▲ No user message${RESET}\n`,
+        "\n",
+      ]);
+    });
+
+    it("opens the latest typed message in a pager", async () => {
       const { spawned } = mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
-      actions.conversation.setMessages([
-        { role: "user", content: "older" },
-        {
-          role: "assistant",
-          content: [{ type: "text", text: "answer" }],
-        },
-        {
-          role: "user",
-          content: "latest question",
-        },
+      actions.conversation.setTranscript([
+        { timestamp: 1, role: "user", message: "older" },
+        { timestamp: 2, role: "assistant", message: "answer" },
+        { timestamp: 3, role: "user", message: "latest question" },
       ]);
 
       await pageLastMessage();
@@ -3042,14 +3081,14 @@ latest question
       );
     });
 
-    it("skips an interrupted message when opening the latest user message", async () => {
+    it("shows the last typed message when the conversation holds a mail letter", async () => {
       mockPagerSpawn();
       actions.conversation.setMessages([
         { role: "user", content: "latest question" },
-        {
-          role: "user",
-          content: "[Interrupted before a response was generated]",
-        },
+        { role: "user", content: "other-session at 2024-01-01: a letter" },
+      ]);
+      actions.conversation.setTranscript([
+        { timestamp: 3, role: "user", message: "latest question" },
       ]);
 
       await pageLastMessage();
@@ -3344,7 +3383,7 @@ second
     it("prints no messages when there is no user message", () => {
       pageLastMessage({ isTyped: true });
       assert.deepStrictEqual(getWrites(), [
-        `${YELLOW}▲ No user messages${RESET}\n`,
+        `${YELLOW}▲ No user message${RESET}\n`,
         "\n",
       ]);
     });
@@ -3353,7 +3392,7 @@ second
       await pageLastMessage();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${YELLOW}▲ No user messages${RESET}\n`,
+        `${YELLOW}▲ No user message${RESET}\n`,
         "\n",
       ]);
     });
@@ -3362,23 +3401,17 @@ second
       actions.abortControllers.setApiStream(new AbortController());
       await pageLastMessage();
       assert.deepStrictEqual(getWrites(), [
-        `${YELLOW}▲ No user messages${RESET}\n`,
+        `${YELLOW}▲ No user message${RESET}\n`,
       ]);
     });
 
-    it("opens the latest user message in a pager", async () => {
+    it("opens the latest typed message in a pager", async () => {
       const { spawned } = mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
-      actions.conversation.setMessages([
-        { role: "user", content: "older" },
-        {
-          role: "assistant",
-          content: [{ type: "text", text: "answer" }],
-        },
-        {
-          role: "user",
-          content: "latest question",
-        },
+      actions.conversation.setTranscript([
+        { timestamp: 1, role: "user", message: "older" },
+        { timestamp: 2, role: "assistant", message: "answer" },
+        { timestamp: 3, role: "user", message: "latest question" },
       ]);
 
       await pageLastMessage();
@@ -3985,6 +4018,7 @@ editor input
 - /initglobal
 - /lastresponse
 - /lastmessage
+- /repeat
 - /lastdiff
 - /summaries
 - /tools
@@ -4028,6 +4062,7 @@ editor input
 - /initglobal
 - /lastresponse
 - /lastmessage
+- /repeat
 - /lastdiff
 - /summaries
 - /tools
@@ -4082,6 +4117,7 @@ editor input
 - /initglobal
 - /lastresponse
 - /lastmessage
+- /repeat
 - /lastdiff
 - /summaries
 - /tools
@@ -4903,6 +4939,7 @@ editor input
 - /initglobal
 - /lastresponse
 - /lastmessage
+- /repeat
 - /lastdiff
 - /summaries
 - /tools
@@ -5319,10 +5356,11 @@ log content
       it("handles /lastmessage command by opening the last user message in a pager", async () => {
         const { spawned } = mockPagerSpawn();
         testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
-        actions.conversation.setMessages([
+        actions.conversation.setTranscript([
           {
             role: "user",
-            content: "question",
+            message: "question",
+            timestamp: 1,
           },
         ]);
         const result = await resolveSlashCommand("/lastmessage");
@@ -5406,6 +5444,7 @@ log content
 - /initglobal
 - /lastresponse
 - /lastmessage
+- /repeat
 - /lastdiff
 - /summaries
 - /tools
@@ -6309,6 +6348,7 @@ Analyze carefully.`,
 - /initglobal
 - /lastresponse
 - /lastmessage
+- /repeat
 - /lastdiff
 - /summaries
 - /tools

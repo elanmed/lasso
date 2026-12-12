@@ -86,7 +86,7 @@ import {
   formatTokenCountAside,
   formatTokenRangeAside,
 } from "./tokens.ts";
-import { interruptContent, isSameKey, type Key } from "./schemas.ts";
+import { isSameKey, type Key } from "./schemas.ts";
 import { getMcpStr, printMcps } from "./mcp.ts";
 import { readSessionMail } from "./mail.ts";
 
@@ -348,6 +348,18 @@ export const slashCommandDescriptors = {
     onKeypress: async ({ rl }) => {
       await pageLastMessage();
       redrawPendingQuestion(rl);
+    },
+  },
+  repeat: {
+    onTyped: () => {
+      const lastUserMessage = getState().conversation.lastUserMessage;
+      if (lastUserMessage === null) {
+        streamingSupportedWithSpacing(true, () =>
+          print.warning("No user message to repeat"),
+        );
+        return null;
+      }
+      return lastUserMessage;
     },
   },
   lastdiff: {
@@ -1068,25 +1080,21 @@ ${contentStr}`;
 }
 
 export async function pageLastMessage({ isTyped = false }: SpacingOpts = {}) {
-  const { messages } = getState().conversation;
-  const lastMessage = messages.findLast(
-    (message) =>
-      message.role === "user" && message.content !== interruptContent,
-  );
+  const { transcript } = getState().conversation;
+  const lastMessage = transcript.findLast((entry) => entry.role === "user");
 
   if (lastMessage == undefined) {
     streamingSupportedWithSpacing(isTyped, () =>
-      print.warning("No user messages"),
+      print.warning("No user message"),
     );
     return;
   }
 
-  const contentStr = lastMessage.content as string;
-  assertAtBuildtime(typeof contentStr === "string");
+  const contentStr = lastMessage.message;
 
   if (contentStr.length === 0) {
     streamingSupportedWithSpacing(isTyped, () =>
-      print.warning("No user messages"),
+      print.warning("No user message"),
     );
     return;
   }

@@ -1,7 +1,7 @@
 # Add `/repeat` and move `/lastmessage` onto the Transcript
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 ## Goal
