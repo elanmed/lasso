@@ -13,6 +13,8 @@ import { registerSession } from "./sessions.ts";
 import { listNewMail, setLastReadMailId } from "./storage.ts";
 import {
   addParentSessionRow,
+  BOLD,
+  BOLD_RESET,
   mockFailingDatabase,
   mockStdoutWrites,
   RED,
@@ -186,7 +188,7 @@ describe("readSessionMail", () => {
         id: 1,
         direction: "sent",
         recipients: ["test-uuid"],
-        body: 'Process 12345 "pnpm test" exited with code 0.',
+        body: `${BOLD}Process 12345${BOLD_RESET} "pnpm test" exited with code 0.`,
         createdAt: 1_000,
         delivered: false,
       },
@@ -253,6 +255,14 @@ describe("purgeExpiredMail", () => {
 });
 
 describe("formatProcessExitBody", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
   it("names the pid, the quoted command and the exit code", () => {
     assert.strictEqual(
       formatProcessExitBody({
@@ -264,7 +274,7 @@ describe("formatProcessExitBody", () => {
         stdout: "1 failing",
         stderr: "",
       }),
-      'Process 12345 "pnpm test" exited with code 1.',
+      `${BOLD}Process 12345${BOLD_RESET} "pnpm test" exited with code 1.`,
     );
   });
 
@@ -279,7 +289,7 @@ describe("formatProcessExitBody", () => {
         stdout: "",
         stderr: "",
       }),
-      'Process 12345 "pnpm test" was killed by signal SIGKILL.',
+      `${BOLD}Process 12345${BOLD_RESET} "pnpm test" was killed by signal SIGKILL.`,
     );
   });
 });

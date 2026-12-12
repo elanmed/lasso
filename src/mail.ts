@@ -2,7 +2,7 @@ import { getState } from "./state.ts";
 import { getParentSessionId } from "./sessions.ts";
 import { SUBAGENT_IDLE_EXIT_CODE, type EndedProcess } from "./supervisor.ts";
 import { deleteExpiredMail, insertMail, listSessionMail } from "./storage.ts";
-import { getMessageFromError } from "./utils.ts";
+import { bold, getMessageFromError } from "./utils.ts";
 
 const MAIL_RETENTION_MS = 1_000 * 60 * 60 * 24 * 7;
 
@@ -83,7 +83,7 @@ function describeExit({
 }
 
 export function formatProcessExitBody(ended: EndedProcess) {
-  return `Process ${String(ended.pid)} "${ended.command}" ${describeExit(ended)}.`;
+  return `${bold(`Process ${String(ended.pid)}`)} "${ended.command}" ${describeExit(ended)}.`;
 }
 
 export function formatSubagentExitBody(sessionId: string, ended: EndedProcess) {
