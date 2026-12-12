@@ -1,7 +1,7 @@
 # Migrate run_in_background
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01, 07
 
 ## Goal

@@ -1,7 +1,7 @@
 # Migrate the delta probe and the diff pipeline
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 ## Goal

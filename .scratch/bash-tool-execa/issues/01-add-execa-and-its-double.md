@@ -1,7 +1,7 @@
 # Add execa and its test double
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 
 ## Goal
 

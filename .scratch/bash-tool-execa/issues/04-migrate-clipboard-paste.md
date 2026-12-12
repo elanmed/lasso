@@ -1,7 +1,7 @@
 # Migrate the clipboard paste command
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 ## Goal

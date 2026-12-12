@@ -1,7 +1,7 @@
 # Migrate the record capture
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01, 08
 
 ## Goal
