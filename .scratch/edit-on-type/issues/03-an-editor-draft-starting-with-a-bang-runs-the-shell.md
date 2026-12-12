@@ -1,7 +1,7 @@
 # An editor draft starting with a bang runs the shell
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: None (can start immediately)
 
 ## Goal

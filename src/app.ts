@@ -463,12 +463,14 @@ export function parseInputFromEditor() {
     );
   }
 
-  appendConversation({
-    messages: [],
-    transcript: [
-      { message: firstMessage, role: "user", timestamp: Date.now() },
-    ],
-  });
+  if (!shouldExecuteUserInput(firstMessage)) {
+    appendConversation({
+      messages: [],
+      transcript: [
+        { message: firstMessage, role: "user", timestamp: Date.now() },
+      ],
+    });
+  }
   return firstMessage;
 }
 
@@ -485,6 +487,11 @@ async function resolveEditorInput() {
     shouldResolveSlashCommand(editorInput, { forceKnownCommand: true })
   ) {
     return await resolveSlashCommand(editorInput);
+  }
+
+  if (shouldExecuteUserInput(editorInput)) {
+    await executeUserInput(editorInput);
+    return null;
   }
 
   return editorInput;
@@ -697,7 +704,9 @@ async function runUserInput(userInput: string, signal: AbortSignal) {
 
 export function shouldExecuteUserInput(rawInput: string | null): boolean {
   if (rawInput === null) return false;
-  return rawInput.trim().at(0) === "!";
+  const trimmedInput = rawInput.trim();
+  if (trimmedInput.includes("\n")) return false;
+  return trimmedInput.at(0) === "!";
 }
 
 async function resolveExitConfirmation() {

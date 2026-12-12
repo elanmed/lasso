@@ -2026,6 +2026,68 @@ describe("input", () => {
     });
 
     describe("editor input", () => {
+      it("runs the shell for an editor draft that starts with a bang", async () => {
+        actions.config.setEditOnType(true);
+        actions.terminal.setIsAwaitingMessage(true);
+        actions.terminal.setEditorInputValue("!echo hi\n");
+        const { spawned, spawnArgs } = mockUserInputSpawn();
+        const getWrites = mockStdoutWrites();
+
+        const result = await resolveNextInput({ isFirstInput: false });
+
+        assert.deepStrictEqual(
+          {
+            result,
+            spawned,
+            spawnArgs,
+            stdout: getWrites(),
+            transcript: getState().conversation.transcript,
+          },
+          {
+            result: { type: "none" },
+            spawned: ["/bin/zsh"],
+            spawnArgs: [["-i", "+m", "-c", "echo hi"]],
+            stdout: [
+              `${BLUE}${BOLD}$${BOLD_RESET}${RESET}${GREY} echo hi${RESET}\n`,
+            ],
+            transcript: [],
+          },
+        );
+      });
+
+      it("keeps a multi-line editor draft that starts with a bang as a message", async () => {
+        actions.terminal.setEditorInputValue("!echo hi\nthere\n");
+
+        const result = await resolveNextInput({ isFirstInput: false });
+
+        assert.deepStrictEqual(
+          { result, transcript: getState().conversation.transcript },
+          {
+            result: { type: "input", value: "!echo hi\nthere\n" },
+            transcript: [
+              { timestamp: 0, role: "user", message: "!echo hi\nthere\n" },
+            ],
+          },
+        );
+      });
+
+      it("runs a queued shell draft after the message in front of it", async () => {
+        actions.terminal.setEditorInputValue("hello\n..\n!echo hi\n");
+        const { spawned } = mockUserInputSpawn();
+
+        const first = await resolveNextInput({ isFirstInput: false });
+        const second = await resolveNextInput({ isFirstInput: false });
+
+        assert.deepStrictEqual(
+          { first, second, spawned },
+          {
+            first: { type: "input", value: "hello\n" },
+            second: { type: "none" },
+            spawned: ["/bin/zsh"],
+          },
+        );
+      });
+
       it("consumes an editor draft typed during API loading on the next input", async () => {
         const harness = setupKeypressTests();
         try {
@@ -2070,14 +2132,26 @@ describe("input", () => {
         ]);
       });
 
-      it("returns shell-like editor input without executing it", async () => {
-        const { spawned } = mockUserInputSpawn();
+      it("runs the shell for shell-like editor input", async () => {
+        const { spawned, spawnArgs } = mockUserInputSpawn();
         actions.terminal.setEditorInputValue("!echo hello");
 
         const result = await resolveNextInput({ isFirstInput: false });
 
-        assert.deepStrictEqual(result, { type: "input", value: "!echo hello" });
-        assert.deepStrictEqual(spawned, []);
+        assert.deepStrictEqual(
+          {
+            result,
+            spawned,
+            spawnArgs,
+            transcript: getState().conversation.transcript,
+          },
+          {
+            result: { type: "none" },
+            spawned: ["/bin/zsh"],
+            spawnArgs: [["-i", "+m", "-c", "echo hello"]],
+            transcript: [],
+          },
+        );
       });
 
       it("returns the first queued editor message and keeps the rest for the next iteration", async () => {
@@ -2179,7 +2253,7 @@ second
         ]);
       });
 
-      it("returns shell-like editor input without executing it when aborted by editor", async () => {
+      it("runs a shell draft that aborted the question for the editor", async () => {
         const { spawned } = mockUserInputSpawn();
         mockAbortableQuestion();
         actions.terminal.setEditorInputValue("!echo hello");
@@ -2188,12 +2262,20 @@ second
         cancelPendingQuestionForEditor();
 
         const result = await inputPromise;
-        assert.deepStrictEqual(result, { type: "input", value: "!echo hello" });
-        assert.strictEqual(getState().terminal.editorInputValue, null);
-        assert.deepStrictEqual(getState().conversation.transcript, [
-          { timestamp: 0, role: "user", message: "!echo hello" },
-        ]);
-        assert.deepStrictEqual(spawned, []);
+        assert.deepStrictEqual(
+          {
+            result,
+            editorInputValue: getState().terminal.editorInputValue,
+            transcript: getState().conversation.transcript,
+            spawned,
+          },
+          {
+            result: { type: "none" },
+            editorInputValue: null,
+            transcript: [],
+            spawned: ["/bin/zsh"],
+          },
+        );
       });
 
       it("returns none without asking to exit when mail cancels the question", async () => {
@@ -2483,6 +2565,17 @@ second
 
   describe("parseInputFromEditor", () => {
     describe("splits on the delimiter", () => {
+      it("records no transcript entry for a shell draft", () => {
+        actions.terminal.setEditorInputValue("!echo hi\n");
+
+        const result = parseInputFromEditor();
+
+        assert.deepStrictEqual(
+          { result, transcript: getState().conversation.transcript },
+          { result: "!echo hi\n", transcript: [] },
+        );
+      });
+
       it("returns the whole editor value and clears it when no delimiter is present", () => {
         actions.terminal.setEditorInputValue("editor content");
         const result = parseInputFromEditor();
