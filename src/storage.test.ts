@@ -41,6 +41,16 @@ function countTableRows(database: DatabaseSync, table: string) {
   return Number(row?.["count"]);
 }
 
+function addRegistryRow(sessionId: string) {
+  addSessionRow({
+    sessionId,
+    cwd: "/test-cwd",
+    startedAt: 1_000,
+    lastAliveAt: 1_000,
+    parentSessionId: null,
+  });
+}
+
 describe("storage", () => {
   beforeEach(() => {
     setupTestContext();
@@ -53,6 +63,7 @@ describe("storage", () => {
 
   describe("mail", () => {
     it("returns the mail it recorded along with its recipients", () => {
+      addRegistryRow("test-uuid");
       insertMail({
         senderSessionId: "sender-session",
         recipients: ["test-uuid", "other-session"],
@@ -72,6 +83,7 @@ describe("storage", () => {
     });
 
     it("returns a fanned out message once", () => {
+      addRegistryRow("test-uuid");
       insertMail({
         senderSessionId: "sender-session",
         recipients: ["test-uuid", "other-session"],
@@ -187,6 +199,8 @@ describe("storage", () => {
     });
 
     it("keeps a fanned out message readable by the remaining recipients", () => {
+      addRegistryRow("test-uuid");
+      addRegistryRow("other-session");
       insertMail({
         senderSessionId: "sender-session",
         recipients: ["test-uuid", "other-session"],
@@ -209,6 +223,7 @@ describe("storage", () => {
     });
 
     it("deletes mail addressed only to the departing session", () => {
+      addRegistryRow("test-uuid");
       insertMail({
         senderSessionId: "sender-session",
         recipients: ["test-uuid"],
@@ -222,6 +237,7 @@ describe("storage", () => {
     });
 
     it("deletes mail older than the given time", () => {
+      addRegistryRow("test-uuid");
       insertMail({
         senderSessionId: "sender-session",
         recipients: ["test-uuid"],
@@ -246,6 +262,20 @@ describe("storage", () => {
           createdAt: 2_000,
         },
       ]);
+    });
+
+    it("returns no mail once the session's registry row is gone", () => {
+      addRegistryRow("test-uuid");
+      insertMail({
+        senderSessionId: "sender-session",
+        recipients: ["test-uuid"],
+        body: "hello",
+        createdAt: 1_000,
+      });
+
+      deleteSessionRecord("test-uuid");
+
+      assert.deepStrictEqual(listNewMail("test-uuid"), []);
     });
   });
 

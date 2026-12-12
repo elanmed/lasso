@@ -9,6 +9,7 @@ import { aiDeps, processDeps } from "./deps.ts";
 import { sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
 import {
+  addParentSessionRow,
   completeGenerateTextStep,
   failGenerateTextStep,
   getPrepareStep,
@@ -67,6 +68,7 @@ function setupReportingChildRun() {
   mockStdoutWrites();
   mockProcessExit();
   testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+  addParentSessionRow();
   mock.method(processDeps.stdin, "readAll", () => Promise.resolve("do it"));
 }
 
@@ -286,6 +288,7 @@ describe("runHeadlessAndExit in listen mode", () => {
     const getWrites = mockStdoutWrites();
     mockProcessExit();
     testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    addParentSessionRow();
     mockGenerateTextResults([{ text: "the answer" }, { text: "the reply" }]);
     const callbacks = mockSetInterval();
     sendMail({

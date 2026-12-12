@@ -4,7 +4,7 @@ import { DatabaseSync } from "node:sqlite";
 import { stageMail, waitForMail, waitForMailBatch } from "./inbox.ts";
 import { sendMail } from "./mail.ts";
 import { listNewMail } from "./storage.ts";
-import { registerSession } from "./sessions.ts";
+import { endSession, registerSession } from "./sessions.ts";
 import {
   BLUE,
   BOLD,
@@ -122,6 +122,14 @@ Process 4242 "pnpm test" exited with code 0.${RESET}
     assert.deepStrictEqual(getWrites(), []);
   });
 
+  it("delivers nothing once the session has ended", () => {
+    endSession({ isTyped: false, isExiting: true });
+    const getWrites = mockStdoutWrites();
+
+    assert.strictEqual(stageMail("test-uuid"), null);
+    assert.deepStrictEqual(getWrites(), []);
+  });
+
   it("delivers nothing when the database fails", () => {
     mockFailingDatabase();
     const getWrites = mockStdoutWrites();
@@ -230,6 +238,23 @@ describe("waitForMail", () => {
     poll();
 
     assert.strictEqual(await wait.promise, "mail");
+  });
+
+  it("does not report mail once the session has ended", async () => {
+    const intervals = mockSetInterval();
+    mockSetTimeout();
+
+    const wait = waitForMail({ sessionId: "test-uuid", idleTimeoutMs: null });
+    const poll = intervals[0];
+    assert(poll !== undefined);
+    endSession({ isTyped: false, isExiting: true });
+    sendTestMail("first");
+    poll();
+
+    assert.strictEqual(
+      await Promise.race([wait.promise, Promise.resolve("pending" as const)]),
+      "pending",
+    );
   });
 
   it("clears the poller and the idle timeout when stopped", () => {

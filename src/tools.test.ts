@@ -26,7 +26,7 @@ import {
   presentToolCall,
 } from "./tools.ts";
 import { registerSession } from "./sessions.ts";
-import { listNewMail } from "./storage.ts";
+import { listNewMail, listSessionMail } from "./storage.ts";
 import { stopAllProcesses } from "./supervisor.ts";
 import {
   print,
@@ -1174,7 +1174,7 @@ three`,
         content: "Cannot send mail to your own session id test-uuid",
         isError: true,
       });
-      assert.deepStrictEqual(listNewMail("other-session"), []);
+      assert.deepStrictEqual(listSessionMail("other-session"), []);
     });
 
     it("writes one row per other session", async () => {
@@ -1186,22 +1186,24 @@ three`,
       );
 
       assert.deepStrictEqual(result, { content: "1", isError: false });
-      assert.deepStrictEqual(listNewMail("first-session"), [
+      assert.deepStrictEqual(listSessionMail("first-session"), [
         {
           id: 1,
           senderSessionId: "test-uuid",
           recipients: ["first-session", "second-session"],
           body: "hello",
           createdAt: 0,
+          delivered: false,
         },
       ]);
-      assert.deepStrictEqual(listNewMail("second-session"), [
+      assert.deepStrictEqual(listSessionMail("second-session"), [
         {
           id: 1,
           senderSessionId: "test-uuid",
           recipients: ["first-session", "second-session"],
           body: "hello",
           createdAt: 0,
+          delivered: false,
         },
       ]);
     });
@@ -1256,6 +1258,7 @@ three`,
 
   describe("background process tools", () => {
     beforeEach(() => {
+      registerSession("test-uuid");
       stopAllProcesses();
     });
 

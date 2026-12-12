@@ -12,6 +12,7 @@ import {
 import { registerSession } from "./sessions.ts";
 import { listNewMail, setLastReadMailId } from "./storage.ts";
 import {
+  addParentSessionRow,
   mockFailingDatabase,
   mockStdoutWrites,
   RED,
@@ -58,6 +59,7 @@ describe("reportToParent", () => {
     setupTestContext();
     mock.method(Date, "now", () => 1_000);
     registerSession("test-uuid");
+    addParentSessionRow();
   });
 
   afterEach(() => {

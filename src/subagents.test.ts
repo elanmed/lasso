@@ -208,6 +208,13 @@ describe("subagents", () => {
     });
 
     it("mails the parent when the child exits on its own", () => {
+      addSessionRow({
+        sessionId: "test-uuid",
+        cwd: "/test-cwd",
+        startedAt: 0,
+        lastAliveAt: 0,
+        parentSessionId: null,
+      });
       const { children } = mockBackgroundSpawn();
       mockSubagentPaths();
       launchSubagent({

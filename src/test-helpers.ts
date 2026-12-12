@@ -314,6 +314,16 @@ export function resetTestState() {
   });
 }
 
+export function addParentSessionRow() {
+  addSessionRow({
+    sessionId: "parent-session",
+    cwd: "/test-cwd",
+    startedAt: 0,
+    lastAliveAt: 0,
+    parentSessionId: null,
+  });
+}
+
 export function addSessionRow({
   sessionId,
   cwd,

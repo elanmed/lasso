@@ -318,10 +318,7 @@ export function listNewMail(sessionId: string) {
       .prepare(
         `SELECT id, sender_session_id, recipients, body, created_at
          FROM mail
-         WHERE id > COALESCE(
-             (SELECT last_read_id FROM sessions WHERE session_id = ?),
-             0
-           )
+         WHERE id > (SELECT last_read_id FROM sessions WHERE session_id = ?)
            AND EXISTS (
              SELECT 1 FROM json_each(mail.recipients) WHERE value = ?
            )

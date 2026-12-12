@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Deliver no mail to a session whose registry row is gone, since the row is the mailbox: an ended session's missing cursor was read as `0`, so every letter of the retention window counted as undelivered, and a ctrl-c that deleted the row before waiting on the MCP servers closing printed the whole backlog when a poll landed in that window.
 - Close a subagent that waits ten idle minutes for mail that never arrives, exiting `124` so its parent's letter reads `closed after 10 idle minutes with no mail` instead of a finish, since a child nobody stops would otherwise linger for the life of the machine; the parent's prompt tells it to stop a child it is finished with, and a `listen` session a human started still never expires.
 - Stop `/fork` from sending a `Continue` message, so a fork copies the history, prints which session it left and lands on the prompt without a model call.
 - Rename `--read-only` to `--readOnly`, so the hand-written flags are spelled the way config keys are. **Breaking**: the old spelling is not aliased and now exits `1`.

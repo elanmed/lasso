@@ -6,6 +6,7 @@ import { cancelApiStreamForSteering } from "./commands.ts";
 import { actions, getState } from "./state.ts";
 import { defaultConfig } from "./schemas.ts";
 import {
+  addParentSessionRow,
   getParentMailBodies,
   makeBashWriteCall,
   setupTestContext,
@@ -981,6 +982,7 @@ describe("turn", () => {
     describe("reports to the parent", () => {
       beforeEach(() => {
         registerSession("test-uuid");
+        addParentSessionRow();
         testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
         mock.method(Date, "now", () => 1_000);
       });

@@ -33,6 +33,7 @@ import {
   insertMail,
   insertSessionHistoryMessages,
   listNewMail,
+  listSessionMail,
   listSavedSessions,
   listSessionRecords,
   loadSessionHistory,
@@ -365,13 +366,14 @@ describe("forkSession", () => {
     forkSession("saved-session");
 
     assert.deepStrictEqual(listNewMail("forked-session"), []);
-    assert.deepStrictEqual(listNewMail("saved-session"), [
+    assert.deepStrictEqual(listSessionMail("saved-session"), [
       {
         id: 1,
         senderSessionId: "sender-session",
         recipients: ["saved-session"],
         body: "for the saved session",
         createdAt: 1_500,
+        delivered: false,
       },
     ]);
   });

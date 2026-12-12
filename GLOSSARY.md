@@ -96,7 +96,7 @@ A piece of information exposed by an **MCP server** for the agent to discover an
 ## Coordination between sessions
 
 **Mail**:
-A letter one **Session** sends to one or more **Sessions**, or one the **Harness** sends a **Session** for a **Background process** of that session that ended, and distinct from the messages inside a **Conversation**; a letter is kept for a week after it is sent, whether or not its recipients have read it.
+A letter one **Session** sends to one or more **Sessions**, or one the **Harness** sends a **Session** for a **Background process** of that session that ended, and distinct from the messages inside a **Conversation**; a letter is kept for a week after it is sent, whether or not its recipients have read it. A **Session**'s row in the **Session registry** is its mailbox, so a letter is new to a **Session** only while that row exists: one addressed to an id with no row waits, and is delivered from the start when a **Session** with that id begins.
 _Avoid_: Notification, channel, DM
 
 **Sent** and **Received**:
