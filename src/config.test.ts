@@ -44,6 +44,7 @@ import {
   DefaultedConfigSchema,
   defaultConfig,
   MISSING,
+  type Config,
   type DefaultedConfig,
 } from "./schemas.ts";
 import { initState, initStateRepeatable } from "./app.ts";
@@ -436,6 +437,260 @@ describe("resolveConfig", () => {
       '`keymaps` must be unique: `edit` and `history` are both bound to `{\n  "name": "c",\n  "ctrl": true\n}`',
       '`keymaps` must be unique: `commit` and `history` are both bound to `{\n  "name": "c",\n  "ctrl": true\n}`',
     ]);
+  });
+
+  interface LayeringRow {
+    name: string;
+    globalConfig?: Partial<Config>;
+    localConfig?: Partial<Config>;
+    cliConfig?: Partial<Config>;
+    env?: Record<string, string>;
+    expected: Partial<DefaultedConfig>;
+  }
+
+  const layeringRows: LayeringRow[] = [
+    {
+      name: "resolves model through getOrDefault",
+      globalConfig: { model: "global-model" },
+      localConfig: { model: "local-model" },
+      expected: { model: "local-model" },
+    },
+    {
+      name: "resolves baseURL through get",
+      globalConfig: { baseURL: "https://global.example.com" },
+      cliConfig: { baseURL: "https://cli.example.com" },
+      expected: { baseURL: "https://cli.example.com" },
+    },
+    {
+      name: "resolves sdkProvider through getOrDefault",
+      globalConfig: { sdkProvider: "anthropic" },
+      expected: { sdkProvider: "anthropic" },
+    },
+    {
+      name: "resolves apiKeyEnv through getOrDefault",
+      env: { LAYERING_TABLE_KEY: "secret" },
+      localConfig: { apiKeyEnv: "LAYERING_TABLE_KEY" },
+      expected: { apiKeyEnv: "LAYERING_TABLE_KEY" },
+    },
+    {
+      name: "resolves transcriptionSdkProvider through getOrDefault",
+      cliConfig: { transcriptionSdkProvider: "google" },
+      expected: { transcriptionSdkProvider: "google" },
+    },
+    {
+      name: "resolves transcriptionApiKeyEnv through getOrDefault",
+      env: { LAYERING_TABLE_TRANSCRIPTION_KEY: "secret" },
+      globalConfig: {
+        transcriptionApiKeyEnv: "LAYERING_TABLE_TRANSCRIPTION_KEY",
+      },
+      expected: { transcriptionApiKeyEnv: "LAYERING_TABLE_TRANSCRIPTION_KEY" },
+    },
+    {
+      name: "resolves transcriptionModel through getOrDefault",
+      localConfig: { transcriptionModel: "whisper-large" },
+      expected: { transcriptionModel: "whisper-large" },
+    },
+    {
+      name: "resolves transcriptionBaseURL through get",
+      cliConfig: { transcriptionBaseURL: "https://transcribe.example.com" },
+      expected: { transcriptionBaseURL: "https://transcribe.example.com" },
+    },
+    {
+      name: "resolves gateway through getOrDefault",
+      localConfig: { gateway: "opencode" },
+      expected: { gateway: "opencode" },
+    },
+    {
+      name: "merges pricingPerModel across layers and drops nulls",
+      globalConfig: {
+        pricingPerModel: {
+          "global-model": { inputPerMillion: 1, outputPerMillion: 2 },
+          "nulled-model": { inputPerMillion: 3, outputPerMillion: 4 },
+        },
+      },
+      localConfig: {
+        pricingPerModel: {
+          "nulled-model": null,
+          "local-model": { inputPerMillion: 5, outputPerMillion: 6 },
+        },
+      },
+      expected: {
+        pricingPerModel: {
+          "global-model": { inputPerMillion: 1, outputPerMillion: 2 },
+          "local-model": { inputPerMillion: 5, outputPerMillion: 6 },
+        },
+      },
+    },
+    {
+      name: "merges contextWindowPerModel across layers and drops nulls",
+      globalConfig: {
+        contextWindowPerModel: {
+          "global-model": 100000,
+          "nulled-model": 200000,
+        },
+      },
+      cliConfig: {
+        contextWindowPerModel: { "nulled-model": null, "cli-model": 500000 },
+      },
+      expected: {
+        contextWindowPerModel: { "global-model": 100000, "cli-model": 500000 },
+      },
+    },
+    {
+      name: "merges keymaps across layers and drops nulls",
+      globalConfig: {
+        keymaps: {
+          commit: { name: "x", ctrl: true },
+          history: { name: "h", ctrl: true },
+        },
+      },
+      localConfig: {
+        keymaps: { history: null, help: { name: "y", ctrl: true } },
+      },
+      expected: {
+        keymaps: {
+          edit: { name: "g", ctrl: true },
+          commit: { name: "x", ctrl: true },
+          help: { name: "y", ctrl: true },
+        },
+      },
+    },
+    {
+      name: "resolves customSlashCommandDirs through getOrDefault",
+      localConfig: { customSlashCommandDirs: ["/tmp/slash-commands"] },
+      expected: { customSlashCommandDirs: ["/tmp/slash-commands"] },
+    },
+    {
+      name: "resolves customSkillDirs through getOrDefault",
+      cliConfig: { customSkillDirs: ["/tmp/skills"] },
+      expected: { customSkillDirs: ["/tmp/skills"] },
+    },
+    {
+      name: "resolves subagentModels through getOrDefault",
+      globalConfig: { subagentModels: ["subagent-model"] },
+      expected: { subagentModels: ["subagent-model"] },
+    },
+    {
+      name: "resolves loadingStateFrameDuration through getOrDefault",
+      localConfig: { loadingStateFrameDuration: 120 },
+      expected: { loadingStateFrameDuration: 120 },
+    },
+    {
+      name: "resolves loadingStateFrames through getOrDefault",
+      cliConfig: { loadingStateFrames: ["+", "x"] },
+      expected: { loadingStateFrames: ["+", "x"] },
+    },
+    {
+      name: "resolves promptPrefix through getOrDefault",
+      localConfig: { promptPrefix: "$ " },
+      expected: { promptPrefix: "$ " },
+    },
+    {
+      name: "resolves suppressConfigWarnings through getOrDefault",
+      cliConfig: { suppressConfigWarnings: true },
+      expected: { suppressConfigWarnings: true },
+    },
+    {
+      name: "resolves asciiOnly through getOrDefault",
+      localConfig: { asciiOnly: true },
+      expected: { asciiOnly: true },
+    },
+    {
+      name: "resolves suppressStartupDurations through getOrDefault",
+      globalConfig: { suppressStartupDurations: true },
+      expected: { suppressStartupDurations: true },
+    },
+    {
+      name: "resolves suppressToolEditDiffs through getOrDefault",
+      cliConfig: { suppressToolEditDiffs: true },
+      expected: { suppressToolEditDiffs: true },
+    },
+    {
+      name: "resolves editOnType through getOrDefault",
+      localConfig: { editOnType: true },
+      expected: { editOnType: true },
+    },
+    {
+      name: "resolves editorPaneHeight through getOrDefault",
+      globalConfig: { editorPaneHeight: 20 },
+      expected: { editorPaneHeight: 20 },
+    },
+    {
+      name: "resolves messageQueueDelimiter through getOrDefault",
+      cliConfig: { messageQueueDelimiter: "::" },
+      expected: { messageQueueDelimiter: "::" },
+    },
+    {
+      name: "resolves reasoning through getOrDefault",
+      localConfig: { reasoning: "low" },
+      expected: { reasoning: "low" },
+    },
+    {
+      name: "merges mcps across layers and drops nulls",
+      globalConfig: {
+        mcps: {
+          kept: { type: "stdio", command: "kept-mcp" },
+          nulled: { type: "stdio", command: "nulled-mcp" },
+        },
+      },
+      localConfig: {
+        mcps: {
+          nulled: null,
+          added: { type: "http", url: "https://mcp.example.com" },
+        },
+      },
+      expected: {
+        mcps: {
+          kept: { type: "stdio", command: "kept-mcp" },
+          added: { type: "http", url: "https://mcp.example.com" },
+        },
+      },
+    },
+    {
+      name: "resolves usageLimit through get",
+      globalConfig: { usageLimit: { duration: "2h", dollarAmount: 25 } },
+      localConfig: { usageLimit: { duration: "5h", dollarAmount: 10 } },
+      expected: { usageLimit: { duration: "5h", dollarAmount: 10 } },
+    },
+  ];
+
+  for (const row of layeringRows) {
+    it(row.name, () => {
+      for (const [name, value] of Object.entries(row.env ?? {})) {
+        testProcessEnv._set(name, value);
+      }
+
+      const resolved = resolveConfig({
+        globalConfig: row.globalConfig ?? {},
+        localConfig: row.localConfig ?? {},
+        cliConfig: row.cliConfig ?? {},
+      });
+
+      const resolvedEntries: Record<string, unknown> = { ...resolved.config };
+      const expectedEntries: Record<string, unknown> = { ...row.expected };
+      const defaultEntries: Record<string, unknown> = { ...defaultConfig };
+
+      const assertedKeys = Object.keys(expectedEntries);
+      assert.notDeepStrictEqual(assertedKeys, []);
+
+      for (const key of assertedKeys) {
+        assert.notDeepStrictEqual(expectedEntries[key], defaultEntries[key]);
+      }
+
+      assert.deepStrictEqual(
+        Object.fromEntries(
+          assertedKeys.map((key) => [key, resolvedEntries[key]] as const),
+        ),
+        expectedEntries,
+      );
+    });
+  }
+
+  it("has a row for every key of DefaultedConfigSchema and no others", () => {
+    assert.deepStrictEqual(
+      layeringRows.flatMap((row) => Object.keys(row.expected)).sort(),
+      Object.keys(DefaultedConfigSchema.shape).sort(),
+    );
   });
 });
 
