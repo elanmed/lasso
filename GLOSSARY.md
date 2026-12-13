@@ -58,6 +58,10 @@ _Avoid_: Input editor, external editor, `$EDITOR`
 The pane below lasso's own that hosts the **Editor** and stands blank whenever the editor is closed, existing for the whole run rather than for one edit so that opening the editor fills a space that was already there.
 _Avoid_: Editor window, split, popup
 
+**Tick**:
+The number an **Editor** open is given, counting from one within a run, so each open waits on its own editor rather than on one that has already been and gone.
+_Avoid_: Generation, version, attempt
+
 **Reload**:
 Re-reading configuration and **Context** into the running process without replacing the **Session**.
 _Avoid_: Restart, refresh
