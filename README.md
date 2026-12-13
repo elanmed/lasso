@@ -31,6 +31,8 @@ _A minimal agent harness to rein in your llm_
 - **Session history**: Transcripts are persisted per session, keyed by its id. Previous sessions can be forked `/fork`.
 - **Keymaps**: Customizable shortcuts for executing builtin and custom slash commands
 
+![demo](./demo.png)
+
 ## Installation
 
 Install the latest release on macOS or Linux:
