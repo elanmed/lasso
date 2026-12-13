@@ -21,6 +21,7 @@ import { getCliOptionsOrExit } from "./cli.ts";
 import { processDeps } from "./deps.ts";
 import { runHeadlessAndExit } from "./headless.ts";
 import { exit } from "./exit.ts";
+import { initEditorPane } from "./editorPane.ts";
 
 async function runInteractive() {
   actions.terminal.setIsInitializing(true);
@@ -28,6 +29,7 @@ async function runInteractive() {
   initStdin();
   initStdout();
   await initState({ argv: processDeps.argv(), onEditorReady: initReadline });
+  await initEditorPane();
   printMissingConfigErrors();
   printMissingConfigWarnings();
   printLargeContextOverheadWarning();

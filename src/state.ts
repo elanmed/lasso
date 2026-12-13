@@ -123,6 +123,7 @@ interface TerminalState {
   bufferedStdoutWhileEditorOpen: string;
   stdoutTail: string;
   editorInputValue: string | null;
+  editorPaneId: string | null;
 }
 
 interface ConversationState {
@@ -204,6 +205,7 @@ const createInitialState = (): State => ({
     tempFilePaths: { editor: "", recorder: "", pager: "" },
     bufferedStdoutWhileEditorOpen: "",
     editorInputValue: null,
+    editorPaneId: null,
     isNonBlockingProcessOngoing: false,
     isExecutingUserInput: false,
     isHeadless: false,
@@ -245,6 +247,7 @@ const createInitialState = (): State => ({
     suppressStartupDurations: defaultConfig.suppressStartupDurations,
     suppressToolEditDiffs: defaultConfig.suppressToolEditDiffs,
     editOnType: defaultConfig.editOnType,
+    editorPaneHeight: defaultConfig.editorPaneHeight,
     messageQueueDelimiter: defaultConfig.messageQueueDelimiter,
     reasoning: defaultConfig.reasoning,
     mcps: structuredClone(defaultConfig.mcps),
@@ -415,6 +418,12 @@ export const actions = {
     setTempFilePaths(tempFilePaths: TempFilePaths) {
       state.terminal.tempFilePaths = tempFilePaths;
     },
+    setEditorPaneId(editorPaneId: string) {
+      state.terminal.editorPaneId = editorPaneId;
+    },
+    clearEditorPaneId() {
+      state.terminal.editorPaneId = null;
+    },
     setEditorInputValue(value: string | null) {
       assertAtRuntime(value !== "");
       state.terminal.editorInputValue = value;
@@ -559,6 +568,9 @@ export const actions = {
     },
     setEditOnType(editOnType: boolean) {
       state.config.editOnType = editOnType;
+    },
+    setEditorPaneHeight(editorPaneHeight: number | null) {
+      state.config.editorPaneHeight = editorPaneHeight;
     },
     setReasoning(reasoning: Reasoning) {
       state.config.reasoning = reasoning;

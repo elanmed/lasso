@@ -101,6 +101,7 @@ describe("state", () => {
         suppressStartupDurations: defaultConfig.suppressStartupDurations,
         suppressToolEditDiffs: defaultConfig.suppressToolEditDiffs,
         editOnType: defaultConfig.editOnType,
+        editorPaneHeight: defaultConfig.editorPaneHeight,
         messageQueueDelimiter: defaultConfig.messageQueueDelimiter,
         reasoning: defaultConfig.reasoning,
         mcps: structuredClone(defaultConfig.mcps),
@@ -374,6 +375,19 @@ describe("state", () => {
       assert.equal(getState().terminal.isHeadless, true);
       actions.terminal.setIsHeadless(false);
       assert.equal(getState().terminal.isHeadless, false);
+    });
+  });
+
+  describe("editor pane state", () => {
+    it("initialises the editor pane id to null", () => {
+      assert.strictEqual(getState().terminal.editorPaneId, null);
+    });
+
+    it("set-editor-pane-id and clear-editor-pane-id", () => {
+      actions.terminal.setEditorPaneId("%4");
+      assert.strictEqual(getState().terminal.editorPaneId, "%4");
+      actions.terminal.clearEditorPaneId();
+      assert.strictEqual(getState().terminal.editorPaneId, null);
     });
   });
 
@@ -914,6 +928,12 @@ hello`,
       assert.strictEqual(getState().config.editOnType, false);
       actions.config.setEditOnType(true);
       assert.strictEqual(getState().config.editOnType, true);
+    });
+
+    it("set-editor-pane-height", () => {
+      assert.strictEqual(getState().config.editorPaneHeight, null);
+      actions.config.setEditorPaneHeight(10);
+      assert.strictEqual(getState().config.editorPaneHeight, 10);
     });
 
     it("set-ascii-only", () => {

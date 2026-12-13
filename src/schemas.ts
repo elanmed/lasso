@@ -130,6 +130,8 @@ const SuppressToolEditDiffsSchema = z.boolean();
 
 const EditOnTypeSchema = z.boolean();
 
+const EditorPaneHeightSchema = z.number().int().min(1).nullable();
+
 const AsciiOnlySchema = z.boolean();
 
 const SuppressStartupDurationsSchema = z.boolean();
@@ -210,6 +212,7 @@ export const ConfigSchema = z.strictObject({
   suppressStartupDurations: SuppressStartupDurationsSchema.optional(),
   suppressToolEditDiffs: SuppressToolEditDiffsSchema.optional(),
   editOnType: EditOnTypeSchema.optional(),
+  editorPaneHeight: EditorPaneHeightSchema.optional(),
   messageQueueDelimiter: MessageQueueDelimiterSchema.optional(),
   reasoning: ReasoningSchema.optional(),
   mcps: McpsSchema.optional(),
@@ -244,6 +247,7 @@ export const DefaultedConfigSchema = z.strictObject({
   suppressStartupDurations: SuppressStartupDurationsSchema,
   suppressToolEditDiffs: SuppressToolEditDiffsSchema,
   editOnType: EditOnTypeSchema,
+  editorPaneHeight: EditorPaneHeightSchema,
   messageQueueDelimiter: MessageQueueDelimiterSchema,
   reasoning: ReasoningSchema,
   mcps: DefaultedMcpsSchema,
@@ -291,6 +295,7 @@ export const defaultConfig: DefaultedConfig = {
   suppressStartupDurations: false,
   suppressToolEditDiffs: false,
   editOnType: false,
+  editorPaneHeight: null,
   messageQueueDelimiter: "..",
   reasoning: "provider-default",
   mcps: {},

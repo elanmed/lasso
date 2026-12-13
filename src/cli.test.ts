@@ -42,6 +42,7 @@ function assertHelpExit(argv: string[]) {
   --suppressStartupDurations
   --suppressToolEditDiffs
   --editOnType
+  --editorPaneHeight
   --messageQueueDelimiter
   --reasoning
   --mcps
@@ -140,6 +141,10 @@ const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
   {
     argv: ["--editOnType", "true"],
     cliConfig: { editOnType: true },
+  },
+  {
+    argv: ["--editorPaneHeight", "10"],
+    cliConfig: { editorPaneHeight: 10 },
   },
   {
     argv: ["--messageQueueDelimiter", ";;"],
@@ -274,6 +279,14 @@ describe("parseCliArgs", () => {
         },
       },
     );
+  });
+
+  it("reads a null token for a nullable key as null", () => {
+    assert.deepStrictEqual(parseCliArgs(["--editorPaneHeight", "null"]), {
+      mode: "interactive",
+      readOnly: false,
+      cliConfig: { editorPaneHeight: null },
+    });
   });
 
   it("reads a string key as YAML when its own schema rejects the token", () => {

@@ -885,6 +885,32 @@ export function delegateExeca() {
   ) => unknown;
 }
 
+export function mockTmuxCalls(
+  results: ({ stdout?: string } | { error: Error })[],
+) {
+  const calls: string[][] = [];
+  const queue = [...results];
+  const delegate = delegateExeca();
+  mock.method(execaDeps, "execa", ((
+    file: string,
+    args?: unknown,
+    options?: unknown,
+  ) => {
+    if (file !== "tmux") return delegate(file, args, options);
+    const tmuxArgs = Array.isArray(args) ? (args as string[]) : [];
+    calls.push(tmuxArgs);
+    const result = queue.shift();
+    if (result === undefined) {
+      return fakeExecaSubprocess({
+        error: new Error(`Unexpected tmux call: ${tmuxArgs.join(" ")}`),
+      });
+    }
+    if ("error" in result) return fakeExecaSubprocess({ error: result.error });
+    return fakeExecaSubprocess({ result: { stdout: result.stdout ?? "" } });
+  }) as never);
+  return calls;
+}
+
 export function mockEditorSpawn(onSpawn?: (cmd: string) => object | undefined) {
   const spawned: string[] = [];
   const spawnOptions: unknown[] = [];

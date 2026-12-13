@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~11,100 lines of source code, ~26,700 lines of tests
+- **Minimal**: ~11,200 lines of source code, ~26,900 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -92,6 +92,7 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `suppressStartupDurations`  | `boolean`                                                                            | `false`                         | Hide durations of startup operations from the screen                       | Overwrite      |
 | `suppressToolEditDiffs`     | `boolean`                                                                            | `false`                         | Suppress file-change diffs from tool editing files                         | Overwrite      |
 | `editOnType`                | `boolean`                                                                            | `false`                         | Open the editor on any printable keypress at the prompt                    | Overwrite      |
+| `editorPaneHeight`          | `number`                                                                             | `null`                          | Rows of a blank editor pane below lasso, only inside tmux                  | Overwrite      |
 | `asciiOnly`                 | `boolean`                                                                            | `false`                         | Replace unicode characters with ASCII equivalents                          | Overwrite      |
 | `messageQueueDelimiter`     | `string`                                                                             | `..`                            | Delimiter line separating multiple messages in the editor input            | Overwrite      |
 | `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`              | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
@@ -144,6 +145,7 @@ suppressConfigWarnings: false # default
 suppressStartupDurations: false # default
 suppressToolEditDiffs: false # default
 editOnType: false # default
+editorPaneHeight: null # default; the pane only exists inside tmux
 asciiOnly: false # default
 messageQueueDelimiter: ".." # default
 reasoning: "provider-default" # default

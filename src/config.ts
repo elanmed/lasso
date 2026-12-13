@@ -354,6 +354,7 @@ export function resolveConfig({
     suppressStartupDurations: layers.getOrDefault("suppressStartupDurations"),
     suppressToolEditDiffs: layers.getOrDefault("suppressToolEditDiffs"),
     editOnType: layers.getOrDefault("editOnType"),
+    editorPaneHeight: layers.getOrDefault("editorPaneHeight"),
     messageQueueDelimiter: layers.getOrDefault("messageQueueDelimiter"),
     reasoning: layers.getOrDefault("reasoning"),
     mcps: layers.merge("mcps"),

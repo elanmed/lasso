@@ -5917,6 +5917,7 @@ log content
   "suppressStartupDurations": false,
   "suppressToolEditDiffs": false,
   "editOnType": false,
+  "editorPaneHeight": null,
   "messageQueueDelimiter": "..",
   "reasoning": "provider-default",
   "mcps": {}
@@ -5969,6 +5970,7 @@ reasoning: high`,
   "suppressStartupDurations": false,
   "suppressToolEditDiffs": false,
   "editOnType": false,
+  "editorPaneHeight": null,
   "messageQueueDelimiter": "..",
   "reasoning": "high",
   "mcps": {}
@@ -6017,6 +6019,7 @@ reasoning: high`,
   "suppressStartupDurations": false,
   "suppressToolEditDiffs": false,
   "editOnType": false,
+  "editorPaneHeight": null,
   "messageQueueDelimiter": "..",
   "reasoning": "provider-default",
   "mcps": {}

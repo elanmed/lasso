@@ -1,6 +1,11 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { ConfigSchema, DefaultedConfigSchema, isSameKey } from "./schemas.ts";
+import {
+  ConfigSchema,
+  DefaultedConfigSchema,
+  defaultConfig,
+  isSameKey,
+} from "./schemas.ts";
 
 describe("config-types", () => {
   it("ConfigSchema and DefaultedConfigSchema have the same keys", () => {
@@ -72,6 +77,30 @@ describe("config-types", () => {
           false,
         );
       });
+    });
+  });
+
+  describe("editorPaneHeight", () => {
+    const schema = ConfigSchema.shape.editorPaneHeight;
+
+    it("accepts a height of one row", () => {
+      assert.deepStrictEqual(schema.safeParse(1).data, 1);
+    });
+
+    it("accepts null", () => {
+      assert.deepStrictEqual(schema.safeParse(null).data, null);
+    });
+
+    it("rejects zero rows", () => {
+      assert.strictEqual(schema.safeParse(0).success, false);
+    });
+
+    it("rejects a fractional height", () => {
+      assert.strictEqual(schema.safeParse(1.5).success, false);
+    });
+
+    it("defaults to null", () => {
+      assert.strictEqual(defaultConfig.editorPaneHeight, null);
     });
   });
 

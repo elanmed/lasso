@@ -2,6 +2,7 @@ import { getState } from "./state.ts";
 import { print, stopLoadingState } from "./printing.ts";
 import { endSession } from "./sessions.ts";
 import { getMessageFromError } from "./utils.ts";
+import { closeEditorPane } from "./editorPane.ts";
 
 export async function exit({
   code,
@@ -23,6 +24,8 @@ export async function exit({
       `Failed to close the \`${clientName}\` mcp server while exiting. Error: ${getMessageFromError(error, { forceSingleLine: true })}`,
     );
   }
+
+  await closeEditorPane();
 
   return process.exit(code);
 }

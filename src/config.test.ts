@@ -280,6 +280,7 @@ describe("resolveConfig", () => {
         suppressStartupDurations: false,
         suppressToolEditDiffs: false,
         editOnType: false,
+        editorPaneHeight: null,
         messageQueueDelimiter: "..",
         reasoning: "high",
         mcps: { shared: { type: "stdio", command: "shared-mcp" } },
@@ -383,6 +384,7 @@ describe("resolveConfig", () => {
         suppressStartupDurations: false,
         suppressToolEditDiffs: false,
         editOnType: false,
+        editorPaneHeight: null,
         messageQueueDelimiter: "..",
         reasoning: "provider-default",
         mcps: {},
@@ -1433,6 +1435,27 @@ describe("config", () => {
         assert.strictEqual(getState().config.editOnType, false);
       });
 
+      it("uses its editorPaneHeight over the global config, default config", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            editorPaneHeight: 20,
+          }),
+        );
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            editorPaneHeight: 10,
+          }),
+        );
+
+        await initState({ argv: [] });
+
+        assert.strictEqual(getState().config.editorPaneHeight, 10);
+      });
+
       it("uses its messageQueueDelimiter over the global config, default config", async () => {
         testFs._files.set(
           getGlobalConfigPath(),
@@ -2447,6 +2470,11 @@ describe("config", () => {
         key: "editOnType",
         argv: ["--editOnType", "true"],
         expected: true,
+      },
+      {
+        key: "editorPaneHeight",
+        argv: ["--editorPaneHeight", "10"],
+        expected: 10,
       },
       {
         key: "messageQueueDelimiter",

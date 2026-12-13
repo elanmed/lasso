@@ -8,6 +8,7 @@ import {
   makeFakeMcpClient,
   makeFakeRl,
   mockProcessExit,
+  mockTmuxCalls,
   mockStderrWrites,
   RED,
   RESET,
@@ -92,6 +93,46 @@ describe("exit", () => {
 
     assert.deepStrictEqual(events, ["readline", "mcp", "exit 0"]);
     assert.deepStrictEqual(listSessions(), []);
+  });
+
+  it("kills the editor pane before it exits", async () => {
+    const exitMock = mockProcessExit();
+    actions.terminal.setEditorPaneId("%4");
+    const calls = mockTmuxCalls([{}]);
+
+    await assert.rejects(
+      exit({ code: 0, isTyped: false }),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(calls, [["kill-pane", "-t", "%4"]]);
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
+  });
+
+  it("exits when the editor pane kill fails", async () => {
+    const exitMock = mockProcessExit();
+    actions.terminal.setEditorPaneId("%4");
+    mockTmuxCalls([{ error: new Error("can't find pane") }]);
+
+    await assert.rejects(
+      exit({ code: 2, isTyped: false }),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [2]);
+  });
+
+  it("kills no pane when no pane id is stored", async () => {
+    const exitMock = mockProcessExit();
+    const calls = mockTmuxCalls([]);
+
+    await assert.rejects(
+      exit({ code: 0, isTyped: false }),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(calls, []);
+    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
   });
 
   it("prints a failure for every mcp server it cannot close", async () => {

@@ -21,6 +21,7 @@ import {
   mockSetTimeout,
   mockStderrWrites,
   mockStdoutWrites,
+  mockTmuxCalls,
   RED,
   RESET,
   getParentMailBodies,
@@ -154,6 +155,23 @@ describe("runHeadlessAndExit", () => {
     assert.deepStrictEqual(getStderrWrites(), []);
     assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
     assert.strictEqual(getState().config.model, "claude-sonnet-4-6");
+  });
+
+  it("runs no tmux command even with an editor pane height set", async () => {
+    mockProcessExit();
+    mockHeadlessTask();
+    testProcessEnv._set("TMUX", "/tmp/tmux-1000/default,4242,0");
+    testProcessEnv._set("TMUX_PANE", "%3");
+    const calls = mockTmuxCalls([]);
+
+    await assert.rejects(
+      runHeadlessAndExit(
+        makeCliOptions({ cliConfig: { editorPaneHeight: 10 } }),
+      ),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(calls, []);
   });
 
   it("reports its changes and its finish to the parent", async () => {
