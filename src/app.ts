@@ -380,12 +380,17 @@ export function createGatedStdinInput(source: NodeJS.ReadableStream) {
   return gatedStdin;
 }
 
-export function initReadline() {
-  const rl = readline.createInterface({
-    input: createGatedStdinInput(stdin),
+export function createReadline(source: NodeJS.ReadableStream) {
+  return readline.createInterface({
+    input: createGatedStdinInput(source),
     output: mutedStdout,
     terminal: true,
+    prompt: "",
   });
+}
+
+export function initReadline() {
+  const rl = createReadline(stdin);
   actions.terminal.setRl(rl);
 
   initKeypress(rl);

@@ -34,6 +34,7 @@ import {
   resolveNextInput,
   executeUserInput,
   createGatedStdinInput,
+  createReadline,
   type NextInput,
 } from "./app.ts";
 import {
@@ -1843,6 +1844,19 @@ describe("input", () => {
     setupTestContext();
     testProcessEnv._set("SHELL", "/bin/zsh");
     getWrites = mockStdoutWrites();
+  });
+
+  describe("createReadline", () => {
+    it("redraws without a prompt of its own", () => {
+      createReadline(new PassThrough());
+
+      mutedStdout.emit("resize");
+
+      assert.strictEqual(
+        getWrites().map(String).join(""),
+        "\x1b[1G\x1b[0J \x1b[1G",
+      );
+    });
   });
 
   describe("createGatedStdinInput", () => {
