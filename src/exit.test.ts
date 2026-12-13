@@ -8,6 +8,7 @@ import {
   makeFakeMcpClient,
   makeFakeRl,
   mockProcessExit,
+  mockStdoutWrites,
   mockTmuxCalls,
   mockStderrWrites,
   RED,
@@ -109,8 +110,10 @@ describe("exit", () => {
     assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [0]);
   });
 
-  it("exits when the editor pane kill fails", async () => {
+  it("exits silently when the editor pane kill fails", async () => {
     const exitMock = mockProcessExit();
+    const getWrites = mockStdoutWrites();
+    const getStderrWrites = mockStderrWrites();
     actions.terminal.setEditorPaneId("%4");
     mockTmuxCalls([{ error: new Error("can't find pane") }]);
 
@@ -119,7 +122,14 @@ describe("exit", () => {
       /process.exit called/,
     );
 
-    assert.deepStrictEqual(exitMock.mock.calls[0]?.arguments, [2]);
+    assert.deepStrictEqual(
+      {
+        code: exitMock.mock.calls[0]?.arguments,
+        stdout: getWrites(),
+        stderr: getStderrWrites(),
+      },
+      { code: [2], stdout: [], stderr: [] },
+    );
   });
 
   it("kills no pane when no pane id is stored", async () => {

@@ -7,9 +7,12 @@ import {
 } from "./editorPane.ts";
 import { actions, getState } from "./state.ts";
 import {
+  mockStdoutWrites,
   mockTmuxCalls,
   setupTestContext,
   testProcessEnv,
+  RESET,
+  YELLOW,
 } from "./test-helpers.ts";
 
 function setInsideTmux({ paneId = "%3" }: { paneId?: string } = {}) {
@@ -52,35 +55,68 @@ describe("initEditorPane", () => {
     assert.strictEqual(getState().terminal.editorPaneId, "%4");
   });
 
-  it("runs no tmux command when the height is off", async () => {
+  it("runs no tmux command and warns nothing when the height is off", async () => {
     setInsideTmux();
+    const getWrites = mockStdoutWrites();
     const calls = mockTmuxCalls([]);
 
     await initEditorPane();
 
-    assert.deepStrictEqual(calls, []);
-    assert.strictEqual(getState().terminal.editorPaneId, null);
+    assert.deepStrictEqual(
+      {
+        calls,
+        writes: getWrites(),
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      { calls: [], writes: [], editorPaneId: null },
+    );
   });
 
-  it("runs no tmux command outside tmux", async () => {
+  it("warns that there is no tmux to split in and runs no tmux command", async () => {
     actions.config.setEditorPaneHeight(10);
+    const getWrites = mockStdoutWrites();
     const calls = mockTmuxCalls([]);
 
     await initEditorPane();
 
-    assert.deepStrictEqual(calls, []);
-    assert.strictEqual(getState().terminal.editorPaneId, null);
+    assert.deepStrictEqual(
+      {
+        calls,
+        writes: getWrites(),
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      {
+        calls: [],
+        writes: [
+          `${YELLOW}▲ The editor pane is off because lasso is not running inside tmux${RESET}\n`,
+        ],
+        editorPaneId: null,
+      },
+    );
   });
 
-  it("runs no tmux command when TMUX names no own pane", async () => {
+  it("warns and runs no tmux command when TMUX names no own pane", async () => {
     testProcessEnv._set("TMUX", "/tmp/tmux-1000/default,4242,0");
     actions.config.setEditorPaneHeight(10);
+    const getWrites = mockStdoutWrites();
     const calls = mockTmuxCalls([]);
 
     await initEditorPane();
 
-    assert.deepStrictEqual(calls, []);
-    assert.strictEqual(getState().terminal.editorPaneId, null);
+    assert.deepStrictEqual(
+      {
+        calls,
+        writes: getWrites(),
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      {
+        calls: [],
+        writes: [
+          `${YELLOW}▲ The editor pane is off because lasso is not running inside tmux${RESET}\n`,
+        ],
+        editorPaneId: null,
+      },
+    );
   });
 
   it("runs no tmux command when TMUX is empty", async () => {
@@ -120,13 +156,34 @@ describe("initEditorPane", () => {
     assert.strictEqual(getState().terminal.editorPaneId, null);
   });
 
-  it("stores no pane id when the split fails", async () => {
+  it("warns that the window is too short for the split and stores no pane id", async () => {
     setInsideTmux();
     actions.config.setEditorPaneHeight(10);
-    mockTmuxCalls([{ error: new Error("no space for new pane") }]);
+    const getWrites = mockStdoutWrites();
+    const calls = mockTmuxCalls([
+      { error: new Error("no space for new pane") },
+    ]);
 
     await initEditorPane();
 
+    assert.deepStrictEqual(getWrites(), [
+      `${YELLOW}▲ The editor pane is off because the window is too short to split it${RESET}\n`,
+    ]);
+    assert.deepStrictEqual(calls, [
+      [
+        "split-window",
+        "-v",
+        "-l",
+        "10",
+        "-d",
+        "-P",
+        "-F",
+        "#{pane_id}",
+        "-t",
+        "%3",
+        "trap '' INT QUIT; exec sleep infinity",
+      ],
+    ]);
     assert.strictEqual(getState().terminal.editorPaneId, null);
   });
 });

@@ -1573,6 +1573,84 @@ describe("input commands", () => {
         ]);
       });
 
+      it("falls back to the full-screen editor when the pane rejects", async () => {
+        const getWrites = mockStdoutWrites();
+        const editor = mockEditorSpawn(() => {
+          void testFs.writeFile("/tmp/lasso-test-uuid.txt", "edited");
+        });
+        mockTmuxCalls([{ error: new Error("pane is dead") }]);
+
+        const result = await spawnAndReadEditorContent();
+
+        assert.deepStrictEqual(
+          {
+            result,
+            editorPaneId: getState().terminal.editorPaneId,
+            writes: getWrites(),
+            spawned: editor.spawned,
+          },
+          {
+            result: "edited\n",
+            editorPaneId: null,
+            writes: [
+              `${YELLOW}▲ The editor pane is gone, so the editor will cover the screen${RESET}\n`,
+            ],
+            spawned: ["nvim '/tmp/lasso-test-uuid.txt'"],
+          },
+        );
+      });
+
+      it("prints the editor error when the full-screen editor fails after the fallback", async () => {
+        const getWrites = mockStdoutWrites();
+        mockEditorSpawn(() => fakeExecaError({ message: "spawn failed" }));
+        mockTmuxCalls([{ error: new Error("pane is dead") }]);
+
+        const result = await spawnAndReadEditorContent();
+
+        assert.deepStrictEqual(
+          {
+            result,
+            editorPaneId: getState().terminal.editorPaneId,
+            writes: getWrites(),
+          },
+          {
+            result: null,
+            editorPaneId: null,
+            writes: [
+              `${YELLOW}▲ The editor pane is gone, so the editor will cover the screen${RESET}\n`,
+              `${RED}‼ Error while spawning the editor: spawn failed${RESET}\n`,
+            ],
+          },
+        );
+      });
+
+      it("warns nothing on the next open after the fallback", async () => {
+        mockEditorSpawn();
+        mockTmuxCalls([{ error: new Error("pane is dead") }]);
+        await spawnAndReadEditorContent();
+
+        const getWrites = mockStdoutWrites();
+        const calls = mockTmuxCalls([]);
+        await spawnAndReadEditorContent();
+
+        assert.deepStrictEqual(
+          { calls, writes: getWrites() },
+          {
+            calls: [],
+            writes: [],
+          },
+        );
+      });
+
+      it("runs no tmux command for a /new with a live pane", () => {
+        const calls = mockTmuxCalls([]);
+
+        newCommand();
+
+        assert.deepStrictEqual(calls, []);
+        assert.strictEqual(getState().terminal.editorPaneId, "%4");
+      });
+
       it("returns null and clears the draft when the editor empties the file", async () => {
         actions.terminal.setEditorInputValue("prefill");
         mockEditorInPane([""]);

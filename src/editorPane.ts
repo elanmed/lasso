@@ -1,6 +1,7 @@
 import { execaDeps, processDeps } from "./deps.ts";
 import { actions, getState } from "./state.ts";
 import { getMessageFromError, tryCatchAsync } from "./utils.ts";
+import { print } from "./printing.ts";
 
 const editorPanePlaceholderCommand = "trap '' INT QUIT; exec sleep infinity";
 
@@ -29,10 +30,13 @@ export async function initEditorPane() {
   if (height === null) return;
 
   const tmux = processDeps.env.get("TMUX");
-  if (tmux === undefined || tmux === "") return;
-
   const ownPaneId = getOwnPaneId();
-  if (ownPaneId === null) return;
+  if (tmux === undefined || tmux === "" || ownPaneId === null) {
+    print.warning(
+      "The editor pane is off because lasso is not running inside tmux",
+    );
+    return;
+  }
 
   const splitResult = await runTmux([
     "split-window",
@@ -47,7 +51,12 @@ export async function initEditorPane() {
     ownPaneId,
     editorPanePlaceholderCommand,
   ]);
-  if (!splitResult.ok) return;
+  if (!splitResult.ok) {
+    print.warning(
+      "The editor pane is off because the window is too short to split it",
+    );
+    return;
+  }
 
   const editorPaneId = splitResult.value.stdout.trim();
   if (editorPaneId === "") return;

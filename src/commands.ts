@@ -693,6 +693,26 @@ async function runEditorFullScreen(editCommand: string) {
   return null;
 }
 
+async function runEditor({
+  editCommand,
+  editorPaneId,
+}: {
+  editCommand: string;
+  editorPaneId: string | null;
+}) {
+  if (editorPaneId !== null) {
+    const paneFailure = await openEditorInPane(editorPaneId, editCommand);
+    if (paneFailure === null) return null;
+
+    actions.terminal.clearEditorPaneId();
+    print.warning(
+      "The editor pane is gone, so the editor will cover the screen",
+    );
+  }
+
+  return await runEditorFullScreen(editCommand);
+}
+
 export async function spawnAndReadEditorContent(opts?: {
   includeClipboardSuffix?: boolean;
   typedChar?: string;
@@ -721,13 +741,10 @@ export async function spawnAndReadEditorContent(opts?: {
 
   const statBefore = await tryCatchAsync(fsDeps.stat(tempFile));
 
-  const editorPaneId = getState().terminal.editorPaneId;
-  const runEditor =
-    editorPaneId === null
-      ? runEditorFullScreen
-      : (command: string) => openEditorInPane(editorPaneId, command);
-
-  const editorFailure = await runEditor(editCommand);
+  const editorFailure = await runEditor({
+    editCommand,
+    editorPaneId: getState().terminal.editorPaneId,
+  });
   if (editorFailure !== null) {
     print.error(`Error while spawning the editor: ${editorFailure}`);
     await tryCatchAsync(fsDeps.unlink(tempFile));
