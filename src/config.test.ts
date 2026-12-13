@@ -56,6 +56,30 @@ function first<T>(array: T[]): T {
   return item;
 }
 
+interface InvalidConfigCase {
+  name: string;
+  config: Record<string, unknown>;
+  message: RegExp;
+}
+
+function testInvalidConfigCases(cases: InvalidConfigCase[]) {
+  for (const invalidConfigCase of cases) {
+    it(invalidConfigCase.name, async () => {
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({ ...testConfig, ...invalidConfigCase.config }),
+      );
+
+      await initState({ argv: [] });
+      const invalidMessages = getState().content.configErrorMessages.filter(
+        (message) => message.includes("Failed to validate"),
+      );
+      assert.strictEqual(invalidMessages.length, 1);
+      assert.match(first(invalidMessages), invalidConfigCase.message);
+    });
+  }
+}
+
 describe("getBaseProviderOptions", () => {
   afterEach(() => {
     mock.restoreAll();
@@ -1095,217 +1119,63 @@ describe("config", () => {
     });
 
     describe("rejects invalid usage limits", () => {
-      it("rejects non-string usageLimit.duration", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            usageLimit: { duration: 3_600_000, dollarAmount: 10 },
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /Invalid input: expected string/,
-        );
-      });
-
-      it("rejects usageLimit.duration with an invalid suffix", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            usageLimit: { duration: "10x", dollarAmount: 10 },
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /usageLimit\.duration must be of the format/,
-        );
-      });
-
-      it("rejects usageLimit.duration without a suffix", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            usageLimit: { duration: "3600000", dollarAmount: 10 },
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /usageLimit\.duration must be of the format/,
-        );
-      });
-
-      it("rejects usageLimit.duration with a non-numeric prefix", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            usageLimit: { duration: "abch", dollarAmount: 10 },
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /usageLimit\.duration must be of the format/,
-        );
-      });
-
-      it("rejects usageLimit.duration with a negative prefix", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            usageLimit: { duration: "-2h", dollarAmount: 10 },
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /usageLimit\.duration must be of the format/,
-        );
-      });
-
-      it("rejects non-number usageLimit.dollarAmount", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            usageLimit: { duration: "2h", dollarAmount: "five" },
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /Invalid input: expected number/,
-        );
-      });
+      testInvalidConfigCases([
+        {
+          name: "rejects non-string usageLimit.duration",
+          config: { usageLimit: { duration: 3_600_000, dollarAmount: 10 } },
+          message: /Invalid input: expected string/,
+        },
+        {
+          name: "rejects usageLimit.duration with an invalid suffix",
+          config: { usageLimit: { duration: "10x", dollarAmount: 10 } },
+          message: /usageLimit\.duration must be of the format/,
+        },
+        {
+          name: "rejects usageLimit.duration without a suffix",
+          config: { usageLimit: { duration: "3600000", dollarAmount: 10 } },
+          message: /usageLimit\.duration must be of the format/,
+        },
+        {
+          name: "rejects usageLimit.duration with a non-numeric prefix",
+          config: { usageLimit: { duration: "abch", dollarAmount: 10 } },
+          message: /usageLimit\.duration must be of the format/,
+        },
+        {
+          name: "rejects usageLimit.duration with a negative prefix",
+          config: { usageLimit: { duration: "-2h", dollarAmount: 10 } },
+          message: /usageLimit\.duration must be of the format/,
+        },
+        {
+          name: "rejects non-number usageLimit.dollarAmount",
+          config: { usageLimit: { duration: "2h", dollarAmount: "five" } },
+          message: /Invalid input: expected number/,
+        },
+      ]);
     });
 
     describe("rejects non-boolean values", () => {
-      it("rejects non-boolean asciiOnly", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            asciiOnly: "yes",
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /Invalid input: expected boolean/,
-        );
-      });
-
-      it("rejects non-boolean suppressStartupDurations", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            suppressStartupDurations: "yes",
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /Invalid input: expected boolean/,
-        );
-      });
-
-      it("rejects non-boolean suppressToolEditDiffs", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            suppressToolEditDiffs: "yes",
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /Invalid input: expected boolean/,
-        );
-      });
-
-      it("rejects non-boolean suppressConfigWarnings", async () => {
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            ...testConfig,
-            suppressConfigWarnings: "yes",
-          }),
-        );
-
-        await initState({ argv: [] });
-        const invalidOptionMessages =
-          getState().content.configErrorMessages.filter((message) =>
-            message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /Invalid input: expected boolean/,
-        );
-      });
+      testInvalidConfigCases([
+        {
+          name: "rejects non-boolean asciiOnly",
+          config: { asciiOnly: "yes" },
+          message: /Invalid input: expected boolean/,
+        },
+        {
+          name: "rejects non-boolean suppressStartupDurations",
+          config: { suppressStartupDurations: "yes" },
+          message: /Invalid input: expected boolean/,
+        },
+        {
+          name: "rejects non-boolean suppressToolEditDiffs",
+          config: { suppressToolEditDiffs: "yes" },
+          message: /Invalid input: expected boolean/,
+        },
+        {
+          name: "rejects non-boolean suppressConfigWarnings",
+          config: { suppressConfigWarnings: "yes" },
+          message: /Invalid input: expected boolean/,
+        },
+      ]);
     });
   });
 
