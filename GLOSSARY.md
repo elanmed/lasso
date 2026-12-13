@@ -50,6 +50,14 @@ _Avoid_: initializing loading state, startup
 A config mode in which any printable keypress at the prompt opens the editor, so a message is drafted there instead of being typed at the prompt. The prompt, the fence and the draft echo are unchanged; only the input path moves. Keymap-bound keys still run their command, and the questions that ask for a keystroke answer rather than a message — the exit confirmation, the one that stops a recording — stay on the prompt.
 _Avoid_: Editor mode, vim mode
 
+**Editor**:
+The user's own text editor, opened on a draft so that a long message can be written in the tool they already know; a keypress during **Initializing** opens it, and so does a keymap bound to an editor-opening **Slash command**.
+_Avoid_: Input editor, external editor, `$EDITOR`
+
+**Editor pane**:
+The pane below lasso's own that hosts the **Editor** and stands blank whenever the editor is closed, existing for the whole run rather than for one edit so that opening the editor fills a space that was already there.
+_Avoid_: Editor window, split, popup
+
 **Reload**:
 Re-reading configuration and **Context** into the running process without replacing the **Session**.
 _Avoid_: Restart, refresh
