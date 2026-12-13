@@ -28,7 +28,12 @@ import {
   stopAllProcesses,
   type RunInBackgroundOptions,
 } from "./supervisor.ts";
-import { actions, type MCPToolSet, type MCPToolSets } from "./state.ts";
+import {
+  actions,
+  getState,
+  type MCPToolSet,
+  type MCPToolSets,
+} from "./state.ts";
 import { type Key, type SdkProvider } from "./schemas.ts";
 
 export function makeSubagentLaunchInput(prompt: string, model: string) {
@@ -887,6 +892,7 @@ export function delegateExeca() {
 
 export function mockTmuxCalls(
   results: ({ stdout?: string } | { error: Error })[],
+  onCall?: (args: string[]) => void,
 ) {
   const calls: string[][] = [];
   const queue = [...results];
@@ -899,6 +905,7 @@ export function mockTmuxCalls(
     if (file !== "tmux") return delegate(file, args, options);
     const tmuxArgs = Array.isArray(args) ? (args as string[]) : [];
     calls.push(tmuxArgs);
+    onCall?.(tmuxArgs);
     const result = queue.shift();
     if (result === undefined) {
       return fakeExecaSubprocess({
@@ -909,6 +916,21 @@ export function mockTmuxCalls(
     return fakeExecaSubprocess({ result: { stdout: result.stdout ?? "" } });
   }) as never);
   return calls;
+}
+
+export function mockEditorInPane(contents: (string | null)[]) {
+  const remaining = [...contents];
+  return mockTmuxCalls(
+    contents.flatMap(() => [{}, {}, {}, {}, {}]),
+    (args) => {
+      const command = args[4];
+      if (command === undefined) return;
+      if (!command.includes("tmux wait-for -S")) return;
+      const content = remaining.shift();
+      if (content === undefined || content === null) return;
+      void testFs.writeFile(getState().terminal.tempFilePaths.editor, content);
+    },
+  );
 }
 
 export function mockEditorSpawn(onSpawn?: (cmd: string) => object | undefined) {

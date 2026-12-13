@@ -86,7 +86,9 @@ import {
   makeFakeRlWithWrites,
   delegateExeca,
   isInteractiveExecaCall,
+  mockEditorInPane,
   mockEditorSpawn,
+  mockTmuxCalls,
   mockFailingDatabase,
   waitUntil,
   mockProcessKill,
@@ -1507,6 +1509,88 @@ describe("input commands", () => {
           options: { shell: true, stdio: "inherit", reject: false },
         },
       );
+    });
+
+    describe("with a pane id in state", () => {
+      beforeEach(() => {
+        actions.terminal.setEditorPaneId("%4");
+        testProcessEnv._set("TMUX_PANE", "%3");
+        testProcessEnv._set("EDITOR", "nvim");
+      });
+
+      it("runs the resolved editor command in the pane and reads the temp file back", async () => {
+        const calls = mockEditorInPane(["edited"]);
+
+        const result = await spawnAndReadEditorContent();
+
+        assert.strictEqual(result, "edited\n");
+        assert.deepStrictEqual(calls, [
+          [
+            "respawn-pane",
+            "-k",
+            "-t",
+            "%4",
+            "nvim '/tmp/lasso-test-uuid.txt'; tmux wait-for -S lasso-editor-4-1",
+          ],
+          ["select-pane", "-t", "%4"],
+          ["wait-for", "lasso-editor-4-1"],
+          [
+            "respawn-pane",
+            "-k",
+            "-t",
+            "%4",
+            "trap '' INT QUIT; exec sleep infinity",
+          ],
+          ["select-pane", "-t", "%3"],
+        ]);
+        assert.deepStrictEqual(spawned, []);
+      });
+
+      it("returns null and restores the pane when the editor changes nothing", async () => {
+        const calls = mockEditorInPane([null]);
+
+        const result = await spawnAndReadEditorContent();
+
+        assert.strictEqual(result, null);
+        assert.deepStrictEqual(calls, [
+          [
+            "respawn-pane",
+            "-k",
+            "-t",
+            "%4",
+            "nvim '/tmp/lasso-test-uuid.txt'; tmux wait-for -S lasso-editor-4-1",
+          ],
+          ["select-pane", "-t", "%4"],
+          ["wait-for", "lasso-editor-4-1"],
+          [
+            "respawn-pane",
+            "-k",
+            "-t",
+            "%4",
+            "trap '' INT QUIT; exec sleep infinity",
+          ],
+          ["select-pane", "-t", "%3"],
+        ]);
+      });
+
+      it("returns null and clears the draft when the editor empties the file", async () => {
+        actions.terminal.setEditorInputValue("prefill");
+        mockEditorInPane([""]);
+
+        const result = await spawnAndReadEditorContent();
+
+        assert.strictEqual(result, null);
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+      });
+    });
+
+    it("takes the full-screen path with no tmux command when no pane id is stored", async () => {
+      const calls = mockTmuxCalls([]);
+
+      await spawnAndReadEditorContent();
+
+      assert.deepStrictEqual(calls, []);
+      assert.deepStrictEqual(spawned, ["vi '/tmp/lasso-test-uuid.txt'"]);
     });
 
     it("reads the temp file back when the editor exits non-zero", async () => {

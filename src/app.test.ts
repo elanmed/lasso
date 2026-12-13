@@ -12,6 +12,7 @@ import {
   initSigInt,
   mutedStdout,
   newCommand,
+  spawnAndReadEditorContent,
 } from "./commands.ts";
 import { actions, getState } from "./state.ts";
 import { parseFrontMatter } from "./utils.ts";
@@ -57,6 +58,7 @@ import {
   mockProcessExit,
   testConfig,
   mockEditorSpawn,
+  mockEditorInPane,
   fakeExecaError,
   fakeExecaSubprocess,
   mockExecaCalls,
@@ -2563,8 +2565,74 @@ second
     });
   });
 
+  describe("editor pane tick", () => {
+    it("keeps counting across a /new", async () => {
+      actions.terminal.setRl(makeFakeRl({ line: "" }));
+      actions.terminal.setEditorPaneId("%4");
+      testProcessEnv._set("TMUX_PANE", "%3");
+      testProcessEnv._set("EDITOR", "nvim");
+      const calls = mockEditorInPane([null, null]);
+
+      await spawnAndReadEditorContent();
+      newCommand();
+      await spawnAndReadEditorContent();
+
+      assert.deepStrictEqual(calls, [
+        [
+          "respawn-pane",
+          "-k",
+          "-t",
+          "%4",
+          "nvim '/tmp/lasso-test-uuid.txt'; tmux wait-for -S lasso-editor-4-1",
+        ],
+        ["select-pane", "-t", "%4"],
+        ["wait-for", "lasso-editor-4-1"],
+        [
+          "respawn-pane",
+          "-k",
+          "-t",
+          "%4",
+          "trap '' INT QUIT; exec sleep infinity",
+        ],
+        ["select-pane", "-t", "%3"],
+        [
+          "respawn-pane",
+          "-k",
+          "-t",
+          "%4",
+          "nvim '/tmp/lasso-test-uuid.txt'; tmux wait-for -S lasso-editor-4-2",
+        ],
+        ["select-pane", "-t", "%4"],
+        ["wait-for", "lasso-editor-4-2"],
+        [
+          "respawn-pane",
+          "-k",
+          "-t",
+          "%4",
+          "trap '' INT QUIT; exec sleep infinity",
+        ],
+        ["select-pane", "-t", "%3"],
+      ]);
+    });
+  });
+
   describe("parseInputFromEditor", () => {
     describe("splits on the delimiter", () => {
+      it("splits a draft queued in the editor pane", async () => {
+        actions.terminal.setRl(makeFakeRl({ line: "" }));
+        actions.terminal.setEditorPaneId("%4");
+        testProcessEnv._set("TMUX_PANE", "%3");
+        testProcessEnv._set("EDITOR", "nvim");
+        mockEditorInPane(["first\n..\nsecond\n"]);
+
+        await spawnAndReadEditorContent();
+
+        assert.deepStrictEqual(
+          [parseInputFromEditor(), parseInputFromEditor()],
+          ["first\n", "second\n"],
+        );
+      });
+
       it("records no transcript entry for a shell draft", () => {
         actions.terminal.setEditorInputValue("!echo hi\n");
 

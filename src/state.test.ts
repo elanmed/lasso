@@ -383,6 +383,13 @@ describe("state", () => {
       assert.strictEqual(getState().terminal.editorPaneId, null);
     });
 
+    it("increments the editor pane tick per open and returns it", () => {
+      assert.strictEqual(getState().terminal.editorPaneTick, 0);
+      assert.strictEqual(actions.terminal.incrementEditorPaneTick(), 1);
+      assert.strictEqual(actions.terminal.incrementEditorPaneTick(), 2);
+      assert.strictEqual(getState().terminal.editorPaneTick, 2);
+    });
+
     it("set-editor-pane-id and clear-editor-pane-id", () => {
       actions.terminal.setEditorPaneId("%4");
       assert.strictEqual(getState().terminal.editorPaneId, "%4");

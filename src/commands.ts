@@ -78,6 +78,7 @@ import {
   getAllPrettyConfig,
 } from "./config.ts";
 import { harnessTools } from "./tools.ts";
+import { openEditorInPane } from "./editorPane.ts";
 import {
   printLargeContextOverheadWarning,
   getApproxRequestInputTokens,
@@ -680,6 +681,18 @@ function getEditCommand(tempFile: string) {
   return `${editorEnvValue} ${quotedTempFile}`;
 }
 
+async function runEditorFullScreen(editCommand: string) {
+  const editorResult = await execaDeps.execa(editCommand, {
+    shell: true,
+    stdio: "inherit",
+    reject: false,
+  });
+  if (editorResult.failed && editorResult.exitCode === undefined) {
+    return getMessageFromError(editorResult);
+  }
+  return null;
+}
+
 export async function spawnAndReadEditorContent(opts?: {
   includeClipboardSuffix?: boolean;
   typedChar?: string;
@@ -708,15 +721,15 @@ export async function spawnAndReadEditorContent(opts?: {
 
   const statBefore = await tryCatchAsync(fsDeps.stat(tempFile));
 
-  const editorResult = await execaDeps.execa(editCommand, {
-    shell: true,
-    stdio: "inherit",
-    reject: false,
-  });
-  if (editorResult.failed && editorResult.exitCode === undefined) {
-    print.error(
-      `Error while spawning the editor: ${getMessageFromError(editorResult)}`,
-    );
+  const editorPaneId = getState().terminal.editorPaneId;
+  const runEditor =
+    editorPaneId === null
+      ? runEditorFullScreen
+      : (command: string) => openEditorInPane(editorPaneId, command);
+
+  const editorFailure = await runEditor(editCommand);
+  if (editorFailure !== null) {
+    print.error(`Error while spawning the editor: ${editorFailure}`);
     await tryCatchAsync(fsDeps.unlink(tempFile));
     return null;
   }

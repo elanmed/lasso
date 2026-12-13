@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
-import { closeEditorPane, initEditorPane } from "./editorPane.ts";
+import {
+  closeEditorPane,
+  initEditorPane,
+  openEditorInPane,
+} from "./editorPane.ts";
 import { actions, getState } from "./state.ts";
 import {
   mockTmuxCalls,
@@ -161,5 +165,272 @@ describe("closeEditorPane", () => {
     await closeEditorPane();
 
     assert.strictEqual(getState().terminal.editorPaneId, null);
+  });
+});
+
+describe("openEditorInPane", () => {
+  beforeEach(() => {
+    setupTestContext();
+    setInsideTmux();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("opens the editor in the pane, waits for it, then restores the placeholder and the focus", async () => {
+    const calls = mockTmuxCalls([{}, {}, {}, {}, {}]);
+
+    const result = await openEditorInPane(
+      "%4",
+      "nvim '/tmp/lasso-editor-abc.md'",
+    );
+
+    assert.strictEqual(result, null);
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "nvim '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-1"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap '' INT QUIT; exec sleep infinity",
+      ],
+      ["select-pane", "-t", "%3"],
+    ]);
+  });
+
+  it("restores the placeholder and the focus only after the wait returns", async () => {
+    const calls = mockTmuxCalls([{}, {}, {}, {}, {}]);
+
+    await openEditorInPane("%4", "vi '/tmp/lasso-editor-abc.md'");
+
+    assert.deepStrictEqual(
+      calls.map(([command]) => command),
+      [
+        "respawn-pane",
+        "select-pane",
+        "wait-for",
+        "respawn-pane",
+        "select-pane",
+      ],
+    );
+  });
+
+  it("numbers the channel by tick", async () => {
+    const calls = mockTmuxCalls([{}, {}, {}, {}, {}, {}, {}, {}, {}, {}]);
+
+    await openEditorInPane("%4", "vi '/tmp/lasso-editor-abc.md'");
+    await openEditorInPane("%4", "vi '/tmp/lasso-editor-abc.md'");
+
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-1"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap '' INT QUIT; exec sleep infinity",
+      ],
+      ["select-pane", "-t", "%3"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-2",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-2"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap '' INT QUIT; exec sleep infinity",
+      ],
+      ["select-pane", "-t", "%3"],
+    ]);
+  });
+
+  it("returns the failure message and leaves the pane alone when the respawn rejects", async () => {
+    const calls = mockTmuxCalls([{ error: new Error("pane is dead") }]);
+
+    const result = await openEditorInPane(
+      "%4",
+      "vi '/tmp/lasso-editor-abc.md'",
+    );
+
+    assert.strictEqual(result, "pane is dead");
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1",
+      ],
+    ]);
+  });
+
+  it("returns the failure message when the wait rejects", async () => {
+    const calls = mockTmuxCalls([
+      {},
+      {},
+      { error: new Error("no such channel") },
+    ]);
+
+    const result = await openEditorInPane(
+      "%4",
+      "vi '/tmp/lasso-editor-abc.md'",
+    );
+
+    assert.strictEqual(result, "no such channel");
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-1"],
+    ]);
+  });
+
+  it("returns the failure message when the placeholder cannot be restored", async () => {
+    const calls = mockTmuxCalls([{}, {}, {}, { error: new Error("no pane") }]);
+
+    const result = await openEditorInPane(
+      "%4",
+      "vi '/tmp/lasso-editor-abc.md'",
+    );
+
+    assert.strictEqual(result, "no pane");
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-1"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap '' INT QUIT; exec sleep infinity",
+      ],
+    ]);
+  });
+
+  it("swallows a failing select-pane while focus moves into the pane", async () => {
+    const calls = mockTmuxCalls([{}, { error: new Error("nope") }, {}, {}, {}]);
+
+    const result = await openEditorInPane(
+      "%4",
+      "vi '/tmp/lasso-editor-abc.md'",
+    );
+
+    assert.strictEqual(result, null);
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-1"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap '' INT QUIT; exec sleep infinity",
+      ],
+      ["select-pane", "-t", "%3"],
+    ]);
+  });
+
+  it("swallows a failing select-pane while focus returns", async () => {
+    const calls = mockTmuxCalls([{}, {}, {}, {}, { error: new Error("nope") }]);
+
+    const result = await openEditorInPane(
+      "%4",
+      "vi '/tmp/lasso-editor-abc.md'",
+    );
+
+    assert.strictEqual(result, null);
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-1"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap '' INT QUIT; exec sleep infinity",
+      ],
+      ["select-pane", "-t", "%3"],
+    ]);
+  });
+
+  it("restores the placeholder without moving focus when TMUX_PANE names no own pane", async () => {
+    testProcessEnv._set("TMUX_PANE", "");
+    const calls = mockTmuxCalls([{}, {}, {}, {}]);
+
+    const result = await openEditorInPane(
+      "%4",
+      "vi '/tmp/lasso-editor-abc.md'",
+    );
+
+    assert.strictEqual(result, null);
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-1"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap '' INT QUIT; exec sleep infinity",
+      ],
+    ]);
   });
 });

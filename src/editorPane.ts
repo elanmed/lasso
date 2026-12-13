@@ -1,11 +1,27 @@
 import { execaDeps, processDeps } from "./deps.ts";
 import { actions, getState } from "./state.ts";
-import { tryCatchAsync } from "./utils.ts";
+import { getMessageFromError, tryCatchAsync } from "./utils.ts";
 
 const editorPanePlaceholderCommand = "trap '' INT QUIT; exec sleep infinity";
 
 async function runTmux(args: string[]) {
   return tryCatchAsync(execaDeps.execa("tmux", args));
+}
+
+function getOwnPaneId() {
+  const ownPaneId = processDeps.env.get("TMUX_PANE");
+  if (ownPaneId === undefined || ownPaneId === "") return null;
+  return ownPaneId;
+}
+
+function getEditorChannel({
+  editorPaneId,
+  tick,
+}: {
+  editorPaneId: string;
+  tick: number;
+}) {
+  return `lasso-editor-${editorPaneId.replace("%", "")}-${String(tick)}`;
 }
 
 export async function initEditorPane() {
@@ -15,8 +31,8 @@ export async function initEditorPane() {
   const tmux = processDeps.env.get("TMUX");
   if (tmux === undefined || tmux === "") return;
 
-  const ownPaneId = processDeps.env.get("TMUX_PANE");
-  if (ownPaneId === undefined || ownPaneId === "") return;
+  const ownPaneId = getOwnPaneId();
+  if (ownPaneId === null) return;
 
   const splitResult = await runTmux([
     "split-window",
@@ -39,6 +55,48 @@ export async function initEditorPane() {
   actions.terminal.setEditorPaneId(editorPaneId);
 
   await runTmux(["select-pane", "-T", "editor", "-t", editorPaneId]);
+}
+
+export async function openEditorInPane(
+  editorPaneId: string,
+  editCommand: string,
+) {
+  const tick = actions.terminal.incrementEditorPaneTick();
+  const channel = getEditorChannel({ editorPaneId, tick });
+
+  const respawnResult = await runTmux([
+    "respawn-pane",
+    "-k",
+    "-t",
+    editorPaneId,
+    `${editCommand}; tmux wait-for -S ${channel}`,
+  ]);
+  if (!respawnResult.ok) return getMessageFromError(respawnResult.error);
+
+  await runTmux(["select-pane", "-t", editorPaneId]);
+
+  const waitResult = await runTmux(["wait-for", channel]);
+  if (!waitResult.ok) return getMessageFromError(waitResult.error);
+
+  return await restoreEditorPane(editorPaneId);
+}
+
+async function restoreEditorPane(editorPaneId: string) {
+  const respawnResult = await runTmux([
+    "respawn-pane",
+    "-k",
+    "-t",
+    editorPaneId,
+    editorPanePlaceholderCommand,
+  ]);
+  if (!respawnResult.ok) return getMessageFromError(respawnResult.error);
+
+  const ownPaneId = getOwnPaneId();
+  if (ownPaneId === null) return null;
+
+  await runTmux(["select-pane", "-t", ownPaneId]);
+
+  return null;
 }
 
 export async function closeEditorPane() {

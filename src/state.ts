@@ -124,6 +124,7 @@ interface TerminalState {
   stdoutTail: string;
   editorInputValue: string | null;
   editorPaneId: string | null;
+  editorPaneTick: number;
 }
 
 interface ConversationState {
@@ -206,6 +207,7 @@ const createInitialState = (): State => ({
     bufferedStdoutWhileEditorOpen: "",
     editorInputValue: null,
     editorPaneId: null,
+    editorPaneTick: 0,
     isNonBlockingProcessOngoing: false,
     isExecutingUserInput: false,
     isHeadless: false,
@@ -423,6 +425,10 @@ export const actions = {
     },
     clearEditorPaneId() {
       state.terminal.editorPaneId = null;
+    },
+    incrementEditorPaneTick() {
+      state.terminal.editorPaneTick++;
+      return state.terminal.editorPaneTick;
     },
     setEditorInputValue(value: string | null) {
       assertAtRuntime(value !== "");
