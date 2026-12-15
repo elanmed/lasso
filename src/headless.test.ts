@@ -160,14 +160,20 @@ describe("runHeadlessAndExit", () => {
   it("runs no tmux command even with an editor pane height set", async () => {
     mockProcessExit();
     mockHeadlessTask();
+    testFs._files.set(
+      getGlobalConfigPath(),
+      JSON.stringify({
+        ...testConfig,
+        sdkProvider: "anthropic",
+        editorPaneHeight: 10,
+      }),
+    );
     testProcessEnv._set("TMUX", "/tmp/tmux-1000/default,4242,0");
     testProcessEnv._set("TMUX_PANE", "%3");
     const calls = mockTmuxCalls([]);
 
     await assert.rejects(
-      runHeadlessAndExit(
-        makeCliOptions({ cliConfig: { editorPaneHeight: 10 } }),
-      ),
+      runHeadlessAndExit(makeCliOptions()),
       /process.exit called/,
     );
 

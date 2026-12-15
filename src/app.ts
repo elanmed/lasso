@@ -46,6 +46,7 @@ import { exit } from "./exit.ts";
 import { deleteExpiredSessionHistory, listSavedSessions } from "./storage.ts";
 import { appendConversation } from "./conversation.ts";
 import { initStateFromConfig, initStateFirst } from "./config.ts";
+import { initEditorPane } from "./editorPane.ts";
 import { initMcpState } from "./mcp.ts";
 import {
   syncInitialModelUsageForLimitWindow,
@@ -346,6 +347,7 @@ export async function initState({
 
   purgeExpiredMail();
   initTempFilePaths();
+  await initEditorPane();
   onEditorReady?.();
 
   await Promise.all([

@@ -55,6 +55,25 @@ describe("initEditorPane", () => {
     assert.strictEqual(getState().terminal.editorPaneId, "%4");
   });
 
+  it("runs no tmux command when headless", async () => {
+    setInsideTmux();
+    actions.config.setEditorPaneHeight(10);
+    actions.terminal.setIsHeadless(true);
+    const getWrites = mockStdoutWrites();
+    const calls = mockTmuxCalls([]);
+
+    await initEditorPane();
+
+    assert.deepStrictEqual(
+      {
+        calls,
+        writes: getWrites(),
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      { calls: [], writes: [], editorPaneId: null },
+    );
+  });
+
   it("runs no tmux command and warns nothing when the height is off", async () => {
     setInsideTmux();
     const getWrites = mockStdoutWrites();

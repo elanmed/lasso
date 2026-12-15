@@ -26,6 +26,8 @@ function getEditorChannel({
 }
 
 export async function initEditorPane() {
+  if (getState().terminal.isHeadless) return;
+
   const height = getState().config.editorPaneHeight;
   if (height === null) return;
 

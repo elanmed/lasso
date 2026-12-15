@@ -60,6 +60,7 @@ import {
   testConfig,
   mockEditorSpawn,
   mockEditorInPane,
+  mockTmuxCalls,
   fakeExecaError,
   fakeExecaSubprocess,
   mockExecaCalls,
@@ -1624,6 +1625,47 @@ describe("config", () => {
   });
 
   describe("initStateRepeatable", () => {
+    it("splits the editor pane before the editor-ready callback runs", async () => {
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({ ...testConfig, editorPaneHeight: 10 }),
+      );
+      testProcessEnv._set("TMUX", "/tmp/tmux-1000/default,4242,0");
+      testProcessEnv._set("TMUX_PANE", "%3");
+      const calls = mockTmuxCalls([{ stdout: "%4\n" }, {}]);
+      let editorPaneId: string | null = null;
+
+      await initState({
+        argv: [],
+        onEditorReady: () => {
+          editorPaneId = getState().terminal.editorPaneId;
+        },
+      });
+
+      assert.deepStrictEqual(
+        { calls, editorPaneId },
+        {
+          calls: [
+            [
+              "split-window",
+              "-v",
+              "-l",
+              "10",
+              "-d",
+              "-P",
+              "-F",
+              "#{pane_id}",
+              "-t",
+              "%3",
+              "trap '' INT QUIT; exec tail -f /dev/null",
+            ],
+            ["select-pane", "-T", "editor", "-t", "%4"],
+          ],
+          editorPaneId: "%4",
+        },
+      );
+    });
+
     it("calls the editor-ready callback after preparing the editor path", async () => {
       let editorPath = "";
 
