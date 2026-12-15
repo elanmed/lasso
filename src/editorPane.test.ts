@@ -48,7 +48,7 @@ describe("initEditorPane", () => {
         "#{pane_id}",
         "-t",
         "%3",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-T", "editor", "-t", "%4"],
     ]);
@@ -150,7 +150,7 @@ describe("initEditorPane", () => {
         "#{pane_id}",
         "-t",
         "%3",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
     ]);
     assert.strictEqual(getState().terminal.editorPaneId, null);
@@ -181,7 +181,7 @@ describe("initEditorPane", () => {
         "#{pane_id}",
         "-t",
         "%3",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
     ]);
     assert.strictEqual(getState().terminal.editorPaneId, null);
@@ -250,7 +250,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "nvim '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec sleep infinity",
+        "nvim '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%4"],
       ["wait-for", "lasso-editor-4-1"],
@@ -259,7 +259,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%3"],
     ]);
@@ -294,7 +294,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec sleep infinity",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%4"],
       ["wait-for", "lasso-editor-4-1"],
@@ -303,7 +303,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%3"],
       [
@@ -311,7 +311,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-2; trap '' INT QUIT; exec sleep infinity",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-2; trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%4"],
       ["wait-for", "lasso-editor-4-2"],
@@ -320,7 +320,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%3"],
     ]);
@@ -341,7 +341,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec sleep infinity",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
       ],
     ]);
   });
@@ -365,7 +365,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec sleep infinity",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%4"],
       ["wait-for", "lasso-editor-4-1"],
@@ -387,7 +387,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec sleep infinity",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%4"],
       ["wait-for", "lasso-editor-4-1"],
@@ -396,7 +396,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
     ]);
   });
@@ -416,7 +416,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec sleep infinity",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%4"],
       ["wait-for", "lasso-editor-4-1"],
@@ -425,7 +425,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%3"],
     ]);
@@ -446,7 +446,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec sleep infinity",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%4"],
       ["wait-for", "lasso-editor-4-1"],
@@ -455,7 +455,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%3"],
     ]);
@@ -477,7 +477,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec sleep infinity",
+        "vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
       ],
       ["select-pane", "-t", "%4"],
       ["wait-for", "lasso-editor-4-1"],
@@ -486,7 +486,7 @@ describe("openEditorInPane", () => {
         "-k",
         "-t",
         "%4",
-        "trap '' INT QUIT; exec sleep infinity",
+        "trap '' INT QUIT; exec tail -f /dev/null",
       ],
     ]);
   });

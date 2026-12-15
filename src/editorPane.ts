@@ -3,7 +3,7 @@ import { actions, getState } from "./state.ts";
 import { getMessageFromError, tryCatchAsync } from "./utils.ts";
 import { print } from "./printing.ts";
 
-const editorPanePlaceholderCommand = "trap '' INT QUIT; exec sleep infinity";
+const editorPanePlaceholderCommand = "trap '' INT QUIT; exec tail -f /dev/null";
 
 async function runTmux(args: string[]) {
   return tryCatchAsync(execaDeps.execa("tmux", args));
