@@ -64,6 +64,7 @@ import {
   fakeExecaSubprocess,
   mockExecaCalls,
   setupKeypressTests,
+  mockStdinPauseResume,
 } from "./test-helpers.ts";
 import { execaDeps, fsDeps } from "./deps.ts";
 
@@ -1934,12 +1935,27 @@ describe("input", () => {
       assert.strictEqual(getState().terminal.isStdinGateClosed, false);
     });
 
-    it("opens the stdin gate when the command fails to spawn", async () => {
+    it("pauses stdin while the shell runs and resumes it afterward", async () => {
+      const calls = mockStdinPauseResume();
+      const { settle } = mockUserInputSpawn({ autoExit: false });
+
+      const execution = executeUserInput("! echo hello");
+      assert.deepStrictEqual(calls, ["pause"]);
+
+      settle({ failed: false });
+      await execution;
+
+      assert.deepStrictEqual(calls, ["pause", "resume"]);
+    });
+
+    it("resumes stdin when the command fails to spawn", async () => {
+      const calls = mockStdinPauseResume();
       mockUserInputSpawn({ spawnError: new Error("spawn failed") });
       mockStdoutWrites();
 
       await executeUserInput("! echo hello");
 
+      assert.deepStrictEqual(calls, ["pause", "resume"]);
       assert.strictEqual(getState().terminal.isStdinGateClosed, false);
     });
 

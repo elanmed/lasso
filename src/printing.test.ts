@@ -32,6 +32,7 @@ import {
   testFs,
   mockStdoutWrites,
   mockStderrWrites,
+  mockStdinPauseResume,
   BLUE,
   RESET,
   YELLOW,
@@ -1693,6 +1694,32 @@ describe("wrapToOpenNonBlockingProcess", () => {
 
     assert.deepStrictEqual(gatesDuringCallback, [true]);
     assert.strictEqual(getState().terminal.isStdinGateClosed, false);
+  });
+
+  it("pauses stdin while the callback runs when it closes the gate", async () => {
+    const calls = mockStdinPauseResume();
+    const callsDuringCallback: ("pause" | "resume")[][] = [];
+
+    await wrapToOpenNonBlockingProcess(
+      () => {
+        callsDuringCallback.push([...calls]);
+        return Promise.resolve(null);
+      },
+      { closeStdinGate: true },
+    );
+
+    assert.deepStrictEqual(callsDuringCallback, [["pause"]]);
+    assert.deepStrictEqual(calls, ["pause", "resume"]);
+  });
+
+  it("leaves stdin flowing when the caller keeps the gate open", async () => {
+    const calls = mockStdinPauseResume();
+
+    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
+      closeStdinGate: false,
+    });
+
+    assert.deepStrictEqual(calls, []);
   });
 
   it("leaves the stdin gate open when the caller keeps it open", async () => {

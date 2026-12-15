@@ -73,6 +73,14 @@ export const processDeps = {
       if (!process.stdin.isTTY) return;
       process.stdin.setRawMode(rawMode);
     },
+    pause: () => {
+      if (!process.stdin.isTTY) return;
+      process.stdin.pause();
+    },
+    resume: () => {
+      if (!process.stdin.isTTY) return;
+      process.stdin.resume();
+    },
     readAll: () =>
       new Promise<string>((resolve, reject) => {
         const chunks: string[] = [];

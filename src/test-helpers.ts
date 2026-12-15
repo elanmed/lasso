@@ -220,6 +220,17 @@ export function mockStderrWrites() {
   return () => writes;
 }
 
+export function mockStdinPauseResume() {
+  const calls: ("pause" | "resume")[] = [];
+  mock.method(processDeps.stdin, "pause", () => {
+    calls.push("pause");
+  });
+  mock.method(processDeps.stdin, "resume", () => {
+    calls.push("resume");
+  });
+  return calls;
+}
+
 function makeFakeProcessEnv() {
   const map = new Map<string, string>();
 

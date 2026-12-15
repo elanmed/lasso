@@ -535,8 +535,10 @@ export async function wrapToOpenNonBlockingProcess<T>(
   stopLoadingState();
   if (closeStdinGate) {
     actions.terminal.closeStdinGate();
+    processDeps.stdin.pause();
   }
   const ret = await cb();
+  if (closeStdinGate) processDeps.stdin.resume();
   actions.terminal.openStdinGate();
   actions.terminal.setIsNonBlockingProcessOngoing(false);
   const bufferedStdout = getState().terminal.bufferedStdoutWhileEditorOpen;

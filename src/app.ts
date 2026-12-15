@@ -685,6 +685,7 @@ export async function executeUserInput(rawInput: string) {
 async function runUserInput(userInput: string, signal: AbortSignal) {
   // Close the gate so keys typed while the inherited shell owns the terminal are discarded.
   actions.terminal.closeStdinGate();
+  processDeps.stdin.pause();
 
   try {
     const userShell = processDeps.env.get("SHELL") ?? "/bin/sh";
@@ -704,6 +705,7 @@ async function runUserInput(userInput: string, signal: AbortSignal) {
     return null;
   } finally {
     actions.terminal.openStdinGate();
+    processDeps.stdin.resume();
   }
 }
 
