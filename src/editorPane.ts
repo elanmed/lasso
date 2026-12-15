@@ -78,7 +78,7 @@ export async function openEditorInPane(
     "-k",
     "-t",
     editorPaneId,
-    `${editCommand}; tmux wait-for -S ${channel}; ${editorPanePlaceholderCommand}`,
+    `trap 'tmux wait-for -S ${channel}' HUP; ${editCommand}; tmux wait-for -S ${channel}; ${editorPanePlaceholderCommand}`,
   ]);
   if (!respawnResult.ok) return getMessageFromError(respawnResult.error);
 
