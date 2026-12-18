@@ -50,6 +50,10 @@ _Avoid_: initializing loading state, startup
 A config mode in which any printable keypress at the prompt opens the editor, so a message is drafted there instead of being typed at the prompt. The prompt, the fence and the draft echo are unchanged; only the input path moves. Keymap-bound keys still run their command, and the questions that ask for a keystroke answer rather than a message — the exit confirmation, the one that stops a recording — stay on the prompt.
 _Avoid_: Editor mode, vim mode
 
+**Idle ding**:
+The sound an interactive **Session** makes once a **Turn** has ended and nothing is waiting to run, meaning the **Session** is idle and the user can come back. It sounds only after a short grace delay, and a new **Turn** starting, a keypress at the prompt, or a pager view opening cancels it before it sounds.
+_Avoid_: Chime, notification, alert, bell
+
 **Editor**:
 The user's own text editor, opened on a draft so that a long message can be written in the tool they already know; a keypress during **Initializing** opens it, and so does a keymap bound to an editor-opening **Slash command**.
 _Avoid_: Input editor, external editor, `$EDITOR`
