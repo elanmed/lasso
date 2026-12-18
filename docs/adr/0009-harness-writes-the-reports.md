@@ -1,6 +1,6 @@
 # The harness writes the reports, and the prompt stops asking
 
-_Status: partly superseded by [ADR-0010](./0010-one-launch-mode.md), which removes the `--blocking` case, and amended by [Drop the start note](../../.scratch/harness-sent-mail/issues/08-drop-the-start-note.md), which deletes the start note._
+_Status: partly superseded by [ADR-0010](./0010-one-launch-mode.md), which removes the `--blocking` case, and amended by [Drop the start note](../tickets/harness-sent-mail/issues/08-drop-the-start-note.md), which deletes the start note._
 
 Reporting was a prompt duty. Every non-blocking **Subagent** was told to acknowledge its launch, note each change and report its finish, and every parent was told to ask for exactly that, so a model that forgot left its parent unable to tell a running child from a stuck one — and a model that remembered spent a **Turn**'s worth of tokens writing facts the harness already had. The harness knows both events for free: each step boundary, and the end of the **Turn**. `reportToParent` in `mail.ts` sends one note to the parent **Session** from `LASSO_PARENT_SESSION_ID`, and sends nothing when the session has no parent or runs with `--blocking`. `initInbox` only registers the session, because the launch result already proves the child started; `turn.ts` flushes one `Changed a.ts, b.ts.` note per step from the paths of that step's `create-update-delete` `bash` calls, successful or failed; and the end of the **Turn** writes `Finished: <answer>` or `Failed: <message>`.
 
