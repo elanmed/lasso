@@ -92,6 +92,7 @@ import {
 import { isSameKey, type Key } from "./schemas.ts";
 import { getMcpStr, printMcps } from "./mcp.ts";
 import { readSessionMail } from "./mail.ts";
+import { cancelDing } from "./ding.ts";
 
 export const contextFileSkillNamePrefix = "__lasso-context-for";
 
@@ -2318,6 +2319,8 @@ function initKeypress(
   rl: readline.Interface,
 ) {
   stdin.on("keypress", (char: string | undefined, key: Key) => {
+    cancelDing();
+
     void (async () => {
       if (key.ctrl === true && key.name === "d") {
         await onExitRequested();

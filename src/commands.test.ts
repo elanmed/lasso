@@ -84,6 +84,7 @@ import {
   startBackgroundProcess,
   setupKeypressTests,
   makeFakeRlWithWrites,
+  mockSetTimeout,
   delegateExeca,
   isInteractiveExecaCall,
   mockEditorInPane,
@@ -110,6 +111,7 @@ import { baseBatFlags, markdownBatFlags, print } from "./printing.ts";
 import { shellQuote, sleep } from "./utils.ts";
 import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
 import { defaultConfig, interruptContent, type Key } from "./schemas.ts";
+import { armDing } from "./ding.ts";
 import { initState, resolveSlashCommand } from "./app.ts";
 import { getRequestInputCharLength } from "./tokens.ts";
 
@@ -5581,6 +5583,77 @@ editor input
         harness.emitKey({ name: "k", ctrl: true });
         assert.deepStrictEqual(getWrites(), []);
         assert.deepStrictEqual(harness.writes, []);
+      });
+    });
+
+    describe("cancels the pending ding", () => {
+      async function expectDingCancelled(key: Key, char = key.name) {
+        actions.config.setDingOnIdle(true);
+        const timeouts = mockSetTimeout();
+        const getWrites = mockStdoutWrites();
+        armDing();
+        const timeout = timeouts[0];
+        assert(timeout !== undefined);
+
+        harness.emitKey(key, char);
+        await harness.flush();
+        timeout();
+
+        assert.deepStrictEqual(
+          { isCleared: timeout.isCleared, writes: getWrites() },
+          { isCleared: true, writes: [] },
+        );
+      }
+
+      it("cancels the pending ding on a printable key typed into an unsubmitted message", async () => {
+        await expectDingCancelled({ name: "h" });
+      });
+
+      it("cancels the pending ding on the enter key", async () => {
+        await expectDingCancelled({ name: "return" }, "\r");
+      });
+
+      it("cancels the pending ding on an arrow key", async () => {
+        await expectDingCancelled({ name: "up" }, "");
+      });
+
+      it("cancels the pending ding on a ctrl chord that runs no command", async () => {
+        await expectDingCancelled({ name: "x", ctrl: true });
+      });
+
+      it("does not clear a ding armed after a keypress with nothing pending", () => {
+        actions.config.setDingOnIdle(true);
+        harness.emitKey({ name: "h" });
+        const timeouts = mockSetTimeout();
+        const getWrites = mockStdoutWrites();
+
+        armDing();
+        const timeout = timeouts[0];
+        assert(timeout !== undefined);
+        timeout();
+
+        assert.deepStrictEqual(
+          { isCleared: timeout.isCleared, writes: getWrites() },
+          { isCleared: false, writes: ["\u0007"] },
+        );
+      });
+
+      it("cannot cancel a ding a turn arms after a keypress during that turn", async () => {
+        actions.config.setDingOnIdle(true);
+        actions.abortControllers.setApiStream(new AbortController());
+        const timeouts = mockSetTimeout();
+        const getWrites = mockStdoutWrites();
+
+        harness.emitKey({ name: "h" });
+        await harness.flush();
+        assert.deepStrictEqual(timeouts.length, 0);
+
+        armDing();
+        const timeout = timeouts[0];
+        assert(timeout !== undefined);
+        timeout();
+
+        assert.deepStrictEqual(getWrites(), ["\u0007"]);
       });
     });
   });
