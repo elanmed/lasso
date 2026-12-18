@@ -46,7 +46,7 @@ import { exit } from "./exit.ts";
 import { deleteExpiredSessionHistory, listSavedSessions } from "./storage.ts";
 import { appendConversation } from "./conversation.ts";
 import { initStateFromConfig, initStateFirst } from "./config.ts";
-import { initEditorPane } from "./editorPane.ts";
+import { initEditorPane, reconcileEditorPane } from "./editorPane.ts";
 import { initMcpState } from "./mcp.ts";
 import {
   syncInitialModelUsageForLimitWindow,
@@ -302,7 +302,12 @@ export async function initStateRepeatable({ argv }: { argv: string[] }) {
 
   const startTime = startInitializingLoadingState();
 
-  await Promise.all([initMcpState(), initStateFromFs(), initBatAvailable()]);
+  await Promise.all([
+    initMcpState(),
+    initStateFromFs(),
+    initBatAvailable(),
+    reconcileEditorPane(),
+  ]);
 
   finishInitializingLoadingState(startTime);
 }

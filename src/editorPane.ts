@@ -25,12 +25,7 @@ function getEditorChannel({
   return `lasso-editor-${editorPaneId.replace("%", "")}-${String(tick)}`;
 }
 
-export async function initEditorPane() {
-  if (getState().terminal.isHeadless) return;
-
-  const height = getState().config.editorPaneHeight;
-  if (height === null) return;
-
+async function splitEditorPane(height: number) {
   const tmux = processDeps.env.get("TMUX");
   const ownPaneId = getOwnPaneId();
   if (tmux === undefined || tmux === "" || ownPaneId === null) {
@@ -66,6 +61,33 @@ export async function initEditorPane() {
   actions.terminal.setEditorPaneId(editorPaneId);
 
   await runTmux(["select-pane", "-T", "editor", "-t", editorPaneId]);
+}
+
+export async function initEditorPane() {
+  if (getState().terminal.isHeadless) return;
+
+  const height = getState().config.editorPaneHeight;
+  if (height === null) return;
+
+  await splitEditorPane(height);
+}
+
+export async function reconcileEditorPane() {
+  if (getState().terminal.isHeadless) return;
+
+  const height = getState().config.editorPaneHeight;
+  if (height === null) {
+    await closeEditorPane();
+    return;
+  }
+
+  const editorPaneId = getState().terminal.editorPaneId;
+  if (editorPaneId === null) {
+    await splitEditorPane(height);
+    return;
+  }
+
+  await runTmux(["resize-pane", "-t", editorPaneId, "-y", String(height)]);
 }
 
 export async function openEditorInPane(

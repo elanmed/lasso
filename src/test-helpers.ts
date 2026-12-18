@@ -908,6 +908,11 @@ export function delegateExeca() {
   ) => unknown;
 }
 
+export function setInsideTmux() {
+  testProcessEnv._set("TMUX", "/tmp/tmux-1000/default,4242,0");
+  testProcessEnv._set("TMUX_PANE", "%3");
+}
+
 export function mockTmuxCalls(
   results: ({ stdout?: string } | { error: Error })[],
   onCall?: (args: string[]) => void,

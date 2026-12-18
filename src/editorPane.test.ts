@@ -4,21 +4,18 @@ import {
   closeEditorPane,
   initEditorPane,
   openEditorInPane,
+  reconcileEditorPane,
 } from "./editorPane.ts";
 import { actions, getState } from "./state.ts";
 import {
   mockStdoutWrites,
   mockTmuxCalls,
+  setInsideTmux,
   setupTestContext,
   testProcessEnv,
   RESET,
   YELLOW,
 } from "./test-helpers.ts";
-
-function setInsideTmux({ paneId = "%3" }: { paneId?: string } = {}) {
-  testProcessEnv._set("TMUX", "/tmp/tmux-1000/default,4242,0");
-  testProcessEnv._set("TMUX_PANE", paneId);
-}
 
 describe("initEditorPane", () => {
   beforeEach(() => {
@@ -204,6 +201,190 @@ describe("initEditorPane", () => {
       ],
     ]);
     assert.strictEqual(getState().terminal.editorPaneId, null);
+  });
+});
+
+describe("reconcileEditorPane", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("resizes a held pane to the configured height", async () => {
+    setInsideTmux();
+    actions.config.setEditorPaneHeight(20);
+    actions.terminal.setEditorPaneId("%4");
+    const calls = mockTmuxCalls([{}]);
+
+    await reconcileEditorPane();
+
+    assert.deepStrictEqual(
+      { calls, editorPaneId: getState().terminal.editorPaneId },
+      {
+        calls: [["resize-pane", "-t", "%4", "-y", "20"]],
+        editorPaneId: "%4",
+      },
+    );
+  });
+
+  it("swallows a failing resize and keeps the pane id", async () => {
+    setInsideTmux();
+    actions.config.setEditorPaneHeight(20);
+    actions.terminal.setEditorPaneId("%4");
+    mockTmuxCalls([{ error: new Error("can't find pane") }]);
+
+    await reconcileEditorPane();
+
+    assert.strictEqual(getState().terminal.editorPaneId, "%4");
+  });
+
+  it("splits and titles a pane when the height is on and no pane is held", async () => {
+    setInsideTmux();
+    actions.config.setEditorPaneHeight(10);
+    const calls = mockTmuxCalls([{ stdout: "%4\n" }, {}]);
+
+    await reconcileEditorPane();
+
+    assert.deepStrictEqual(
+      { calls, editorPaneId: getState().terminal.editorPaneId },
+      {
+        calls: [
+          [
+            "split-window",
+            "-v",
+            "-l",
+            "10",
+            "-d",
+            "-P",
+            "-F",
+            "#{pane_id}",
+            "-t",
+            "%3",
+            "trap '' INT QUIT; exec tail -f /dev/null",
+          ],
+          ["select-pane", "-T", "editor", "-t", "%4"],
+        ],
+        editorPaneId: "%4",
+      },
+    );
+  });
+
+  it("warns on every reload that cannot split the window", async () => {
+    setInsideTmux();
+    actions.config.setEditorPaneHeight(10);
+    const getWrites = mockStdoutWrites();
+    const calls = mockTmuxCalls([
+      { error: new Error("no space for new pane") },
+      { error: new Error("no space for new pane") },
+    ]);
+
+    await reconcileEditorPane();
+    await reconcileEditorPane();
+
+    assert.deepStrictEqual(getWrites(), [
+      `${YELLOW}▲ The editor pane is off because the window is too short to split it${RESET}\n`,
+      `${YELLOW}▲ The editor pane is off because the window is too short to split it${RESET}\n`,
+    ]);
+    assert.deepStrictEqual(calls, [
+      [
+        "split-window",
+        "-v",
+        "-l",
+        "10",
+        "-d",
+        "-P",
+        "-F",
+        "#{pane_id}",
+        "-t",
+        "%3",
+        "trap '' INT QUIT; exec tail -f /dev/null",
+      ],
+      [
+        "split-window",
+        "-v",
+        "-l",
+        "10",
+        "-d",
+        "-P",
+        "-F",
+        "#{pane_id}",
+        "-t",
+        "%3",
+        "trap '' INT QUIT; exec tail -f /dev/null",
+      ],
+    ]);
+    assert.strictEqual(getState().terminal.editorPaneId, null);
+  });
+
+  it("warns that there is no tmux to split in and runs no tmux command", async () => {
+    actions.config.setEditorPaneHeight(10);
+    const getWrites = mockStdoutWrites();
+    const calls = mockTmuxCalls([]);
+
+    await reconcileEditorPane();
+
+    assert.deepStrictEqual(
+      {
+        calls,
+        writes: getWrites(),
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      {
+        calls: [],
+        writes: [
+          `${YELLOW}▲ The editor pane is off because lasso is not running inside tmux${RESET}\n`,
+        ],
+        editorPaneId: null,
+      },
+    );
+  });
+
+  it("kills the pane and forgets it when the height is turned off", async () => {
+    setInsideTmux();
+    actions.terminal.setEditorPaneId("%4");
+    const calls = mockTmuxCalls([{}]);
+
+    await reconcileEditorPane();
+
+    assert.deepStrictEqual(
+      { calls, editorPaneId: getState().terminal.editorPaneId },
+      { calls: [["kill-pane", "-t", "%4"]], editorPaneId: null },
+    );
+  });
+
+  it("runs no tmux command and prints nothing when the height is off and no pane is held", async () => {
+    setInsideTmux();
+    const getWrites = mockStdoutWrites();
+    const calls = mockTmuxCalls([]);
+
+    await reconcileEditorPane();
+
+    assert.deepStrictEqual(
+      { calls, writes: getWrites() },
+      { calls: [], writes: [] },
+    );
+  });
+
+  it("runs no tmux command when headless", async () => {
+    setInsideTmux();
+    actions.config.setEditorPaneHeight(10);
+    actions.terminal.setIsHeadless(true);
+    const getWrites = mockStdoutWrites();
+    const calls = mockTmuxCalls([]);
+
+    await reconcileEditorPane();
+
+    assert.deepStrictEqual(
+      {
+        calls,
+        writes: getWrites(),
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      { calls: [], writes: [], editorPaneId: null },
+    );
   });
 });
 

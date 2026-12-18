@@ -61,6 +61,7 @@ import {
   mockEditorSpawn,
   mockEditorInPane,
   mockTmuxCalls,
+  setInsideTmux,
   fakeExecaError,
   fakeExecaSubprocess,
   getBatState,
@@ -1631,8 +1632,7 @@ describe("config", () => {
         getGlobalConfigPath(),
         JSON.stringify({ ...testConfig, editorPaneHeight: 10 }),
       );
-      testProcessEnv._set("TMUX", "/tmp/tmux-1000/default,4242,0");
-      testProcessEnv._set("TMUX_PANE", "%3");
+      setInsideTmux();
       const calls = mockTmuxCalls([{ stdout: "%4\n" }, {}]);
       let editorPaneId: string | null = null;
 
@@ -1801,6 +1801,155 @@ describe("config", () => {
           "`bat` is not available; consider installing it to properly render markdown responses",
         ],
       });
+    });
+
+    it("splits the editor pane on reload when the height is switched on", async () => {
+      testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+      setInsideTmux();
+
+      await initState({ argv: [] });
+      const calls = mockTmuxCalls([{ stdout: "%4\n" }, {}]);
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({ ...testConfig, editorPaneHeight: 10 }),
+      );
+
+      await initStateRepeatable({ argv: [] });
+
+      assert.deepStrictEqual(
+        { calls, editorPaneId: getState().terminal.editorPaneId },
+        {
+          calls: [
+            [
+              "split-window",
+              "-v",
+              "-l",
+              "10",
+              "-d",
+              "-P",
+              "-F",
+              "#{pane_id}",
+              "-t",
+              "%3",
+              "trap '' INT QUIT; exec tail -f /dev/null",
+            ],
+            ["select-pane", "-T", "editor", "-t", "%4"],
+          ],
+          editorPaneId: "%4",
+        },
+      );
+    });
+
+    it("resizes a held editor pane to the reloaded height", async () => {
+      testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+
+      await initState({ argv: [] });
+      actions.terminal.setEditorPaneId("%4");
+      const calls = mockTmuxCalls([{}]);
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({ ...testConfig, editorPaneHeight: 20 }),
+      );
+
+      await initStateRepeatable({ argv: [] });
+
+      assert.deepStrictEqual(
+        { calls, editorPaneId: getState().terminal.editorPaneId },
+        {
+          calls: [["resize-pane", "-t", "%4", "-y", "20"]],
+          editorPaneId: "%4",
+        },
+      );
+    });
+
+    it("closes the editor pane on reload when the height is switched off", async () => {
+      testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+
+      await initState({ argv: [] });
+      actions.terminal.setEditorPaneId("%4");
+      const calls = mockTmuxCalls([{}]);
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({ ...testConfig, suppressStartupDurations: true }),
+      );
+
+      await initStateRepeatable({ argv: [] });
+
+      assert.deepStrictEqual(
+        { calls, editorPaneId: getState().terminal.editorPaneId },
+        { calls: [["kill-pane", "-t", "%4"]], editorPaneId: null },
+      );
+    });
+
+    it("opens the editor full-screen after a reload closed the pane", async () => {
+      testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+
+      await initState({ argv: [] });
+      actions.terminal.setEditorPaneId("%4");
+      mockTmuxCalls([{}]);
+      const { spawned } = mockEditorSpawn();
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({ ...testConfig, suppressStartupDurations: true }),
+      );
+
+      await initStateRepeatable({ argv: [] });
+      actions.terminal.setRl(makeFakeRl({ line: "" }));
+      await spawnAndReadEditorContent();
+
+      assert.deepStrictEqual(spawned, ["vi '/tmp/lasso-editor-test-uuid.txt'"]);
+    });
+
+    it("warns once on reload when the height is on but lasso is not inside tmux", async () => {
+      testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+
+      await initState({ argv: [] });
+      const getWrites = mockStdoutWrites();
+      const calls = mockTmuxCalls([]);
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({
+          ...testConfig,
+          editorPaneHeight: 10,
+          suppressStartupDurations: true,
+        }),
+      );
+
+      await initStateRepeatable({ argv: [] });
+
+      assert.deepStrictEqual(
+        {
+          calls,
+          writes: getWrites(),
+          editorPaneId: getState().terminal.editorPaneId,
+        },
+        {
+          calls: [],
+          writes: [
+            `${YELLOW}▲ The editor pane is off because lasso is not running inside tmux${RESET}\n`,
+          ],
+          editorPaneId: null,
+        },
+      );
+    });
+
+    it("runs no tmux command and prints nothing on a reload with the pane off", async () => {
+      testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+
+      await initState({ argv: [] });
+      const getWrites = mockStdoutWrites();
+      const calls = mockTmuxCalls([]);
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({ ...testConfig, suppressStartupDurations: true }),
+      );
+
+      await initStateRepeatable({ argv: [] });
+
+      assert.deepStrictEqual(
+        { calls, writes: getWrites() },
+        { calls: [], writes: [] },
+      );
     });
 
     it("probes bat once at startup", async () => {
