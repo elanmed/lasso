@@ -314,9 +314,8 @@ export const slashCommandDescriptors = {
       await reload(reloadState);
       return null;
     },
-    onKeypress: async ({ rl, reloadState }) => {
-      await reload(reloadState);
-      redrawPendingQuestion(rl);
+    onKeypress: ({ rl }) => {
+      typeCommandIfQuestionPending(rl, "reload");
     },
   },
   initlocal: {

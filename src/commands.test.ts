@@ -4495,6 +4495,7 @@ editor input
         ["tokens", "t"],
         ["fork", "r"],
         ["id", "i"],
+        ["reload", "w"],
       ] as const) {
         it(`types /${command} into the prompt when its keymap matches`, () => {
           actions.config.setKeymaps({
@@ -5364,37 +5365,6 @@ log content
         await harness.flush();
         assert.deepStrictEqual(spawned, ["nano /tmp/lasso-test-uuid.txt"]);
         assert.deepStrictEqual(prompts, [true]);
-      });
-
-      it("opens config diffs in a pager when reload keymap matches and redraws the pending question prompt", async () => {
-        const prompts: boolean[] = [];
-        mock.method(harness.rl, "prompt", (arg: boolean) => {
-          prompts.push(arg);
-        });
-        testFs._files.set(
-          getGlobalConfigPath(),
-          JSON.stringify({
-            model: "gpt-4",
-            baseURL: "https://api.example.com",
-          }),
-        );
-        testProcessEnv._set("LASSO_PAGER", "cat __FILE__");
-        const { pagerCommands } = mockReloadDiffs({
-          global: "global diff\n",
-          local: "local diff\n",
-          applied: "applied diff\n",
-          context: "context diff\n",
-          skills: "skills diff\n",
-          commands: "commands diff\n",
-        });
-        actions.config.setKeymaps({
-          ...defaultConfig.keymaps,
-          reload: { name: "w", ctrl: true },
-        });
-        harness.emitKey({ name: "w", ctrl: true });
-        await harness.flush();
-        assert.deepStrictEqual(prompts, [true]);
-        assert.deepStrictEqual(pagerCommands, ["cat /tmp/lasso-test-uuid.txt"]);
       });
     });
 
