@@ -15,6 +15,7 @@ import {
   spawnAndReadEditorContent,
 } from "./commands.ts";
 import { actions, getState } from "./state.ts";
+import { armDing } from "./ding.ts";
 import { parseFrontMatter } from "./utils.ts";
 import { sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
@@ -55,6 +56,8 @@ import {
   RED,
   mockSetInterval,
   mockClearInterval,
+  mockSetTimeout,
+  fireTimeout,
   makeErrnoError,
   testProcessEnv,
   mockProcessExit,
@@ -2150,6 +2153,20 @@ describe("input", () => {
 
       assert.strictEqual(getState().abortControllers.executeUserInput, null);
       assert.strictEqual(getState().terminal.isExecutingUserInput, false);
+    });
+
+    it("cancels the pending ding when the shell command runs", async () => {
+      const { settle } = mockUserInputSpawn({ autoExit: false });
+      actions.config.setDingOnIdle(true);
+      const timeouts = mockSetTimeout();
+      armDing();
+
+      const execution = executeUserInput("! echo hello");
+      await fireTimeout(timeouts[0]);
+      settle({ failed: false });
+      await execution;
+
+      assert.strictEqual(timeouts[0]?.isCleared, true);
     });
 
     it("closes the stdin gate while the shell runs and opens it afterward", async () => {

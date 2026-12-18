@@ -1573,6 +1573,21 @@ describe("input commands", () => {
       );
     });
 
+    it("cancels the pending ding when the editor opens", async () => {
+      actions.config.setDingOnIdle(true);
+      const timeouts = mockSetTimeout();
+      const getWrites = mockStdoutWrites();
+      armDing();
+
+      await spawnAndReadEditorContent();
+      await fireTimeout(timeouts[0]);
+
+      assert.deepStrictEqual(
+        { isCleared: timeouts[0]?.isCleared, writes: getWrites() },
+        { isCleared: true, writes: [] },
+      );
+    });
+
     describe("with a pane id in state", () => {
       beforeEach(() => {
         actions.terminal.setEditorPaneId("%4");

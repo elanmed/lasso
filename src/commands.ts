@@ -719,6 +719,8 @@ export async function spawnAndReadEditorContent(opts?: {
   includeClipboardSuffix?: boolean;
   typedChar?: string;
 }) {
+  cancelDing();
+
   const includeClipboardSuffix = opts?.includeClipboardSuffix ?? false;
   const typedChar = opts?.typedChar ?? "";
 

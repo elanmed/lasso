@@ -67,6 +67,7 @@ import {
   isQuestionCancelledForMail,
   isQuestionCancelledForSigInt,
 } from "./commands.ts";
+import { cancelDing } from "./ding.ts";
 
 export const fencePrint = createFencePrint({
   sessionInfoSegments: [
@@ -665,6 +666,8 @@ async function resolveFailedQuestion({
 }
 
 export async function executeUserInput(rawInput: string) {
+  cancelDing();
+
   actions.terminal.setIsExecutingUserInput(true);
   const abortController = new AbortController();
   actions.abortControllers.setExecuteUserInput(abortController);
