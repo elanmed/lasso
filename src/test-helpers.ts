@@ -1069,6 +1069,12 @@ export function mockSetTimeout() {
   return timeouts;
 }
 
+export function fireTimeout(timeout: MockTimeout | undefined) {
+  assert(timeout !== undefined);
+  timeout();
+  return flushPromises();
+}
+
 export function mockClearInterval(callbacks: (() => void)[]) {
   mock.method(globalThis, "clearInterval", () => {
     callbacks.length = 0;

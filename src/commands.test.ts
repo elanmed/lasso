@@ -85,6 +85,7 @@ import {
   setupKeypressTests,
   makeFakeRlWithWrites,
   mockSetTimeout,
+  fireTimeout,
   delegateExeca,
   isInteractiveExecaCall,
   mockEditorInPane,
@@ -1097,6 +1098,37 @@ describe("openWithPager", () => {
         assert.deepStrictEqual(writes(), [
           `${RED}‼ Failed to write to a temp file. Error: write failed${RESET}\n`,
         ]);
+      });
+    });
+
+    describe("cancels the pending ding", () => {
+      it("cancels the pending ding before the pager is spawned and does not re-arm it on close", async () => {
+        actions.config.setDingOnIdle(true);
+        const timeouts = mockSetTimeout();
+        const getWrites = mockStdoutWrites();
+        const isClearedAtSpawn: boolean[] = [];
+        mockPagerSpawn({
+          onSpawn: () => {
+            isClearedAtSpawn.push(timeouts.every(({ isCleared }) => isCleared));
+          },
+        });
+        armDing();
+
+        await openWithPager({
+          initialContentStr: "content",
+          contentType: "markdown",
+          anchor: "start",
+        });
+        await fireTimeout(timeouts[0]);
+
+        assert.deepStrictEqual(
+          {
+            isClearedAtSpawn,
+            timeoutCount: timeouts.length,
+            writes: getWrites(),
+          },
+          { isClearedAtSpawn: [true], timeoutCount: 1, writes: [] },
+        );
       });
     });
   });

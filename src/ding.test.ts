@@ -3,21 +3,14 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { armDing, cancelDing } from "./ding.ts";
 import { actions } from "./state.ts";
 import {
-  flushPromises,
+  fireTimeout,
   mockExecaCalls,
   mockStdoutWrites,
   mockSetTimeout,
-  type MockTimeout,
   setupTestContext,
   RED,
   RESET,
 } from "./test-helpers.ts";
-
-function fireTimeout(timeout: MockTimeout | undefined) {
-  assert(timeout !== undefined);
-  timeout();
-  return flushPromises();
-}
 
 describe("armDing", () => {
   beforeEach(() => {

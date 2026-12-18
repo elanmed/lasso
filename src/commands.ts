@@ -597,6 +597,8 @@ export async function openWithPager({
       : `less ${shellQuote(tempFile)}`;
   })();
 
+  cancelDing();
+
   await wrapToOpenNonBlockingProcess(
     async () => {
       const pagerResult = await execaDeps.execa(pagerCommand, {

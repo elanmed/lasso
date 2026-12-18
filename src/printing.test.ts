@@ -48,11 +48,14 @@ import {
   mockExecaCalls,
   fakeExecaError,
   mockExecaSync,
+  mockSetTimeout,
+  fireTimeout,
 } from "./test-helpers.ts";
 import { processDeps, fsDeps } from "./deps.ts";
 import { getPrettyApiDuration } from "./app.ts";
 import { getPrettyContextWindowUsage } from "./tokens.ts";
 import { getPrettyTokenUsage } from "./usage.ts";
+import { armDing } from "./ding.ts";
 
 const fencePrint = createFencePrint({
   sessionInfoSegments: [
@@ -1390,6 +1393,23 @@ describe("printMailTurn", () => {
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}Mail turn:${RESET}\n`,
       "the answer\n\n",
+    ]);
+  });
+
+  it("leaves the pending ding armed because a mail turn prints without a pager", async () => {
+    actions.config.setDingOnIdle(true);
+    actions.content.setBatAvailable(false);
+    const getWrites = mockStdoutWrites();
+    const timeouts = mockSetTimeout();
+    armDing();
+
+    printMailTurn("the answer\n");
+    await fireTimeout(timeouts[0]);
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}Mail turn:${RESET}\n`,
+      "the answer\n\n",
+      "\u0007",
     ]);
   });
 
