@@ -43,6 +43,9 @@ function assertHelpExit(argv: string[]) {
   --suppressToolEditDiffs
   --editOnType
   --editorPaneHeight
+  --dingOnIdle
+  --dingCommand
+  --dingDelay
   --messageQueueDelimiter
   --reasoning
   --mcps
@@ -145,6 +148,18 @@ const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
   {
     argv: ["--editorPaneHeight", "10"],
     cliConfig: { editorPaneHeight: 10 },
+  },
+  {
+    argv: ["--dingOnIdle", "true"],
+    cliConfig: { dingOnIdle: true },
+  },
+  {
+    argv: ["--dingCommand", "afplay /System/Library/Sounds/Glass.aiff"],
+    cliConfig: { dingCommand: "afplay /System/Library/Sounds/Glass.aiff" },
+  },
+  {
+    argv: ["--dingDelay", "500"],
+    cliConfig: { dingDelay: 500 },
   },
   {
     argv: ["--messageQueueDelimiter", ";;"],

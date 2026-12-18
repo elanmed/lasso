@@ -1014,6 +1014,10 @@ export function mockFailingDatabase(message = "database is locked") {
   });
 }
 
+export function flushPromises() {
+  return new Promise<void>((resolve) => setImmediate(resolve));
+}
+
 export async function waitUntil(condition: () => boolean) {
   for (let attempt = 0; attempt < 1_000; attempt++) {
     if (condition()) return;
@@ -1031,17 +1035,38 @@ export function mockSetInterval() {
   return callbacks;
 }
 
+export type MockTimeout = (() => void) & {
+  delay: number;
+  isUnrefed: boolean;
+  isCleared: boolean;
+};
+
 export function mockSetTimeout() {
-  const callbacks: (() => void)[] = [];
-  mock.method(globalThis, "setTimeout", (cb: () => void) => {
-    callbacks.push(cb);
-    const handle: ReturnType<typeof setTimeout> = Object.assign(
-      {},
-      { unref: () => undefined },
-    ) as unknown as ReturnType<typeof setTimeout>;
-    return handle;
+  const timeouts: MockTimeout[] = [];
+  const handles = new Map<object, MockTimeout>();
+  mock.method(globalThis, "setTimeout", (cb: () => void, delay: number) => {
+    const timeout: MockTimeout = Object.assign(
+      () => {
+        if (timeout.isCleared) return;
+        cb();
+      },
+      { delay, isUnrefed: false, isCleared: false },
+    );
+    const handle = {
+      unref: () => {
+        timeout.isUnrefed = true;
+      },
+    };
+    handles.set(handle, timeout);
+    timeouts.push(timeout);
+    return handle as unknown as ReturnType<typeof setTimeout>;
   });
-  return callbacks;
+  mock.method(globalThis, "clearTimeout", (handle: object) => {
+    const timeout = handles.get(handle);
+    if (timeout === undefined) return;
+    timeout.isCleared = true;
+  });
+  return timeouts;
 }
 
 export function mockClearInterval(callbacks: (() => void)[]) {

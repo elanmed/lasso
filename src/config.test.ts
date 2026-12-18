@@ -305,6 +305,9 @@ describe("resolveConfig", () => {
         suppressToolEditDiffs: false,
         editOnType: false,
         editorPaneHeight: null,
+        dingOnIdle: false,
+        dingCommand: null,
+        dingDelay: 3000,
         messageQueueDelimiter: "..",
         reasoning: "high",
         mcps: { shared: { type: "stdio", command: "shared-mcp" } },
@@ -409,6 +412,9 @@ describe("resolveConfig", () => {
         suppressToolEditDiffs: false,
         editOnType: false,
         editorPaneHeight: null,
+        dingOnIdle: false,
+        dingCommand: null,
+        dingDelay: 3000,
         messageQueueDelimiter: "..",
         reasoning: "provider-default",
         mcps: {},
@@ -637,6 +643,21 @@ describe("resolveConfig", () => {
       name: "resolves editorPaneHeight through getOrDefault",
       globalConfig: { editorPaneHeight: 20 },
       expected: { editorPaneHeight: 20 },
+    },
+    {
+      name: "resolves dingOnIdle through getOrDefault",
+      localConfig: { dingOnIdle: true },
+      expected: { dingOnIdle: true },
+    },
+    {
+      name: "resolves dingCommand through getOrDefault",
+      globalConfig: { dingCommand: "afplay /System/Library/Sounds/Glass.aiff" },
+      expected: { dingCommand: "afplay /System/Library/Sounds/Glass.aiff" },
+    },
+    {
+      name: "resolves dingDelay through getOrDefault",
+      cliConfig: { dingDelay: 500 },
+      expected: { dingDelay: 500 },
     },
     {
       name: "resolves messageQueueDelimiter through getOrDefault",
@@ -1015,6 +1036,24 @@ describe("config", () => {
         await assertMessageQueueDelimiterRejected(" ..");
       });
 
+      testInvalidConfigCases([
+        {
+          name: "rejects a negative dingDelay",
+          config: { dingDelay: -1 },
+          message: /expected number to be >=0/,
+        },
+        {
+          name: "rejects a fractional dingDelay",
+          config: { dingDelay: 1.5 },
+          message: /Invalid input/,
+        },
+        {
+          name: "rejects an empty dingCommand",
+          config: { dingCommand: "" },
+          message: /expected string to have >=1 characters/,
+        },
+      ]);
+
       it("drops the rest of a settings file whose messageQueueDelimiter is invalid", async () => {
         testFs._files.set(
           getGlobalConfigPath(),
@@ -1173,6 +1212,11 @@ describe("config", () => {
         {
           name: "rejects non-boolean suppressConfigWarnings",
           config: { suppressConfigWarnings: "yes" },
+          message: /Invalid input: expected boolean/,
+        },
+        {
+          name: "rejects non-boolean dingOnIdle",
+          config: { dingOnIdle: "yes" },
           message: /Invalid input: expected boolean/,
         },
       ]);
@@ -1469,6 +1513,21 @@ describe("config", () => {
         key: "editorPaneHeight",
         argv: ["--editorPaneHeight", "10"],
         expected: 10,
+      },
+      {
+        key: "dingOnIdle",
+        argv: ["--dingOnIdle", "true"],
+        expected: true,
+      },
+      {
+        key: "dingCommand",
+        argv: ["--dingCommand", "afplay /System/Library/Sounds/Glass.aiff"],
+        expected: "afplay /System/Library/Sounds/Glass.aiff",
+      },
+      {
+        key: "dingDelay",
+        argv: ["--dingDelay", "500"],
+        expected: 500,
       },
       {
         key: "messageQueueDelimiter",

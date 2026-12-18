@@ -104,6 +104,65 @@ describe("config-types", () => {
     });
   });
 
+  describe("dingDelay", () => {
+    const schema = ConfigSchema.shape.dingDelay;
+
+    it("accepts a zero delay", () => {
+      assert.deepStrictEqual(schema.safeParse(0).data, 0);
+    });
+
+    it("rejects a negative delay", () => {
+      assert.strictEqual(schema.safeParse(-1).success, false);
+    });
+
+    it("rejects a fractional delay", () => {
+      assert.strictEqual(schema.safeParse(1.5).success, false);
+    });
+
+    it("defaults to three seconds", () => {
+      assert.strictEqual(defaultConfig.dingDelay, 3000);
+    });
+  });
+
+  describe("dingCommand", () => {
+    const schema = ConfigSchema.shape.dingCommand;
+
+    it("accepts a command", () => {
+      assert.deepStrictEqual(
+        schema.safeParse("afplay /System/Library/Sounds/Glass.aiff").data,
+        "afplay /System/Library/Sounds/Glass.aiff",
+      );
+    });
+
+    it("accepts null", () => {
+      assert.deepStrictEqual(schema.safeParse(null).data, null);
+    });
+
+    it("rejects an empty command", () => {
+      assert.strictEqual(schema.safeParse("").success, false);
+    });
+
+    it("defaults to null", () => {
+      assert.strictEqual(defaultConfig.dingCommand, null);
+    });
+  });
+
+  describe("dingOnIdle", () => {
+    const schema = ConfigSchema.shape.dingOnIdle;
+
+    it("accepts a boolean", () => {
+      assert.deepStrictEqual(schema.safeParse(false).data, false);
+    });
+
+    it("rejects a non-boolean", () => {
+      assert.strictEqual(schema.safeParse("yes").success, false);
+    });
+
+    it("defaults to off", () => {
+      assert.strictEqual(defaultConfig.dingOnIdle, false);
+    });
+  });
+
   describe("messageQueueDelimiter", () => {
     const schema = ConfigSchema.shape.messageQueueDelimiter;
 

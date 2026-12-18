@@ -250,6 +250,9 @@ const createInitialState = (): State => ({
     suppressToolEditDiffs: defaultConfig.suppressToolEditDiffs,
     editOnType: defaultConfig.editOnType,
     editorPaneHeight: defaultConfig.editorPaneHeight,
+    dingOnIdle: defaultConfig.dingOnIdle,
+    dingCommand: defaultConfig.dingCommand,
+    dingDelay: defaultConfig.dingDelay,
     messageQueueDelimiter: defaultConfig.messageQueueDelimiter,
     reasoning: defaultConfig.reasoning,
     mcps: structuredClone(defaultConfig.mcps),
@@ -577,6 +580,15 @@ export const actions = {
     },
     setEditorPaneHeight(editorPaneHeight: number | null) {
       state.config.editorPaneHeight = editorPaneHeight;
+    },
+    setDingOnIdle(dingOnIdle: boolean) {
+      state.config.dingOnIdle = dingOnIdle;
+    },
+    setDingCommand(dingCommand: string | null) {
+      state.config.dingCommand = dingCommand;
+    },
+    setDingDelay(dingDelay: number) {
+      state.config.dingDelay = dingDelay;
     },
     setReasoning(reasoning: Reasoning) {
       state.config.reasoning = reasoning;

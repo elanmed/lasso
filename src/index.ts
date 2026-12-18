@@ -21,6 +21,7 @@ import { getCliOptionsOrExit } from "./cli.ts";
 import { processDeps } from "./deps.ts";
 import { runHeadlessAndExit } from "./headless.ts";
 import { exit } from "./exit.ts";
+import { armDing, cancelDing } from "./ding.ts";
 
 async function runInteractive() {
   actions.terminal.setIsInitializing(true);
@@ -52,9 +53,11 @@ async function runInteractive() {
       continue;
     }
 
+    cancelDing();
     const text = await runTurn(
       nextInput.type === "input" ? nextInput.value : null,
     );
+    armDing();
     if (text === null) continue;
 
     if (nextInput.type === "wake") {

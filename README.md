@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~11,400 lines of source code, ~27,100 lines of tests
+- **Minimal**: ~11,400 lines of source code, ~27,400 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -95,6 +95,9 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `suppressToolEditDiffs`     | `boolean`                                                                            | `false`                         | Suppress file-change diffs from tool editing files                         | Overwrite      |
 | `editOnType`                | `boolean`                                                                            | `false`                         | Open the editor on any printable keypress at the prompt                    | Overwrite      |
 | `editorPaneHeight`          | `number`                                                                             | `null`                          | Rows of a blank editor pane below lasso, only inside tmux                  | Overwrite      |
+| `dingOnIdle`                | `boolean`                                                                            | `false`                         | Sound the idle ding when a turn ends while nobody types                   | Overwrite      |
+| `dingCommand`               | `string`                                                                             | `null`                          | Command that sounds the idle ding instead of the terminal bell            | Overwrite      |
+| `dingDelay`                 | `number`                                                                             | `3000`                          | Milliseconds after a turn ends before the idle ding sounds                | Overwrite      |
 | `asciiOnly`                 | `boolean`                                                                            | `false`                         | Replace unicode characters with ASCII equivalents                          | Overwrite      |
 | `messageQueueDelimiter`     | `string`                                                                             | `..`                            | Delimiter line separating multiple messages in the editor input            | Overwrite      |
 | `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`              | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
@@ -148,6 +151,9 @@ suppressStartupDurations: false # default
 suppressToolEditDiffs: false # default
 editOnType: false # default
 editorPaneHeight: null # default; the pane only exists inside tmux
+dingOnIdle: false # default
+dingCommand: null # default; the terminal bell when null
+dingDelay: 3000 # default
 asciiOnly: false # default
 messageQueueDelimiter: ".." # default
 reasoning: "provider-default" # default

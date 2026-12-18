@@ -132,6 +132,12 @@ const EditOnTypeSchema = z.boolean();
 
 const EditorPaneHeightSchema = z.number().int().min(1).nullable();
 
+const DingOnIdleSchema = z.boolean();
+
+const DingCommandSchema = z.string().min(1).nullable();
+
+const DingDelaySchema = z.number().int().min(0);
+
 const AsciiOnlySchema = z.boolean();
 
 const SuppressStartupDurationsSchema = z.boolean();
@@ -213,6 +219,9 @@ export const ConfigSchema = z.strictObject({
   suppressToolEditDiffs: SuppressToolEditDiffsSchema.optional(),
   editOnType: EditOnTypeSchema.optional(),
   editorPaneHeight: EditorPaneHeightSchema.optional(),
+  dingOnIdle: DingOnIdleSchema.optional(),
+  dingCommand: DingCommandSchema.optional(),
+  dingDelay: DingDelaySchema.optional(),
   messageQueueDelimiter: MessageQueueDelimiterSchema.optional(),
   reasoning: ReasoningSchema.optional(),
   mcps: McpsSchema.optional(),
@@ -248,6 +257,9 @@ export const DefaultedConfigSchema = z.strictObject({
   suppressToolEditDiffs: SuppressToolEditDiffsSchema,
   editOnType: EditOnTypeSchema,
   editorPaneHeight: EditorPaneHeightSchema,
+  dingOnIdle: DingOnIdleSchema,
+  dingCommand: DingCommandSchema,
+  dingDelay: DingDelaySchema,
   messageQueueDelimiter: MessageQueueDelimiterSchema,
   reasoning: ReasoningSchema,
   mcps: DefaultedMcpsSchema,
@@ -296,6 +308,9 @@ export const defaultConfig: DefaultedConfig = {
   suppressToolEditDiffs: false,
   editOnType: false,
   editorPaneHeight: null,
+  dingOnIdle: false,
+  dingCommand: null,
+  dingDelay: 3000,
   messageQueueDelimiter: "..",
   reasoning: "provider-default",
   mcps: {},

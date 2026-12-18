@@ -38,6 +38,7 @@ import {
   type NextInput,
 } from "./app.ts";
 import {
+  flushPromises,
   setupTestContext,
   testFs,
   mockStdoutWrites,
@@ -78,10 +79,6 @@ function addSavedSessionRows(sessionId: string, startedAt: number) {
     messages: [],
     transcript: [],
   });
-}
-
-function flushPromises() {
-  return new Promise<void>((resolve) => setImmediate(resolve));
 }
 
 function getTestRl() {
