@@ -302,7 +302,7 @@ export async function initStateRepeatable({ argv }: { argv: string[] }) {
 
   const startTime = startInitializingLoadingState();
 
-  await Promise.all([initMcpState(), initStateFromFs()]);
+  await Promise.all([initMcpState(), initStateFromFs(), initBatAvailable()]);
 
   finishInitializingLoadingState(startTime);
 }

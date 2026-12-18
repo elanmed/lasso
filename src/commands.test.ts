@@ -92,6 +92,7 @@ import {
   mockFailingDatabase,
   waitUntil,
   mockProcessKill,
+  getBatState,
 } from "./test-helpers.ts";
 import { reportProcessExit, sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
@@ -258,6 +259,28 @@ function mockRecording({
   return { spawnCalls, killSignals };
 }
 
+function mockBatProbes(probes: ({ stdout: string } | { error: Error })[]) {
+  const queue = [...probes];
+  const delegate = delegateExeca();
+  mock.method(execaDeps, "execa", ((
+    file: string,
+    args?: unknown,
+    options?: unknown,
+  ) => {
+    if (file !== "bat") return delegate(file, args, options);
+    const probe = queue.shift();
+    if (probe === undefined) {
+      return fakeExecaSubprocess({
+        error: new Error("Unexpected bat probe"),
+      });
+    }
+    if ("error" in probe) return fakeExecaSubprocess({ error: probe.error });
+    return fakeExecaSubprocess({
+      result: { stdout: probe.stdout, stderr: "", exitCode: 0 },
+    });
+  }) as never);
+}
+
 function mockReloadDiffs(
   diffs: Record<string, string>,
   opts: {
@@ -281,7 +304,12 @@ function mockReloadDiffs(
       pagerCommands.push(file);
       return fakeExecaSubprocess({ result: { failed: false } });
     }
-    const prefix = /lasso-(\w+)-before-/.exec(file)?.[1] ?? "";
+    const prefix = /lasso-(\w+)-before-/.exec(file)?.[1];
+    if (prefix === undefined) {
+      return fakeExecaSubprocess({
+        result: { stdout: "", stderr: "", exitCode: 0 },
+      });
+    }
     opts.onDiff?.(prefix);
     if (opts.error !== undefined) {
       return fakeExecaSubprocess({ result: opts.error });
@@ -6429,6 +6457,71 @@ commands diff
           "\n",
           `${YELLOW}▲ Warnings:${RESET}\n`,
           `${YELLOW}- A default context window of 128,000 tokens is used because there is no \`contextWindowPerModel\` entry for the current model \`__MISSING__\`${RESET}\n`,
+          "\n",
+          `${YELLOW}Suppress these warnings via the \`suppressConfigWarnings\` config option${RESET}\n`,
+          "\n",
+        ]);
+      });
+
+      it("re-probes bat on reload, dropping the warning once bat appears and raising it when it vanishes", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            model: "gpt-4",
+            baseURL: "https://api.example.com",
+            contextWindowPerModel: { "gpt-4": 100_000 },
+          }),
+        );
+        mockExecaCalls([{ error: new Error("bat: command not found") }]);
+        await initState({ argv: [] });
+        assert.deepStrictEqual(getBatState(), {
+          batAvailable: false,
+          configWarningMessages: [
+            "`bat` is not available; consider installing it to properly render markdown responses",
+          ],
+        });
+
+        mockReloadDiffs({});
+        mockBatProbes([
+          { stdout: "bat 0.24.0\n" },
+          { error: new Error("bat: command not found") },
+        ]);
+        await resolveSlashCommand("/reload");
+        assert.deepStrictEqual(getBatState(), {
+          batAvailable: true,
+          configWarningMessages: [],
+        });
+
+        await resolveSlashCommand("/reload");
+        assert.deepStrictEqual(getBatState(), {
+          batAvailable: false,
+          configWarningMessages: [
+            "`bat` is not available; consider installing it to properly render markdown responses",
+          ],
+        });
+      });
+
+      it("prints the missing bat warning on a reload that produces no diff", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            model: "gpt-4",
+            baseURL: "https://api.example.com",
+            contextWindowPerModel: { "gpt-4": 100_000 },
+          }),
+        );
+        mockReloadDiffs({});
+        mockBatProbes([{ error: new Error("bat: command not found") }]);
+        const writes = mockStdoutWrites();
+
+        await resolveSlashCommand("/reload");
+
+        assert.deepStrictEqual(writes(), [
+          `${GREEN}Initialized in 0.0ms${RESET}\n`,
+          `${PURPLE}⚗ No diff from reload${RESET}\n`,
+          "\n",
+          `${YELLOW}▲ Warnings:${RESET}\n`,
+          `${YELLOW}- \`bat\` is not available; consider installing it to properly render markdown responses${RESET}\n`,
           "\n",
           `${YELLOW}Suppress these warnings via the \`suppressConfigWarnings\` config option${RESET}\n`,
           "\n",

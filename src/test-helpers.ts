@@ -772,6 +772,13 @@ export function getParentMailBodies(parentSessionId: string) {
   return listNewMail(parentSessionId)?.map((item) => item.body);
 }
 
+export function getBatState() {
+  return {
+    batAvailable: getState().content.batAvailable,
+    configWarningMessages: getState().content.configWarningMessages,
+  };
+}
+
 export function makeBashWriteCall(filePaths: string[], toolCallId = "call-1") {
   return {
     toolName: "bash",

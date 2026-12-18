@@ -63,6 +63,7 @@ import {
   mockTmuxCalls,
   fakeExecaError,
   fakeExecaSubprocess,
+  getBatState,
   mockExecaCalls,
   setupKeypressTests,
   mockStdinPauseResume,
@@ -1773,6 +1774,46 @@ describe("config", () => {
       await initStateRepeatable({ argv: [] });
 
       assert.strictEqual(getToolsContentStr(), stringifyTools());
+    });
+
+    it("re-probes bat on reload, turning availability off and warning when bat disappears", async () => {
+      testFs._files.set(
+        getGlobalConfigPath(),
+        JSON.stringify({
+          model: "gpt-4",
+          baseURL: "https://api.example.com",
+          contextWindowPerModel: { "gpt-4": 100_000 },
+        }),
+      );
+      mockExecaCalls([
+        { stdout: "bat 0.24.0\n" },
+        { error: new Error("bat: command not found") },
+      ]);
+
+      await initState({ argv: [] });
+      assert.strictEqual(getState().content.batAvailable, true);
+
+      await initStateRepeatable({ argv: [] });
+
+      assert.deepStrictEqual(getBatState(), {
+        batAvailable: false,
+        configWarningMessages: [
+          "`bat` is not available; consider installing it to properly render markdown responses",
+        ],
+      });
+    });
+
+    it("probes bat once at startup", async () => {
+      testFs._files.set(getGlobalConfigPath(), JSON.stringify(testConfig));
+      const commands: string[] = [];
+      mockExecaCalls([{ stdout: "bat 0.24.0\n" }], commands);
+
+      await initState({ argv: [] });
+
+      assert.deepStrictEqual(
+        commands.filter((command) => command === "bat --version"),
+        ["bat --version"],
+      );
     });
 
     describe("startup loading state", () => {
