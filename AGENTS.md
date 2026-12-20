@@ -31,6 +31,7 @@ The README states approximate source and test line counts. Run `./agent-pnpm-run
 
 ## Guidelines
 
+- The repo is pre-1.0: change names and shapes outright — take no compatibility shims or aliases
 - After every turn, look for test helpers that more than one test file uses and extract them into test-helpers.ts; a helper only one test file uses belongs in that file, not in test-helpers.ts
 - Don't add comments unless explicitly told
 - When you would create a new file to break a cyclic import chain, first check whether an existing small/leaf module fits, even if the name is a stretch. Only create a new file if no reasonable existing module works

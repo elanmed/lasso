@@ -102,7 +102,7 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `messageQueueDelimiter`     | `string`                                                                             | `..`                            | Delimiter line separating multiple messages in the editor input            | Overwrite      |
 | `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`              | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
 | `mcps`                      | `object`                                                                             | `{}`                            | Named MCP servers                                                          | Extend         |
-| `usageLimit`                | `object`                                                                             | `undefined`                     | Dollar limit and tracking window                                           | Overwrite      |
+| `spend`                     | `object`                                                                             | `undefined`                     | Rolling window of spend, with an optional dollar limit                     | Overwrite      |
 
 ### Example settings.yaml
 
@@ -162,9 +162,9 @@ mcps:
     type: stdio
     command: /usr/local/bin/mcp-server
     args: [--verbose]
-usageLimit:
-  duration: "5h"
-  dollarAmount: 10
+spend:
+  window: "5h"
+  dollarLimit: 10
 ```
 
 ### Local Overwrite vs Extend
@@ -211,16 +211,18 @@ The `mcps` option maps server names to MCP server configurations:
 | `sse`     | `url`           | `protocolVersion`, `headers` |
 | `stdio`   | `command`       | `args`                       |
 
-### Usage Limits
+### Spend
 
-When `usageLimit` is set, the agent tracks the running dollar cost of usage within the configured time window:
+When `spend` is set, the agent tracks the running dollar cost of usage within the configured time window:
 
-| Field          | Type     | Default  | Description                                    |
-| -------------- | -------- | -------- | ---------------------------------------------- |
-| `duration`     | `string` | required | Time window, e.g. `"5h"` (`[number][s,m,h,d]`) |
-| `dollarAmount` | `number` | required | Maximum dollar spend in the window             |
+| Field         | Type     | Default  | Description                                    |
+| ------------- | -------- | -------- | ---------------------------------------------- |
+| `window`      | `string` | required | Time window, e.g. `"5h"` (`[number][s,m,h,d]`) |
+| `dollarLimit` | `number` | optional | Maximum dollar spend in the window             |
 
-Previous usages are read from the `usage` table in `$XDG_STATE_HOME/lasso/lasso.db` whenever the window is checked, and entries older than `duration` are deleted.
+With `dollarLimit` set, the status line shows `$12.34 of $100 limit` and `/usage` shows `- 12h window: $12.34 of $100 limit`; without it the spend alone is shown in the window: `$12.34 in 12h` on the status line and `- 12h window: $12.34` in `/usage`.
+
+Previous usages are read from the `usage` table in `$XDG_STATE_HOME/lasso/lasso.db` whenever the window is checked, and entries older than `window` are deleted.
 
 ### Keymaps
 

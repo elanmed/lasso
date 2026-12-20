@@ -135,7 +135,16 @@ _Avoid_: Wake turn, mail wake
 A **Mail** letter the **Harness** sends to a **Subagent**'s parent **Session** on each **Turn** step that changed files, and on the end of a **Turn**; the child's **Agent** never writes one, and neither does a session with no parent.
 _Avoid_: Status update, ack
 
-**Usage limits**
+## Spend
 
-**Usage limit**:
-A configured dollar cap over a rolling time window, calculated from token usage and per-model pricing; usage from concurrent sessions contributes to the same total.
+**Spend**:
+Dollars calculated from token usage and per-model pricing; sessions running at the same time contribute to the same total.
+_Avoid_: Usage, cost
+
+**Spend window**:
+A configured rolling duration over which **Spend** is totalled and shown.
+_Avoid_: Duration, limit window
+
+**Dollar limit**:
+An optional configured cap on the **Spend** in a **Spend window**.
+_Avoid_: Usage limit, budget
