@@ -33,25 +33,25 @@ export interface ModelUsage {
   date: number;
 }
 
-export const UsageLimitSchema = z.strictObject({
-  duration: z.string().refine(
-    (duration) => {
-      if (duration.length < 2) return false;
-      const suffix = duration.slice(-1);
+export const SpendTrackingSchema = z.strictObject({
+  window: z.string().refine(
+    (window) => {
+      if (window.length < 2) return false;
+      const suffix = window.slice(-1);
       if (!["s", "m", "h", "d"].includes(suffix)) return false;
-      const prefix = duration.slice(0, -1);
+      const prefix = window.slice(0, -1);
       if (Number.isNaN(Number(prefix))) return false;
       if (Number(prefix) < 0) return false;
       return true;
     },
     {
-      message: "usageLimit.duration must be of the format '[>= 0][s,m,h,d]'",
+      message: "spendTracking.window must be of the format '[>= 0][s,m,h,d]'",
     },
   ),
-  dollarAmount: z.number(),
+  dollarLimit: z.number(),
 });
 
-export type UsageLimit = z.infer<typeof UsageLimitSchema>;
+export type SpendTracking = z.infer<typeof SpendTrackingSchema>;
 
 const SdkProviderSchema = z.enum([
   "anthropic",
@@ -225,7 +225,7 @@ export const ConfigSchema = z.strictObject({
   messageQueueDelimiter: MessageQueueDelimiterSchema.optional(),
   reasoning: ReasoningSchema.optional(),
   mcps: McpsSchema.optional(),
-  usageLimit: UsageLimitSchema.optional(),
+  spendTracking: SpendTrackingSchema.optional(),
 });
 
 export type Config = z.infer<typeof ConfigSchema>;
@@ -263,7 +263,7 @@ export const DefaultedConfigSchema = z.strictObject({
   messageQueueDelimiter: MessageQueueDelimiterSchema,
   reasoning: ReasoningSchema,
   mcps: DefaultedMcpsSchema,
-  usageLimit: UsageLimitSchema.optional(),
+  spendTracking: SpendTrackingSchema.optional(),
 });
 
 export type DefaultedConfig = z.infer<typeof DefaultedConfigSchema>;
@@ -314,7 +314,7 @@ export const defaultConfig: DefaultedConfig = {
   messageQueueDelimiter: "..",
   reasoning: "provider-default",
   mcps: {},
-  usageLimit: undefined,
+  spendTracking: undefined,
 };
 
 export const ModelSummarySchema = z.strictObject({

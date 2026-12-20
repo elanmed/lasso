@@ -699,7 +699,7 @@ export const SubagentConfigSchema = ConfigSchema.pick({
   contextWindowPerModel: true,
   pricingPerModel: true,
   customSkillDirs: true,
-  usageLimit: true,
+  spendTracking: true,
 }).extend({ model: subagentModelSchema });
 
 export type SubagentConfig = z.infer<typeof SubagentConfigSchema>;

@@ -102,7 +102,7 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `messageQueueDelimiter`     | `string`                                                                             | `..`                            | Delimiter line separating multiple messages in the editor input            | Overwrite      |
 | `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`              | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
 | `mcps`                      | `object`                                                                             | `{}`                            | Named MCP servers                                                          | Extend         |
-| `spend`                     | `object`                                                                             | `undefined`                     | Rolling window of spend, with an optional dollar limit                     | Overwrite      |
+| `spendTracking`              | `object`                                                                             | `undefined`                     | Rolling window of spend, with an optional dollar limit                     | Overwrite      |
 
 ### Example settings.yaml
 
@@ -162,7 +162,7 @@ mcps:
     type: stdio
     command: /usr/local/bin/mcp-server
     args: [--verbose]
-spend:
+spendTracking:
   window: "5h"
   dollarLimit: 10
 ```
@@ -211,9 +211,9 @@ The `mcps` option maps server names to MCP server configurations:
 | `sse`     | `url`           | `protocolVersion`, `headers` |
 | `stdio`   | `command`       | `args`                       |
 
-### Spend
+### Spend tracking
 
-When `spend` is set, the agent tracks the running dollar cost of usage within the configured time window:
+When `spendTracking` is set, the agent tracks the running dollar cost of usage within the configured time window:
 
 | Field         | Type     | Default  | Description                                    |
 | ------------- | -------- | -------- | ---------------------------------------------- |

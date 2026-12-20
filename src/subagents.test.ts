@@ -96,6 +96,19 @@ describe("subagents", () => {
         );
       });
 
+      it("passes a spend tracking entry as a --spendTracking flag", () => {
+        assert.strictEqual(
+          buildSubagentCommand({
+            config: {
+              model: "test-model",
+              spendTracking: { window: "60m", dollarLimit: 10 },
+            },
+            readOnly: false,
+          }),
+          "'/usr/local/bin/node' '/repo/src/index.ts' --mode listen --model 'test-model' --spendTracking 'window: 60m\ndollarLimit: 10'",
+        );
+      });
+
       it("keeps the command shape when the config is empty", () => {
         assert.strictEqual(
           buildSubagentCommand({ config: {}, readOnly: false }),

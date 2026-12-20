@@ -1,4 +1,4 @@
-# `spend` with no `dollarLimit` shows spend in the window
+# `spendTracking` with no `dollarLimit` shows spend in the window
 
 Type: task
 Status: ready-for-agent
@@ -14,11 +14,11 @@ A **Spend window** with no **Dollar limit** is valid and reports the spend insid
 - With `dollarLimit`, both display surfaces are the ticket 01 forms.
 - Without `dollarLimit`, the status line appends `, $Y in <window>` using the config's window string verbatim (`12h`, `60m`), and `/usage` prints `- <window> window: $Y`, with the `of $Z limit` clause dropped.
 - The rolling window still totals and deletes old entries when there is no `dollarLimit`; the limit only ever changes the wording.
-- `isSpendDisabled` is true only when `spend` is unset or the current model has no pricing.
+- `isSpendTrackingDisabled` is true only when `spendTracking` is unset or the current model has no pricing.
 
 ## Acceptance criteria
 
-- `spend: { window: "12h" }` validates, and a `spend` with no `window` still fails.
+- `spendTracking: { window: "12h" }` validates, and a `spendTracking` with no `window` still fails.
 - With no `dollarLimit`, the status line reads `$2.10 in session, $12.34 in 12h` and `/usage` reads `- 12h window: $12.34`.
 - With `dollarLimit`, the status line reads `$2.10 in session, $12.34 of $100 limit` and `/usage` reads `- 12h window: $12.34 of $100 limit`.
 - Usage from concurrent sessions sums into the cap-less window, and entries older than the window are excluded.

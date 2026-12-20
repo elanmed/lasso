@@ -568,7 +568,7 @@ describe("turn", () => {
             },
           ],
         });
-        assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {});
+        assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {});
         assert.deepStrictEqual(getState().conversation.summaries, []);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "user", content: "hello" },

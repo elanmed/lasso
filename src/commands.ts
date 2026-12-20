@@ -47,7 +47,8 @@ import {
 import {
   getUsageMoneyForModel,
   sumUsageTokens,
-  isUsageLimitDisabled,
+  getSpendWindowCost,
+  isSpendTrackingDisabled,
 } from "./usage.ts";
 import {
   truncateExactLine,
@@ -965,10 +966,7 @@ export function printUsage() {
   const tokenUsageForSession = sumUsageTokens(
     getState().usage.modelUsageForSession[model] ?? [],
   );
-  const tokenUsageForLimitWindow = sumUsageTokens(
-    getState().usage.modelUsageForLimitWindow[model] ?? [],
-  );
-  const { usageLimit } = getState().config;
+  const { spendTracking } = getState().config;
 
   const usedInSession = (() => {
     const tokensInSession = `${(tokenUsageForSession.inputTokens + tokenUsageForSession.outputTokens).toLocaleString()} tokens`;
@@ -983,16 +981,11 @@ export function printUsage() {
     print.info("Usage:");
     print.plain(`- Session: ${usedInSession}`);
 
-    if (!isUsageLimitDisabled()) {
-      assertAtBuildtime(usageLimit !== undefined);
+    if (!isSpendTrackingDisabled()) {
+      assertAtBuildtime(spendTracking !== undefined);
       assertAtBuildtime(pricing !== undefined);
-      const costForLimitWindow = getUsageMoneyForModel(
-        tokenUsageForLimitWindow,
-        pricing,
-      );
-
       print.plain(
-        `- ${usageLimit.duration} window: $${getPrettyMoney(costForLimitWindow)} of $${getPrettyMoney(usageLimit.dollarAmount)} limit`,
+        `- ${spendTracking.window} window: $${getPrettyMoney(getSpendWindowCost(pricing))} of $${getPrettyMoney(spendTracking.dollarLimit)} limit`,
       );
     }
   });

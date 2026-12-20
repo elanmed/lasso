@@ -44,7 +44,7 @@ describe("state", () => {
         charLength: 0,
       });
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
-      assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {});
+      assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {});
       assert.strictEqual(getState().usage.apiStartTime, null);
       assert.strictEqual(getState().usage.apiEndTime, null);
       assert.deepStrictEqual(getState().content.contextEntries, []);
@@ -108,7 +108,7 @@ describe("state", () => {
         messageQueueDelimiter: defaultConfig.messageQueueDelimiter,
         reasoning: defaultConfig.reasoning,
         mcps: structuredClone(defaultConfig.mcps),
-        usageLimit: undefined,
+        spendTracking: undefined,
       });
       assert.deepStrictEqual(getState().mcp.clients, {});
       assert.deepStrictEqual(getState().mcp.toolSets, {});
@@ -172,7 +172,7 @@ describe("state", () => {
       actions.config.setKeymaps({ edit: { name: "e", ctrl: true } });
       actions.config.setCustomSlashCommandDirs(["/commands"]);
       actions.config.setCustomSkillDirs(["/skills"]);
-      actions.usage.setModelUsageForLimitWindow({ "claude-haiku-4-5": [] });
+      actions.usage.setModelUsageForSpendWindow({ "claude-haiku-4-5": [] });
       actions.usage.setModelUsageForSession({ "gpt-4": [] });
       const rl = makeFakeRl({ question: () => Promise.resolve("") });
       actions.terminal.setRl(rl);
@@ -959,22 +959,22 @@ hello`,
     });
   });
 
-  describe("usage limits", () => {
-    it("set-usage-limit", () => {
-      assert.strictEqual(getState().config.usageLimit, undefined);
-      actions.config.setUsageLimit({ duration: "60m", dollarAmount: 5 });
-      assert.deepStrictEqual(getState().config.usageLimit, {
-        duration: "60m",
-        dollarAmount: 5,
+  describe("spend tracking", () => {
+    it("set-spend-tracking", () => {
+      assert.strictEqual(getState().config.spendTracking, undefined);
+      actions.config.setSpendTracking({ window: "60m", dollarLimit: 5 });
+      assert.deepStrictEqual(getState().config.spendTracking, {
+        window: "60m",
+        dollarLimit: 5,
       });
-      actions.config.setUsageLimit(undefined);
-      assert.strictEqual(getState().config.usageLimit, undefined);
+      actions.config.setSpendTracking(undefined);
+      assert.strictEqual(getState().config.spendTracking, undefined);
     });
 
-    it("set-model-usage-for-limit-window", () => {
-      assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {});
+    it("set-model-usage-for-spend-window", () => {
+      assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {});
 
-      actions.usage.setModelUsageForLimitWindow({
+      actions.usage.setModelUsageForSpendWindow({
         "gpt-4": [
           {
             inputTokens: 10,
@@ -986,7 +986,7 @@ hello`,
         ],
       });
 
-      assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {
+      assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {
         "gpt-4": [
           {
             inputTokens: 10,

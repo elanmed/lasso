@@ -13,7 +13,7 @@ import {
   type SdkProvider,
   type ToolEditDiff,
   type TranscriptEntry,
-  type UsageLimit,
+  type SpendTracking,
 } from "./schemas.ts";
 import { isExisty, tryCatchAsync } from "./utils.ts";
 import { assertAtRuntime } from "./asserts.ts";
@@ -79,7 +79,7 @@ export interface RequestInputTokens {
 interface UsageState {
   requestInputTokens: RequestInputTokens;
   modelUsageForSession: Record<string, ModelUsage[]>;
-  modelUsageForLimitWindow: Record<string, ModelUsage[]>;
+  modelUsageForSpendWindow: Record<string, ModelUsage[]>;
   apiStartTime: bigint | null;
   apiEndTime: bigint | null;
 }
@@ -183,7 +183,7 @@ const createInitialState = (): State => ({
       stale: true,
       charLength: 0,
     },
-    modelUsageForLimitWindow: {},
+    modelUsageForSpendWindow: {},
     modelUsageForSession: {},
     apiStartTime: null,
     apiEndTime: null,
@@ -256,7 +256,7 @@ const createInitialState = (): State => ({
     messageQueueDelimiter: defaultConfig.messageQueueDelimiter,
     reasoning: defaultConfig.reasoning,
     mcps: structuredClone(defaultConfig.mcps),
-    usageLimit: undefined,
+    spendTracking: undefined,
   },
   mcp: {
     clients: {},
@@ -344,10 +344,10 @@ export const actions = {
     setRequestInputTokensCharLength(charLength: number) {
       state.usage.requestInputTokens.charLength = charLength;
     },
-    setModelUsageForLimitWindow(
-      modelUsageForLimitWindow: Record<string, ModelUsage[]>,
+    setModelUsageForSpendWindow(
+      modelUsageForSpendWindow: Record<string, ModelUsage[]>,
     ) {
-      state.usage.modelUsageForLimitWindow = modelUsageForLimitWindow;
+      state.usage.modelUsageForSpendWindow = modelUsageForSpendWindow;
     },
     setModelUsageForSession(
       modelUsageForSession: Record<string, ModelUsage[]>,
@@ -596,8 +596,8 @@ export const actions = {
     setMcps(mcps: Record<string, Mcp>) {
       state.config.mcps = mcps;
     },
-    setUsageLimit(usageLimit: UsageLimit | undefined) {
-      state.config.usageLimit = usageLimit;
+    setSpendTracking(spendTracking: SpendTracking | undefined) {
+      state.config.spendTracking = spendTracking;
     },
   },
   mcp: {

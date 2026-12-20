@@ -49,7 +49,7 @@ function assertHelpExit(argv: string[]) {
   --messageQueueDelimiter
   --reasoning
   --mcps
-  --usageLimit
+  --spendTracking
   --mode
   --readOnly
   --help
@@ -171,8 +171,8 @@ const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
     cliConfig: { mcps: { flag: { type: "stdio", command: "flag-mcp" } } },
   },
   {
-    argv: ["--usageLimit", '{"duration":"1h","dollarAmount":5}'],
-    cliConfig: { usageLimit: { duration: "1h", dollarAmount: 5 } },
+    argv: ["--spendTracking", '{"window":"1h","dollarLimit":5}'],
+    cliConfig: { spendTracking: { window: "1h", dollarLimit: 5 } },
   },
 ];
 

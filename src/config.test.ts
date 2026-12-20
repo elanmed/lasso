@@ -311,7 +311,7 @@ describe("resolveConfig", () => {
         messageQueueDelimiter: "..",
         reasoning: "high",
         mcps: { shared: { type: "stdio", command: "shared-mcp" } },
-        usageLimit: undefined,
+        spendTracking: undefined,
       },
       errors: [],
       warnings: [],
@@ -349,9 +349,9 @@ describe("resolveConfig", () => {
     assert.deepStrictEqual(
       {
         baseURL: resolved.config.baseURL,
-        usageLimit: resolved.config.usageLimit,
+        spendTracking: resolved.config.spendTracking,
       },
-      { baseURL: undefined, usageLimit: undefined },
+      { baseURL: undefined, spendTracking: undefined },
     );
   });
 
@@ -381,7 +381,7 @@ describe("resolveConfig", () => {
       localConfig: {
         apiKeyEnv: "UNSET_KEY",
         keymaps: { edit: { name: "c", ctrl: true } },
-        usageLimit: { duration: "5h", dollarAmount: 10 },
+        spendTracking: { window: "5h", dollarLimit: 10 },
       },
       cliConfig: { sdkProvider: "openai-compatible" },
     });
@@ -418,7 +418,7 @@ describe("resolveConfig", () => {
         messageQueueDelimiter: "..",
         reasoning: "provider-default",
         mcps: {},
-        usageLimit: { duration: "5h", dollarAmount: 10 },
+        spendTracking: { window: "5h", dollarLimit: 10 },
       },
       errors: [
         "A `baseURL` is required when `sdkProvider` is `openai-compatible`",
@@ -426,7 +426,7 @@ describe("resolveConfig", () => {
         "Set the `UNSET_KEY` environment variable, e.g. `export UNSET_KEY=...`",
       ],
       warnings: [
-        "Usage limit is disabled because there is no `pricingPerModel` entry for the current model `__MISSING__`",
+        "Spend tracking is disabled because there is no `pricingPerModel` entry for the current model `__MISSING__`",
         "A default context window of 128,000 tokens is used because there is no `contextWindowPerModel` entry for the current model `__MISSING__`",
       ],
       includeConfigInitMessage: true,
@@ -691,10 +691,10 @@ describe("resolveConfig", () => {
       },
     },
     {
-      name: "resolves usageLimit through get",
-      globalConfig: { usageLimit: { duration: "2h", dollarAmount: 25 } },
-      localConfig: { usageLimit: { duration: "5h", dollarAmount: 10 } },
-      expected: { usageLimit: { duration: "5h", dollarAmount: 10 } },
+      name: "resolves spend tracking through get",
+      globalConfig: { spendTracking: { window: "2h", dollarLimit: 25 } },
+      localConfig: { spendTracking: { window: "5h", dollarLimit: 10 } },
+      expected: { spendTracking: { window: "5h", dollarLimit: 10 } },
     },
   ];
 
@@ -1101,13 +1101,37 @@ describe("config", () => {
       });
     });
 
-    describe("usage limit settings", () => {
-      it("rejects usageLimit without duration", async () => {
+    describe("spend tracking settings", () => {
+      it("rejects usageLimit as an unknown key", async () => {
         testFs._files.set(
           getGlobalConfigPath(),
           JSON.stringify({
             ...testConfig,
-            usageLimit: { dollarAmount: 10 },
+            usageLimit: { duration: "2h", dollarAmount: 10 },
+          }),
+        );
+        testFs._files.set(
+          getLocalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+          }),
+        );
+
+        await initState({ argv: [] });
+        const invalidOptionMessages =
+          getState().content.configErrorMessages.filter((message) =>
+            message.includes("Failed to validate"),
+          );
+        assert.strictEqual(invalidOptionMessages.length, 1);
+        assert.match(first(invalidOptionMessages), /Unrecognized key/);
+      });
+
+      it("rejects spend tracking without window", async () => {
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            ...testConfig,
+            spendTracking: { dollarLimit: 10 },
           }),
         );
         testFs._files.set(
@@ -1129,12 +1153,12 @@ describe("config", () => {
         );
       });
 
-      it("rejects usageLimit without dollarAmount", async () => {
+      it("rejects spend tracking without dollarLimit", async () => {
         testFs._files.set(
           getGlobalConfigPath(),
           JSON.stringify({
             ...testConfig,
-            usageLimit: { duration: "2h" },
+            spendTracking: { window: "2h" },
           }),
         );
         testFs._files.set(
@@ -1157,36 +1181,36 @@ describe("config", () => {
       });
     });
 
-    describe("rejects invalid usage limits", () => {
+    describe("rejects invalid spend tracking", () => {
       testInvalidConfigCases([
         {
-          name: "rejects non-string usageLimit.duration",
-          config: { usageLimit: { duration: 3_600_000, dollarAmount: 10 } },
+          name: "rejects non-string spendTracking.window",
+          config: { spendTracking: { window: 3_600_000, dollarLimit: 10 } },
           message: /Invalid input: expected string/,
         },
         {
-          name: "rejects usageLimit.duration with an invalid suffix",
-          config: { usageLimit: { duration: "10x", dollarAmount: 10 } },
-          message: /usageLimit\.duration must be of the format/,
+          name: "rejects spendTracking.window with an invalid suffix",
+          config: { spendTracking: { window: "10x", dollarLimit: 10 } },
+          message: /spendTracking\.window must be of the format/,
         },
         {
-          name: "rejects usageLimit.duration without a suffix",
-          config: { usageLimit: { duration: "3600000", dollarAmount: 10 } },
-          message: /usageLimit\.duration must be of the format/,
+          name: "rejects spendTracking.window without a suffix",
+          config: { spendTracking: { window: "3600000", dollarLimit: 10 } },
+          message: /spendTracking\.window must be of the format/,
         },
         {
-          name: "rejects usageLimit.duration with a non-numeric prefix",
-          config: { usageLimit: { duration: "abch", dollarAmount: 10 } },
-          message: /usageLimit\.duration must be of the format/,
+          name: "rejects spendTracking.window with a non-numeric prefix",
+          config: { spendTracking: { window: "abch", dollarLimit: 10 } },
+          message: /spendTracking\.window must be of the format/,
         },
         {
-          name: "rejects usageLimit.duration with a negative prefix",
-          config: { usageLimit: { duration: "-2h", dollarAmount: 10 } },
-          message: /usageLimit\.duration must be of the format/,
+          name: "rejects spendTracking.window with a negative prefix",
+          config: { spendTracking: { window: "-2h", dollarLimit: 10 } },
+          message: /spendTracking\.window must be of the format/,
         },
         {
-          name: "rejects non-number usageLimit.dollarAmount",
-          config: { usageLimit: { duration: "2h", dollarAmount: "five" } },
+          name: "rejects non-number spendTracking.dollarLimit",
+          config: { spendTracking: { window: "2h", dollarLimit: "five" } },
           message: /Invalid input: expected number/,
         },
       ]);
@@ -1308,12 +1332,12 @@ describe("config", () => {
           assert.deepStrictEqual(getWrites(), []);
         });
 
-        it("warns when the usage limit has no pricingPerModel entry for the current model", async () => {
+        it("warns when spend tracking has no pricingPerModel entry for the current model", async () => {
           testFs._files.set(
             getGlobalConfigPath(),
             JSON.stringify({
               ...testConfig,
-              usageLimit: { duration: "2h", dollarAmount: 10 },
+              spendTracking: { window: "2h", dollarLimit: 10 },
               contextWindowPerModel: { "claude-sonnet-4-6": 200_000 },
               suppressStartupDurations: true,
             }),
@@ -1322,7 +1346,7 @@ describe("config", () => {
           const getWrites = mockStdoutWrites();
           await initState({ argv: [] });
           assert.deepStrictEqual(getState().content.configWarningMessages, [
-            "Usage limit is disabled because there is no `pricingPerModel` entry for the current model `claude-sonnet-4-6`",
+            "Spend tracking is disabled because there is no `pricingPerModel` entry for the current model `claude-sonnet-4-6`",
           ]);
           assert.deepStrictEqual(getWrites(), []);
         });
@@ -1545,9 +1569,9 @@ describe("config", () => {
         expected: { flag: { type: "stdio", command: "flag-mcp" } },
       },
       {
-        key: "usageLimit",
-        argv: ["--usageLimit", '{"duration":"1h","dollarAmount":5}'],
-        expected: { duration: "1h", dollarAmount: 5 },
+        key: "spendTracking",
+        argv: ["--spendTracking", '{"window":"1h","dollarLimit":5}'],
+        expected: { window: "1h", dollarLimit: 5 },
       },
     ];
 
@@ -1604,7 +1628,7 @@ describe("config", () => {
         JSON.stringify({
           ...testConfig,
           model: "local-model",
-          usageLimit: { duration: "2h", dollarAmount: 10 },
+          spendTracking: { window: "2h", dollarLimit: 10 },
           pricingPerModel: {
             "local-model": { inputPerMillion: 1, outputPerMillion: 2 },
           },
@@ -1615,7 +1639,7 @@ describe("config", () => {
       await initState({ argv: ["--model", "cli-model"] });
 
       assert.deepStrictEqual(getState().content.configWarningMessages, [
-        "Usage limit is disabled because there is no `pricingPerModel` entry for the current model `cli-model`",
+        "Spend tracking is disabled because there is no `pricingPerModel` entry for the current model `cli-model`",
         "A default context window of 128,000 tokens is used because there is no `contextWindowPerModel` entry for the current model `cli-model`",
       ]);
     });
@@ -2017,7 +2041,7 @@ hello
   });
 
   describe("loads usage from the log", () => {
-    it("sets modelUsageForLimitWindow to an empty object", async () => {
+    it("sets modelUsageForSpendWindow to an empty object", async () => {
       testFs._files.set(
         getGlobalConfigPath(),
         JSON.stringify({
@@ -2026,7 +2050,7 @@ hello
       );
 
       await initState({ argv: [] });
-      assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {});
+      assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {});
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
     });
 
@@ -2035,7 +2059,7 @@ hello
         getGlobalConfigPath(),
         JSON.stringify({
           ...testConfig,
-          usageLimit: { duration: "60m", dollarAmount: 10 },
+          spendTracking: { window: "60m", dollarLimit: 10 },
           pricingPerModel: {
             "claude-sonnet-4-6": {
               inputPerMillion: 3,
@@ -2055,7 +2079,7 @@ hello
           cacheWritePerMillion: 3.75,
         },
       });
-      actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
+      actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
 
       mock.method(Date, "now", () => 500_000);
       appendModelUsage(
@@ -2071,7 +2095,7 @@ hello
       actions.resetState();
       await initState({ argv: [] });
 
-      assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {
+      assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {
         "claude-sonnet-4-6": [
           {
             inputTokens: 10,
@@ -2249,9 +2273,9 @@ pricingPerModel:
     inputPerMillion: 0.15
     outputPerMillion: 0.5
     cacheReadPerMillion: 0.03
-usageLimit:
-  dollarAmount: 100
-  duration: 12h
+spendTracking:
+  window: 12h
+  dollarLimit: 100
 
 # model: gpt-6-luna
 # sdkProvider: openai
@@ -2385,9 +2409,9 @@ pricingPerModel:
     inputPerMillion: 0.15
     outputPerMillion: 0.5
     cacheReadPerMillion: 0.03
-usageLimit:
-  dollarAmount: 100
-  duration: 12h
+spendTracking:
+  window: 12h
+  dollarLimit: 100
 
 # model: gpt-6-luna
 # sdkProvider: openai

@@ -288,7 +288,7 @@ export function resolveConfig({
   const pricingPerModel = layers.merge("pricingPerModel");
   const contextWindowPerModel = layers.merge("contextWindowPerModel");
   const keymaps = layers.merge("keymaps") as DefaultedConfig["keymaps"];
-  const usageLimit = layers.get("usageLimit");
+  const spendTracking = layers.get("spendTracking");
   const subagentModels = layers.getOrDefault("subagentModels");
 
   if (baseURL === undefined && sdkProvider === "openai-compatible") {
@@ -299,9 +299,9 @@ export function resolveConfig({
 
   errors.push(...findKeymapCollisions(keymaps));
 
-  if (usageLimit !== undefined && pricingPerModel[model] === undefined) {
+  if (spendTracking !== undefined && pricingPerModel[model] === undefined) {
     warnings.push(
-      `Usage limit is disabled because there is no \`pricingPerModel\` entry for the current model \`${model}\``,
+      `Spend tracking is disabled because there is no \`pricingPerModel\` entry for the current model \`${model}\``,
     );
   }
 
@@ -361,7 +361,7 @@ export function resolveConfig({
     messageQueueDelimiter: layers.getOrDefault("messageQueueDelimiter"),
     reasoning: layers.getOrDefault("reasoning"),
     mcps: layers.merge("mcps"),
-    usageLimit,
+    spendTracking,
   };
 
   return { config, errors, warnings, includeConfigInitMessage };
@@ -481,9 +481,9 @@ pricingPerModel:
     inputPerMillion: 0.15
     outputPerMillion: 0.5
     cacheReadPerMillion: 0.03
-usageLimit:
-  dollarAmount: 100
-  duration: 12h
+spendTracking:
+  window: 12h
+  dollarLimit: 100
 
 # model: gpt-6-luna
 # sdkProvider: openai

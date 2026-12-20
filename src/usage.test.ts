@@ -6,9 +6,9 @@ import {
   getUsageMoneyForModel,
   sumUsageTokens,
   appendModelUsage,
-  getExpiredTime,
-  isUsageLimitDisabled,
-  syncInitialModelUsageForLimitWindow,
+  getSpendWindowStart,
+  isSpendTrackingDisabled,
+  syncInitialModelUsageForSpendWindow,
   getPrettyTokenUsage,
 } from "./usage.ts";
 import { actions, getState } from "./state.ts";
@@ -163,7 +163,7 @@ describe("usage", () => {
           cacheWritePerMillion: 1.25,
         },
       });
-      actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
+      actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
     });
 
     it("appends the full usage on the first call", () => {
@@ -190,7 +190,7 @@ describe("usage", () => {
         ],
       };
       assert.deepStrictEqual(
-        getState().usage.modelUsageForLimitWindow,
+        getState().usage.modelUsageForSpendWindow,
         expectedUsage,
       );
       assert.deepStrictEqual(
@@ -241,7 +241,7 @@ describe("usage", () => {
         ],
       };
       assert.deepStrictEqual(
-        getState().usage.modelUsageForLimitWindow,
+        getState().usage.modelUsageForSpendWindow,
         expectedUsage,
       );
       assert.deepStrictEqual(
@@ -295,7 +295,7 @@ describe("usage", () => {
         ],
       };
       assert.deepStrictEqual(
-        getState().usage.modelUsageForLimitWindow,
+        getState().usage.modelUsageForSpendWindow,
         expectedUsage,
       );
       assert.deepStrictEqual(
@@ -317,7 +317,7 @@ describe("usage", () => {
         "unpriced",
       );
 
-      assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {});
+      assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {});
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {
         unpriced: [
           {
@@ -360,7 +360,7 @@ describe("usage", () => {
         expectedUsage,
       );
       assert.deepStrictEqual(
-        getState().usage.modelUsageForLimitWindow,
+        getState().usage.modelUsageForSpendWindow,
         expectedUsage,
       );
     });
@@ -384,7 +384,7 @@ describe("usage", () => {
         ],
       };
       assert.deepStrictEqual(
-        getState().usage.modelUsageForLimitWindow,
+        getState().usage.modelUsageForSpendWindow,
         expectedUsage,
       );
       assert.deepStrictEqual(
@@ -393,10 +393,10 @@ describe("usage", () => {
       );
     });
 
-    it("appends to session usage only when the usage limit is disabled", () => {
+    it("appends to session usage only when spend tracking is disabled", () => {
       mock.method(Date, "now", () => 1_000);
       actions.config.setPricingPerModel({});
-      actions.config.setUsageLimit(undefined);
+      actions.config.setSpendTracking(undefined);
 
       appendModelUsage(
         makeLanguageModelUsage({
@@ -418,21 +418,21 @@ describe("usage", () => {
           },
         ],
       });
-      assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {});
+      assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {});
     });
   });
 
-  describe("isUsageLimitDisabled", () => {
+  describe("isSpendTrackingDisabled", () => {
     beforeEach(() => {
       setupTestContext();
     });
 
     it("returns true when the model has no pricing configured", () => {
       actions.config.setModel("unknown-model");
-      assert.strictEqual(isUsageLimitDisabled(), true);
+      assert.strictEqual(isSpendTrackingDisabled(), true);
     });
 
-    it("returns true when the usage limit is undefined", () => {
+    it("returns true when spend tracking is undefined", () => {
       actions.config.setModel("gpt-4");
       actions.config.setPricingPerModel({
         "gpt-4": {
@@ -440,10 +440,10 @@ describe("usage", () => {
           outputPerMillion: 5,
         },
       });
-      assert.strictEqual(isUsageLimitDisabled(), true);
+      assert.strictEqual(isSpendTrackingDisabled(), true);
     });
 
-    it("returns false when pricing and usage limit are configured", () => {
+    it("returns false when pricing and spend tracking are configured", () => {
       actions.config.setModel("gpt-4");
       actions.config.setPricingPerModel({
         "gpt-4": {
@@ -451,8 +451,8 @@ describe("usage", () => {
           outputPerMillion: 5,
         },
       });
-      actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
-      assert.strictEqual(isUsageLimitDisabled(), false);
+      actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
+      assert.strictEqual(isSpendTrackingDisabled(), false);
     });
 
     it("checks the model argument instead of the configured model", () => {
@@ -463,41 +463,41 @@ describe("usage", () => {
           outputPerMillion: 5,
         },
       });
-      actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
-      assert.strictEqual(isUsageLimitDisabled("claude"), false);
-      assert.strictEqual(isUsageLimitDisabled("gpt-4"), true);
+      actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
+      assert.strictEqual(isSpendTrackingDisabled("claude"), false);
+      assert.strictEqual(isSpendTrackingDisabled("gpt-4"), true);
     });
   });
 
-  describe("getExpiredTime", () => {
+  describe("getSpendWindowStart", () => {
     beforeEach(() => {
       setupTestContext();
       mock.method(Date, "now", () => 1_000_000);
     });
 
-    it("throws when the usage limit is undefined", () => {
-      actions.config.setUsageLimit(undefined);
-      assert.throws(() => getExpiredTime());
+    it("throws when spend tracking is undefined", () => {
+      actions.config.setSpendTracking(undefined);
+      assert.throws(() => getSpendWindowStart());
     });
 
     it("computes the expired time for seconds", () => {
-      actions.config.setUsageLimit({ duration: "100s", dollarAmount: 10 });
-      assert.strictEqual(getExpiredTime(), 1_000_000 - 100_000);
+      actions.config.setSpendTracking({ window: "100s", dollarLimit: 10 });
+      assert.strictEqual(getSpendWindowStart(), 1_000_000 - 100_000);
     });
 
     it("computes the expired time for minutes", () => {
-      actions.config.setUsageLimit({ duration: "10m", dollarAmount: 10 });
-      assert.strictEqual(getExpiredTime(), 1_000_000 - 600_000);
+      actions.config.setSpendTracking({ window: "10m", dollarLimit: 10 });
+      assert.strictEqual(getSpendWindowStart(), 1_000_000 - 600_000);
     });
 
     it("computes the expired time for hours", () => {
-      actions.config.setUsageLimit({ duration: "2h", dollarAmount: 10 });
-      assert.strictEqual(getExpiredTime(), 1_000_000 - 7_200_000);
+      actions.config.setSpendTracking({ window: "2h", dollarLimit: 10 });
+      assert.strictEqual(getSpendWindowStart(), 1_000_000 - 7_200_000);
     });
 
     it("computes the expired time for days", () => {
-      actions.config.setUsageLimit({ duration: "3d", dollarAmount: 10 });
-      assert.strictEqual(getExpiredTime(), 1_000_000 - 259_200_000);
+      actions.config.setSpendTracking({ window: "3d", dollarLimit: 10 });
+      assert.strictEqual(getSpendWindowStart(), 1_000_000 - 259_200_000);
     });
   });
 });
@@ -530,7 +530,7 @@ describe("usage-format", () => {
           cacheWritePerMillion: 6.25,
         },
       });
-      actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
+      actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
     });
 
     describe("calculates costs", () => {
@@ -621,10 +621,10 @@ describe("usage-format", () => {
       });
     });
 
-    describe("usage limits", () => {
+    describe("spend tracking", () => {
       it("shows cost against the dollar limit when configured", () => {
         actions.config.setModel("claude-haiku-4-5");
-        actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
+        actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
         appendModelUsage(
           makeLanguageModelUsage({
             inputTokens: 900_000,
@@ -647,7 +647,7 @@ describe("usage-format", () => {
             cacheWriteTokens: 100_000,
           }),
         );
-        actions.usage.setModelUsageForLimitWindow({
+        actions.usage.setModelUsageForSpendWindow({
           "claude-haiku-4-5": [
             {
               inputTokens: 100_000,
@@ -662,9 +662,9 @@ describe("usage-format", () => {
         assert.equal(result, "$1.700 in session, $0.100 of $10 limit");
       });
 
-      it("shows only session cost when the usage limit is disabled", () => {
+      it("shows only session cost when spend tracking is disabled", () => {
         actions.config.setModel("claude-haiku-4-5");
-        actions.config.setUsageLimit(undefined);
+        actions.config.setSpendTracking(undefined);
         appendModelUsage(
           makeLanguageModelUsage({
             inputTokens: 900_000,
@@ -862,7 +862,7 @@ describe("usage persistence", () => {
         cacheWritePerMillion: 1.25,
       },
     });
-    actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
+    actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
   });
 
   afterEach(() => {
@@ -882,10 +882,10 @@ describe("usage persistence", () => {
       }),
     );
 
-    actions.usage.setModelUsageForLimitWindow({});
-    syncInitialModelUsageForLimitWindow();
+    actions.usage.setModelUsageForSpendWindow({});
+    syncInitialModelUsageForSpendWindow();
 
-    assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {
+    assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {
       "gpt-4": [
         {
           inputTokens: 100,
@@ -921,10 +921,10 @@ describe("usage persistence", () => {
       }),
     );
 
-    actions.usage.setModelUsageForLimitWindow({});
-    syncInitialModelUsageForLimitWindow();
+    actions.usage.setModelUsageForSpendWindow({});
+    syncInitialModelUsageForSpendWindow();
 
-    assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {
+    assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {
       "gpt-4": [
         {
           inputTokens: 20,
@@ -945,7 +945,7 @@ describe("usage persistence", () => {
       ["3d", 259_200_000],
     ] as const;
 
-    for (const [duration, windowMs] of cases) {
+    for (const [window, windowMs] of cases) {
       setupFakeDatabase();
       actions.resetState();
       actions.config.setModel("gpt-4");
@@ -957,7 +957,7 @@ describe("usage persistence", () => {
           cacheWritePerMillion: 1.25,
         },
       });
-      actions.config.setUsageLimit({ duration, dollarAmount: 10 });
+      actions.config.setSpendTracking({ window, dollarLimit: 10 });
 
       mock.method(Date, "now", () => 2_000_000_000 - windowMs - 1);
       appendModelUsage(
@@ -981,10 +981,10 @@ describe("usage persistence", () => {
 
       mock.method(Date, "now", () => 2_000_000_000);
 
-      actions.usage.setModelUsageForLimitWindow({});
-      syncInitialModelUsageForLimitWindow();
+      actions.usage.setModelUsageForSpendWindow({});
+      syncInitialModelUsageForSpendWindow();
 
-      assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {
+      assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {
         "gpt-4": [
           {
             inputTokens: 7,
@@ -1012,10 +1012,10 @@ describe("usage persistence", () => {
 
     mock.method(Date, "now", () => 2_000_000_000);
 
-    actions.usage.setModelUsageForLimitWindow({});
-    syncInitialModelUsageForLimitWindow();
+    actions.usage.setModelUsageForSpendWindow({});
+    syncInitialModelUsageForSpendWindow();
 
-    assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {
+    assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {
       "gpt-4": [
         {
           inputTokens: 10,
@@ -1049,15 +1049,15 @@ describe("usage persistence", () => {
         cacheWritePerMillion: 1.25,
       },
     });
-    actions.usage.setModelUsageForLimitWindow({});
-    syncInitialModelUsageForLimitWindow();
+    actions.usage.setModelUsageForSpendWindow({});
+    syncInitialModelUsageForSpendWindow();
 
-    assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {});
+    assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {});
   });
 
-  it("records nothing when no usage limit is configured", () => {
+  it("records nothing when no spend tracking is configured", () => {
     mock.method(Date, "now", () => 1_000);
-    actions.config.setUsageLimit(undefined);
+    actions.config.setSpendTracking(undefined);
 
     appendModelUsage(
       makeLanguageModelUsage({
@@ -1068,10 +1068,10 @@ describe("usage persistence", () => {
       }),
     );
 
-    actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
-    actions.usage.setModelUsageForLimitWindow({});
-    syncInitialModelUsageForLimitWindow();
+    actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
+    actions.usage.setModelUsageForSpendWindow({});
+    syncInitialModelUsageForSpendWindow();
 
-    assert.deepStrictEqual(getState().usage.modelUsageForLimitWindow, {});
+    assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {});
   });
 });

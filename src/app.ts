@@ -49,7 +49,7 @@ import { initStateFromConfig, initStateFirst } from "./config.ts";
 import { initEditorPane, reconcileEditorPane } from "./editorPane.ts";
 import { initMcpState } from "./mcp.ts";
 import {
-  syncInitialModelUsageForLimitWindow,
+  syncInitialModelUsageForSpendWindow,
   getPrettyTokenUsage,
 } from "./usage.ts";
 import { getPrettyContextWindowUsage } from "./tokens.ts";
@@ -278,7 +278,7 @@ export function debugLog(content: string) {
 }
 
 export async function initStateFromFs() {
-  syncInitialModelUsageForLimitWindow();
+  syncInitialModelUsageForSpendWindow();
   const oneDay = 1_000 * 60 * 60 * 24;
   deleteExpiredSessionHistory(getState().session.startedAt - oneDay);
   actions.session.setSavedSessions(listSavedSessions() ?? []);

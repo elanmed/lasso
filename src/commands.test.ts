@@ -6355,7 +6355,7 @@ reasoning: high`,
         ]);
       });
 
-      it("handles /usage command with a usage limit", async () => {
+      it("handles /usage command with a spend limit", async () => {
         actions.terminal.resetStdout();
         actions.config.setModel("claude-haiku-4-5");
         actions.config.setPricingPerModel({
@@ -6366,7 +6366,7 @@ reasoning: high`,
             cacheWritePerMillion: 1.25,
           },
         });
-        actions.config.setUsageLimit({ duration: "60m", dollarAmount: 10 });
+        actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
         const result = await resolveSlashCommand("/usage");
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
@@ -6378,7 +6378,7 @@ reasoning: high`,
         ]);
       });
 
-      it("handles /usage command with usage and a usage limit", async () => {
+      it("handles /usage command with usage and a spend limit", async () => {
         actions.terminal.resetStdout();
         actions.config.setModel("claude-haiku-4-5");
         actions.config.setPricingPerModel({
@@ -6400,7 +6400,7 @@ reasoning: high`,
             },
           ],
         });
-        actions.usage.setModelUsageForLimitWindow({
+        actions.usage.setModelUsageForSpendWindow({
           "claude-haiku-4-5": [
             {
               inputTokens: 1_500_000,
@@ -6411,7 +6411,7 @@ reasoning: high`,
             },
           ],
         });
-        actions.config.setUsageLimit({ duration: "60m", dollarAmount: 1234.5 });
+        actions.config.setSpendTracking({ window: "60m", dollarLimit: 1234.5 });
         const result = await resolveSlashCommand("/usage");
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [

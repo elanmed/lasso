@@ -87,7 +87,7 @@ export function appendModelUsage(
     date: now,
   };
 
-  syncNewModelUsageForLimitWindow(model, defaultedUsage);
+  syncNewModelUsageForSpendWindow(model, defaultedUsage);
   actions.usage.appendToModelUsageForSession(defaultedUsage, model);
 }
 
@@ -110,49 +110,56 @@ function readModelUsageInWindow() {
   return map;
 }
 
-export function isUsageLimitDisabled(model = getState().config.model) {
-  const { usageLimit, pricingPerModel } = getState().config;
+export function isSpendTrackingDisabled(model = getState().config.model) {
+  const { spendTracking, pricingPerModel } = getState().config;
   const pricing = pricingPerModel[model];
 
-  return pricing === undefined || usageLimit === undefined;
+  return pricing === undefined || spendTracking === undefined;
 }
 
-export function getExpiredTime() {
-  const { usageLimit } = getState().config;
-  assertAtBuildtime(usageLimit !== undefined);
+export function getSpendWindowStart() {
+  const { spendTracking } = getState().config;
+  assertAtBuildtime(spendTracking !== undefined);
 
   const now = Date.now();
-  const msPerDuration = {
+  const msPerWindow = {
     s: 1_000,
     m: 1_000 * 60,
     h: 1_000 * 60 * 60,
     d: 1_000 * 60 * 60 * 24,
   };
-  const durationSuffix = usageLimit.duration.slice(
+  const windowSuffix = spendTracking.window.slice(
     -1,
-  ) as keyof typeof msPerDuration;
-  const durationPrefix = Number(usageLimit.duration.slice(0, -1));
-  const duration = durationPrefix * msPerDuration[durationSuffix];
-  const expiredTime = now - duration;
-  return expiredTime;
+  ) as keyof typeof msPerWindow;
+  const windowPrefix = Number(spendTracking.window.slice(0, -1));
+  const windowMs = windowPrefix * msPerWindow[windowSuffix];
+  return now - windowMs;
 }
 
-export function syncInitialModelUsageForLimitWindow() {
-  if (isUsageLimitDisabled()) return;
+export function getSpendWindowCost(pricing: ModelPricing) {
+  const { model } = getState().config;
+  const tokenUsage = sumUsageTokens(
+    getState().usage.modelUsageForSpendWindow[model] ?? [],
+  );
+  return getUsageMoneyForModel(tokenUsage, pricing);
+}
 
-  if (!deleteExpiredUsage(getExpiredTime())) return;
+export function syncInitialModelUsageForSpendWindow() {
+  if (isSpendTrackingDisabled()) return;
+
+  if (!deleteExpiredUsage(getSpendWindowStart())) return;
 
   const modelUsage = readModelUsageInWindow();
   if (modelUsage === null) return;
 
-  actions.usage.setModelUsageForLimitWindow(modelUsage);
+  actions.usage.setModelUsageForSpendWindow(modelUsage);
 }
 
-export function syncNewModelUsageForLimitWindow(
+export function syncNewModelUsageForSpendWindow(
   model: string,
   usage: ModelUsage,
 ) {
-  if (isUsageLimitDisabled(model)) return;
+  if (isSpendTrackingDisabled(model)) return;
 
   const inserted = insertUsageEntry({
     model,
@@ -167,7 +174,7 @@ export function syncNewModelUsageForLimitWindow(
   const modelUsage = readModelUsageInWindow();
   if (modelUsage === null) return;
 
-  actions.usage.setModelUsageForLimitWindow(modelUsage);
+  actions.usage.setModelUsageForSpendWindow(modelUsage);
 }
 
 export function getPrettyTokenUsage() {
@@ -181,21 +188,13 @@ export function getPrettyTokenUsage() {
     return `${(tokenUsageForSession.inputTokens + tokenUsageForSession.outputTokens).toLocaleString()} tokens in session`;
   }
 
-  const tokenUsageForLimitWindow = sumUsageTokens(
-    getState().usage.modelUsageForLimitWindow[model] ?? [],
-  );
-
   const costForSession = getUsageMoneyForModel(tokenUsageForSession, pricing);
-  const { usageLimit } = getState().config;
+  const { spendTracking } = getState().config;
 
-  if (isUsageLimitDisabled()) {
+  if (isSpendTrackingDisabled()) {
     return `$${getPrettyMoney(costForSession)} in session`;
   }
 
-  assertAtBuildtime(usageLimit !== undefined);
-  const costForLimitWindow = getUsageMoneyForModel(
-    tokenUsageForLimitWindow,
-    pricing,
-  );
-  return `$${getPrettyMoney(costForSession)} in session, $${getPrettyMoney(costForLimitWindow)} of $${String(usageLimit.dollarAmount)} limit`;
+  assertAtBuildtime(spendTracking !== undefined);
+  return `$${getPrettyMoney(costForSession)} in session, $${getPrettyMoney(getSpendWindowCost(pricing))} of $${String(spendTracking.dollarLimit)} limit`;
 }
