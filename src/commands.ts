@@ -984,8 +984,14 @@ export function printUsage() {
     if (!isSpendTrackingDisabled()) {
       assertAtBuildtime(spendTracking !== undefined);
       assertAtBuildtime(pricing !== undefined);
+      const costForSpendWindow = getSpendWindowCost(pricing);
+      const limitClause =
+        spendTracking.dollarLimit === undefined
+          ? ""
+          : ` of $${getPrettyMoney(spendTracking.dollarLimit)} limit`;
+
       print.plain(
-        `- ${spendTracking.window} window: $${getPrettyMoney(getSpendWindowCost(pricing))} of $${getPrettyMoney(spendTracking.dollarLimit)} limit`,
+        `- ${spendTracking.window} window: $${getPrettyMoney(costForSpendWindow)}${limitClause}`,
       );
     }
   });

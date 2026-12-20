@@ -662,6 +662,47 @@ describe("usage-format", () => {
         assert.equal(result, "$1.700 in session, $0.100 of $10 limit");
       });
 
+      it("shows spend in the window when no dollarLimit is set", () => {
+        actions.config.setModel("claude-haiku-4-5");
+        actions.config.setSpendTracking({ window: "60m" });
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 900_000,
+            outputTokens: 200_000,
+            cacheReadTokens: 300_000,
+            cacheWriteTokens: 100_000,
+          }),
+        );
+        const result = getPrettyTokenUsage();
+        assert.equal(result, "$1.700 in session, $1.700 in 60m");
+      });
+
+      it("shows session and cap-less window costs separately when they differ", () => {
+        actions.config.setModel("claude-haiku-4-5");
+        actions.config.setSpendTracking({ window: "2h" });
+        appendModelUsage(
+          makeLanguageModelUsage({
+            inputTokens: 900_000,
+            outputTokens: 200_000,
+            cacheReadTokens: 300_000,
+            cacheWriteTokens: 100_000,
+          }),
+        );
+        actions.usage.setModelUsageForSpendWindow({
+          "claude-haiku-4-5": [
+            {
+              inputTokens: 100_000,
+              outputTokens: 0,
+              cacheReadTokens: 0,
+              cacheWriteTokens: 0,
+              date: 1_000,
+            },
+          ],
+        });
+        const result = getPrettyTokenUsage();
+        assert.equal(result, "$1.700 in session, $0.100 in 2h");
+      });
+
       it("shows only session cost when spend tracking is disabled", () => {
         actions.config.setModel("claude-haiku-4-5");
         actions.config.setSpendTracking(undefined);
@@ -893,6 +934,46 @@ describe("usage persistence", () => {
           cacheReadTokens: 10,
           cacheWriteTokens: 5,
           date: 1_000,
+        },
+      ],
+    });
+  });
+
+  it("drops records older than the window on startup without a dollarLimit", () => {
+    actions.config.setSpendTracking({ window: "60m" });
+    let now = 1_000;
+    mock.method(Date, "now", () => now);
+
+    appendModelUsage(
+      makeLanguageModelUsage({
+        inputTokens: 10,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      }),
+    );
+
+    now = 3_600_000 + 2_000;
+    appendModelUsage(
+      makeLanguageModelUsage({
+        inputTokens: 20,
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+      }),
+    );
+
+    actions.usage.setModelUsageForSpendWindow({});
+    syncInitialModelUsageForSpendWindow();
+
+    assert.deepStrictEqual(getState().usage.modelUsageForSpendWindow, {
+      "gpt-4": [
+        {
+          inputTokens: 20,
+          outputTokens: 0,
+          cacheReadTokens: 0,
+          cacheWriteTokens: 0,
+          date: 3_602_000,
         },
       ],
     });

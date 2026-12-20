@@ -48,7 +48,7 @@ export const SpendTrackingSchema = z.strictObject({
       message: "spendTracking.window must be of the format '[>= 0][s,m,h,d]'",
     },
   ),
-  dollarLimit: z.number(),
+  dollarLimit: z.number().optional(),
 });
 
 export type SpendTracking = z.infer<typeof SpendTrackingSchema>;

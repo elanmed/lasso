@@ -1153,7 +1153,7 @@ describe("config", () => {
         );
       });
 
-      it("rejects spend tracking without dollarLimit", async () => {
+      it("accepts spend tracking without dollarLimit", async () => {
         testFs._files.set(
           getGlobalConfigPath(),
           JSON.stringify({
@@ -1169,14 +1169,15 @@ describe("config", () => {
         );
 
         await initState({ argv: [] });
-        const invalidOptionMessages =
+
+        assert.deepStrictEqual(getState().config.spendTracking, {
+          window: "2h",
+        });
+        assert.deepStrictEqual(
           getState().content.configErrorMessages.filter((message) =>
             message.includes("Failed to validate"),
-          );
-        assert.strictEqual(invalidOptionMessages.length, 1);
-        assert.match(
-          first(invalidOptionMessages),
-          /Invalid input: expected number/,
+          ),
+          [],
         );
       });
     });

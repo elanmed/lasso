@@ -1,7 +1,7 @@
 # `spendTracking` with no `dollarLimit` shows spend in the window
 
 Type: task
-Status: ready-for-agent
+Status: resolved
 Blocked by: 01
 
 ## Goal

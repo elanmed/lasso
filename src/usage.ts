@@ -196,5 +196,11 @@ export function getPrettyTokenUsage() {
   }
 
   assertAtBuildtime(spendTracking !== undefined);
-  return `$${getPrettyMoney(costForSession)} in session, $${getPrettyMoney(getSpendWindowCost(pricing))} of $${String(spendTracking.dollarLimit)} limit`;
+  const costForSpendWindow = getSpendWindowCost(pricing);
+
+  if (spendTracking.dollarLimit === undefined) {
+    return `$${getPrettyMoney(costForSession)} in session, $${getPrettyMoney(costForSpendWindow)} in ${spendTracking.window}`;
+  }
+
+  return `$${getPrettyMoney(costForSession)} in session, $${getPrettyMoney(costForSpendWindow)} of $${String(spendTracking.dollarLimit)} limit`;
 }
