@@ -124,6 +124,11 @@ async function restoreEditorPane(editorPaneId: string) {
   ]);
   if (!respawnResult.ok) return getMessageFromError(respawnResult.error);
 
+  const height = getState().config.editorPaneHeight;
+  if (height !== null) {
+    await runTmux(["resize-pane", "-t", editorPaneId, "-y", String(height)]);
+  }
+
   const ownPaneId = getOwnPaneId();
   if (ownPaneId === null) return null;
 

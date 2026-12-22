@@ -465,6 +465,77 @@ describe("openEditorInPane", () => {
     ]);
   });
 
+  it("shrinks the pane back to the configured height when the editor exits", async () => {
+    actions.config.setEditorPaneHeight(10);
+    const calls = mockTmuxCalls([{}, {}, {}, {}, {}, {}]);
+
+    const result = await openEditorInPane(
+      "%4",
+      "vi '/tmp/lasso-editor-abc.md'",
+    );
+
+    assert.strictEqual(result, null);
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap 'tmux wait-for -S lasso-editor-4-1' HUP; vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-1"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap '' INT QUIT; exec tail -f /dev/null",
+      ],
+      ["resize-pane", "-t", "%4", "-y", "10"],
+      ["select-pane", "-t", "%3"],
+    ]);
+  });
+
+  it("swallows a failing shrink back to the configured height", async () => {
+    actions.config.setEditorPaneHeight(10);
+    const calls = mockTmuxCalls([
+      {},
+      {},
+      {},
+      {},
+      { error: new Error("can't resize") },
+      {},
+    ]);
+
+    const result = await openEditorInPane(
+      "%4",
+      "vi '/tmp/lasso-editor-abc.md'",
+    );
+
+    assert.strictEqual(result, null);
+    assert.deepStrictEqual(calls, [
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap 'tmux wait-for -S lasso-editor-4-1' HUP; vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
+      ],
+      ["select-pane", "-t", "%4"],
+      ["wait-for", "lasso-editor-4-1"],
+      [
+        "respawn-pane",
+        "-k",
+        "-t",
+        "%4",
+        "trap '' INT QUIT; exec tail -f /dev/null",
+      ],
+      ["resize-pane", "-t", "%4", "-y", "10"],
+      ["select-pane", "-t", "%3"],
+    ]);
+  });
+
   it("restores the placeholder and the focus only after the wait returns", async () => {
     const calls = mockTmuxCalls([{}, {}, {}, {}, {}]);
 
