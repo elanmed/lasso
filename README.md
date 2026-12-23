@@ -17,10 +17,9 @@ _A minimal agent harness to rein in your llm_
     - Executing `/steer` skips the prompt and triggers the next LLM call using the editor's current content
   - Prefix an input with `!` to execute it directly as bash
   - Record non-blocking audio transcriptions with `/record`
-  - Typing while Node's Readline is busy, and the `edit` and `paste` keymaps, automatically open a non-blocking editor to queue a message, including while `lasso` initializes; with `editOnType` on, any printable keypress at the prompt opens it too
+  - When the CLI is printing, typing automatically open a non-blocking editor to queue a message
 - **Tools**: 15 built-in tools, plus tools exposed by configured MCP servers
-  - The agent is given instructions on how to perform filesystem operations via the bash tool
-  - File edits made through the bash tool are shown as diffs, rendered with `delta` when available
+  - File edits are shown as diffs, rendered with `delta` when available
 - **Multiple providers**: Anthropic, OpenAI, Google, or OpenAI-compatible APIs
 - **MCP support**: Connect HTTP, SSE, and stdio servers
 - **AGENTS.md support**: The root file is included in context, nested files are internally represented as skills
@@ -95,14 +94,14 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `suppressToolEditDiffs`     | `boolean`                                                                            | `false`                         | Suppress file-change diffs from tool editing files                         | Overwrite      |
 | `editOnType`                | `boolean`                                                                            | `false`                         | Open the editor on any printable keypress at the prompt                    | Overwrite      |
 | `editorPaneHeight`          | `number`                                                                             | `null`                          | Rows of a blank editor pane below lasso, only inside tmux                  | Overwrite      |
-| `dingOnIdle`                | `boolean`                                                                            | `false`                         | Sound the idle ding when a turn ends while nobody types                   | Overwrite      |
-| `dingCommand`               | `string`                                                                             | `null`                          | Command that sounds the idle ding instead of the terminal bell            | Overwrite      |
-| `dingDelay`                 | `number`                                                                             | `3000`                          | Milliseconds after a turn ends before the idle ding sounds                | Overwrite      |
+| `dingOnIdle`                | `boolean`                                                                            | `false`                         | Sound the idle ding when a turn ends while nobody types                    | Overwrite      |
+| `dingCommand`               | `string`                                                                             | `null`                          | Command that sounds the idle ding instead of the terminal bell             | Overwrite      |
+| `dingDelay`                 | `number`                                                                             | `3000`                          | Milliseconds after a turn ends before the idle ding sounds                 | Overwrite      |
 | `asciiOnly`                 | `boolean`                                                                            | `false`                         | Replace unicode characters with ASCII equivalents                          | Overwrite      |
 | `messageQueueDelimiter`     | `string`                                                                             | `..`                            | Delimiter line separating multiple messages in the editor input            | Overwrite      |
 | `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`              | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
 | `mcps`                      | `object`                                                                             | `{}`                            | Named MCP servers                                                          | Extend         |
-| `spendTracking`              | `object`                                                                             | `undefined`                     | Rolling window of spend, with an optional dollar limit                     | Overwrite      |
+| `spendTracking`             | `object`                                                                             | `undefined`                     | Rolling window of spend, with an optional dollar limit                     | Overwrite      |
 
 ### Example settings.yaml
 
@@ -333,7 +332,7 @@ echo "list the TODO comments" | lasso --mode oneshot > todos.txt
 
 stderr carries warnings and errors only; tool prints, diffs, and loading states are suppressed. The exit code is `0` when the turn produced an answer and `1` when it did not.
 
-**`listen`** runs the task, then stays alive so other sessions can reach it by mail. It polls its inbox every second and each batch of new mail becomes one turn. Nothing reaches stdout: its answers travel as Mail instead. A subagent runs in `listen` mode too, and closes itself with exit code `124` after ten minutes with no mail; a `--mode listen` session a human started never expires.
+**`listen`** runs the task, then stays alive so other sessions can reach it by mail. It polls its inbox every second, each batch of new mail becomes one turn. A subagent runs in `listen` mode too, and closes itself with exit code `124` after ten minutes with no mail; a `--mode listen` session a human started never expires.
 
 ## AGENTS.md Context
 
@@ -429,7 +428,6 @@ Runtime dependencies (10 total):
 | `turndown`                  | Convert fetched HTML to Markdown  |
 | `yaml`                      | Parse settings and skill metadata |
 
-- `execa` replaces the four `node:child_process` seams lasso used to wrap — `exec`, `execFile`, `spawn` and `spawnSync` — so a child process is spawned one way and reports through `exitCode`, `signal`, `isTerminated` and `isMaxBuffer`
 - This project uses **pnpm v11** for package management, which helps [mitigate the risk of supply chain attacks](https://pnpm.io/supply-chain-security)
 - All tests are written with the Node.js native test runner and mocks i.e. no Jest
 - TypeScript is executed directly via `node` (no build step), keeping the toolchain minimal
