@@ -91,7 +91,7 @@ describe("state", () => {
         customSlashCommandDirs: structuredClone(
           defaultConfig.customSlashCommandDirs,
         ),
-        customSkillDirs: structuredClone(defaultConfig.customSkillDirs),
+        skillGlobs: structuredClone(defaultConfig.skillGlobs),
         subagentModels: structuredClone(defaultConfig.subagentModels),
         loadingStateFrameDuration: defaultConfig.loadingStateFrameDuration,
         loadingStateFrames: structuredClone(defaultConfig.loadingStateFrames),
@@ -171,7 +171,7 @@ describe("state", () => {
       actions.config.setContextWindowPerModel({ "claude-haiku-4-5": 200000 });
       actions.config.setKeymaps({ edit: { name: "e", ctrl: true } });
       actions.config.setCustomSlashCommandDirs(["/commands"]);
-      actions.config.setCustomSkillDirs(["/skills"]);
+      actions.config.setSkillGlobs({ include: ["/skills"], exclude: [] });
       actions.usage.setModelUsageForSpendWindow({ "claude-haiku-4-5": [] });
       actions.usage.setModelUsageForSession({ "gpt-4": [] });
       const rl = makeFakeRl({ question: () => Promise.resolve("") });
@@ -828,13 +828,19 @@ hello`,
       ]);
     });
 
-    it("set-custom-skill-dirs", () => {
-      assert.deepStrictEqual(getState().config.customSkillDirs, []);
-      actions.config.setCustomSkillDirs(["/my-skills", "/more"]);
-      assert.deepStrictEqual(getState().config.customSkillDirs, [
-        "/my-skills",
-        "/more",
-      ]);
+    it("set-skill-globs", () => {
+      assert.deepStrictEqual(getState().config.skillGlobs, {
+        include: [],
+        exclude: [],
+      });
+      actions.config.setSkillGlobs({
+        include: ["~/skills/**/SKILL.md"],
+        exclude: ["**/.claude/skills/**/SKILL.md"],
+      });
+      assert.deepStrictEqual(getState().config.skillGlobs, {
+        include: ["~/skills/**/SKILL.md"],
+        exclude: ["**/.claude/skills/**/SKILL.md"],
+      });
     });
   });
 

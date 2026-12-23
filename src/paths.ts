@@ -1,5 +1,5 @@
 import os from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { processDeps } from "./deps.ts";
 import { getShortId, isShellSafePath } from "./utils.ts";
 import { assertAtRuntime } from "./asserts.ts";
@@ -39,6 +39,12 @@ export function getDataDir() {
 
 export function getLocalConfigDir() {
   return join(processDeps.cwd(), ".lasso");
+}
+
+export function expandGlobPattern(pattern: string) {
+  if (pattern === "~") return os.homedir();
+  if (pattern.startsWith("~/")) return join(os.homedir(), pattern.slice(2));
+  return resolve(processDeps.cwd(), pattern);
 }
 
 export function getGlobalConfigPath() {

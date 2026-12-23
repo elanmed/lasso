@@ -239,7 +239,7 @@ const createInitialState = (): State => ({
     customSlashCommandDirs: structuredClone(
       defaultConfig.customSlashCommandDirs,
     ),
-    customSkillDirs: structuredClone(defaultConfig.customSkillDirs),
+    skillGlobs: structuredClone(defaultConfig.skillGlobs),
     subagentModels: structuredClone(defaultConfig.subagentModels),
     loadingStateFrameDuration: defaultConfig.loadingStateFrameDuration,
     loadingStateFrames: structuredClone(defaultConfig.loadingStateFrames),
@@ -548,8 +548,8 @@ export const actions = {
     setCustomSlashCommandDirs(dirs: string[]) {
       state.config.customSlashCommandDirs = dirs;
     },
-    setCustomSkillDirs(dirs: string[]) {
-      state.config.customSkillDirs = dirs;
+    setSkillGlobs(skillGlobs: DefaultedConfig["skillGlobs"]) {
+      state.config.skillGlobs = skillGlobs;
     },
     setLoadingStateFrames(loadingStateFrames: string[]) {
       state.config.loadingStateFrames = loadingStateFrames;

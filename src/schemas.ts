@@ -101,7 +101,15 @@ const DefaultedKeymapsSchema = z
 
 const CustomSlashCommandDirsSchema = z.array(z.string());
 
-const CustomSkillDirsSchema = z.array(z.string());
+const GlobListsSchema = z.strictObject({
+  include: z.array(z.string()).optional(),
+  exclude: z.array(z.string()).optional(),
+});
+
+const DefaultedGlobListsSchema = z.strictObject({
+  include: z.array(z.string()),
+  exclude: z.array(z.string()),
+});
 
 const SubagentModelsSchema = z.array(z.string());
 
@@ -208,7 +216,7 @@ export const ConfigSchema = z.strictObject({
   contextWindowPerModel: ContextWindowPerModelSchema.optional(),
   keymaps: KeymapsSchema.optional(),
   customSlashCommandDirs: CustomSlashCommandDirsSchema.optional(),
-  customSkillDirs: CustomSkillDirsSchema.optional(),
+  skillGlobs: GlobListsSchema.optional(),
   subagentModels: SubagentModelsSchema.optional(),
   loadingStateFrameDuration: LoadingStateFrameDurationSchema.optional(),
   loadingStateFrames: LoadingStateFramesSchema.optional(),
@@ -246,7 +254,7 @@ export const DefaultedConfigSchema = z.strictObject({
   contextWindowPerModel: DefaultedContextWindowPerModelSchema,
   keymaps: DefaultedKeymapsSchema,
   customSlashCommandDirs: CustomSlashCommandDirsSchema,
-  customSkillDirs: CustomSkillDirsSchema,
+  skillGlobs: DefaultedGlobListsSchema,
   subagentModels: SubagentModelsSchema,
   loadingStateFrameDuration: LoadingStateFrameDurationSchema,
   loadingStateFrames: LoadingStateFramesSchema,
@@ -297,7 +305,7 @@ export const defaultConfig: DefaultedConfig = {
     },
   },
   customSlashCommandDirs: [],
-  customSkillDirs: [],
+  skillGlobs: { include: [], exclude: [] },
   subagentModels: [],
   loadingStateFrameDuration: 80,
   loadingStateFrames: ["|", "/", "-", "\\"],

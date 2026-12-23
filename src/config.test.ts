@@ -294,7 +294,7 @@ describe("resolveConfig", () => {
           commit: { name: "x", ctrl: true },
         },
         customSlashCommandDirs: [],
-        customSkillDirs: [],
+        skillGlobs: { include: [], exclude: [] },
         subagentModels: ["cli-model"],
         loadingStateFrameDuration: 80,
         loadingStateFrames: ["|", "/", "-", "\\"],
@@ -401,7 +401,7 @@ describe("resolveConfig", () => {
         contextWindowPerModel: {},
         keymaps: { edit: { name: "c", ctrl: true } },
         customSlashCommandDirs: [],
-        customSkillDirs: [],
+        skillGlobs: { include: [], exclude: [] },
         subagentModels: ["__MISSING__"],
         loadingStateFrameDuration: 80,
         loadingStateFrames: ["|", "/", "-", "\\"],
@@ -590,9 +590,15 @@ describe("resolveConfig", () => {
       expected: { customSlashCommandDirs: ["/tmp/slash-commands"] },
     },
     {
-      name: "resolves customSkillDirs through getOrDefault",
-      cliConfig: { customSkillDirs: ["/tmp/skills"] },
-      expected: { customSkillDirs: ["/tmp/skills"] },
+      name: "resolves skillGlobs per field across layers",
+      globalConfig: { skillGlobs: { include: ["~/global/**/SKILL.md"] } },
+      localConfig: { skillGlobs: { exclude: ["~/global/skip/**/SKILL.md"] } },
+      expected: {
+        skillGlobs: {
+          include: ["~/global/**/SKILL.md"],
+          exclude: ["~/global/skip/**/SKILL.md"],
+        },
+      },
     },
     {
       name: "resolves subagentModels through getOrDefault",
@@ -1485,9 +1491,9 @@ describe("config", () => {
         expected: ["/flag/commands"],
       },
       {
-        key: "customSkillDirs",
-        argv: ["--customSkillDirs", '["/flag/skills"]'],
-        expected: ["/flag/skills"],
+        key: "skillGlobs",
+        argv: ["--skillGlobs", '{"include":["/flag/skills/**/SKILL.md"]}'],
+        expected: { include: ["/flag/skills/**/SKILL.md"], exclude: [] },
       },
       {
         key: "subagentModels",

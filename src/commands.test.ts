@@ -2216,9 +2216,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 6889,
+        value: 7015,
         stale: true,
-        charLength: 20670,
+        charLength: 21048,
       });
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
       assert.deepStrictEqual(getWrites(), [
@@ -2281,10 +2281,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 6,901 (5.393% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,027 (5.491% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 5,530
+- Harness and MCP tools: 5,656
 - Base system prompt: 1,356
 - Skill descriptions: 1
 `,
@@ -2304,8 +2304,8 @@ second
         `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 2
 - Context files: 0
-- Harness and MCP tools: 1,201
-- Base system prompt: 294
+- Harness and MCP tools: 1,206
+- Base system prompt: 289
 - Skill descriptions: 0
 `,
         "\n",
@@ -2318,10 +2318,10 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 6,901 (69.03% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,027 (70.29% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 5,530
+- Harness and MCP tools: 5,656
 - Base system prompt: 1,356
 - Skill descriptions: 1
 `,
@@ -4139,7 +4139,7 @@ editor input
 - **stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
 - **list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **launch_subagent** _(4,121 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **launch_subagent** _(4,247 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 
 `,
       );
@@ -4182,7 +4182,7 @@ editor input
 - **stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
 - **list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **launch_subagent** _(4,121 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **launch_subagent** _(4,247 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 - **mcp_tool__first** _(22 tokens)_: [no description available]
 - **described_tool__first** _(35 tokens)_: A described MCP tool
 
@@ -4238,7 +4238,7 @@ editor input
 - **stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
 - **list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **launch_subagent** _(4,121 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **launch_subagent** _(4,247 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 - **mcp_tool__first** _(22 tokens)_: [no description available]
 - **other_tool__second** _(35 tokens)_: A described MCP tool
 
@@ -5582,7 +5582,7 @@ editor input
 - **stop_process** _(124 tokens)_: Stop a background process with SIGTERM, then SIGKILL if it is still running after a grace period
 - **list_processes** _(62 tokens)_: List the background processes this session supervises, with their command, kind, start time, and state
 - **list_subagents** _(64 tokens)_: List the subagents this session launched, with their task, access scope, undelivered mail, and process state
-- **launch_subagent** _(4,121 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
+- **launch_subagent** _(4,247 tokens)_: Start a subagent that runs one task in its own headless Lasso session, then waits for mail; it returns the pid and session id immediately, and the child reports by mail rather than returning a result
 
 `,
         );
@@ -6182,7 +6182,10 @@ log content
     }
   },
   "customSlashCommandDirs": [],
-  "customSkillDirs": [],
+  "skillGlobs": {
+    "include": [],
+    "exclude": []
+  },
   "subagentModels": [],
   "loadingStateFrameDuration": 80,
   "loadingStateFrames": [
@@ -6236,7 +6239,10 @@ reasoning: high`,
     }
   },
   "customSlashCommandDirs": [],
-  "customSkillDirs": [],
+  "skillGlobs": {
+    "include": [],
+    "exclude": []
+  },
   "subagentModels": [
     "flag-model"
   ],
@@ -6290,7 +6296,10 @@ reasoning: high`,
     }
   },
   "customSlashCommandDirs": [],
-  "customSkillDirs": [],
+  "skillGlobs": {
+    "include": [],
+    "exclude": []
+  },
   "subagentModels": [],
   "loadingStateFrameDuration": 80,
   "loadingStateFrames": [
@@ -6454,10 +6463,10 @@ reasoning: high`,
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 6,886 (68.88% of context window)${RESET}\n`,
+          `${BLUE}Token count: 7,012 (70.14% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
-- Harness and MCP tools: 5,530
+- Harness and MCP tools: 5,656
 - Base system prompt: 1,356
 - Skill descriptions: 0
 `,
@@ -6615,6 +6624,55 @@ commands diff
         ]);
       });
 
+      it("re-reads skill globs on reload", async () => {
+        testFs._globResults.set("/test-cwd/.lasso/skills/**/SKILL.md", [
+          "/test-cwd/.lasso/skills/skip/SKILL.md",
+          "/test-cwd/.lasso/skills/keep/SKILL.md",
+        ]);
+        testFs._files.set(
+          "/test-cwd/.lasso/skills/skip/SKILL.md",
+          `---
+name: skip
+description: Skipped
+---
+`,
+        );
+        testFs._files.set(
+          "/test-cwd/.lasso/skills/keep/SKILL.md",
+          `---
+name: keep
+description: Kept
+---
+`,
+        );
+        const config = {
+          model: "gpt-4",
+          baseURL: "https://api.example.com",
+          contextWindowPerModel: { "gpt-4": 100_000 },
+        };
+        testFs._files.set(getGlobalConfigPath(), JSON.stringify(config));
+        await initState({ argv: [] });
+        assert.deepStrictEqual(
+          getState().content.skills.map((skill) => skill.name),
+          ["skip", "keep"],
+        );
+
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            ...config,
+            skillGlobs: { exclude: ["**/.lasso/skills/skip/SKILL.md"] },
+          }),
+        );
+        mockReloadDiffs({});
+        await resolveSlashCommand("/reload");
+
+        assert.deepStrictEqual(
+          getState().content.skills.map((skill) => skill.name),
+          ["keep"],
+        );
+      });
+
       it("re-probes bat on reload, dropping the warning once bat appears and raising it when it vanishes", async () => {
         testFs._files.set(
           getGlobalConfigPath(),
@@ -6705,7 +6763,7 @@ commands diff
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert.strictEqual(warningWrite, getContextOverheadWarning("76.92%"));
+        assert.strictEqual(warningWrite, getContextOverheadWarning("77.05%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -6759,7 +6817,7 @@ commands diff
 `,
         );
         assert.notStrictEqual(
-          getWrites().indexOf(getContextOverheadWarning("76.92%")),
+          getWrites().indexOf(getContextOverheadWarning("77.05%")),
           -1,
         );
       });
@@ -6810,7 +6868,7 @@ local diff
             model: "gpt-4",
             baseURL: "https://api.example.com",
             customSlashCommandDirs: [],
-            customSkillDirs: [],
+            skillGlobs: { include: [], exclude: [] },
           }),
         );
         testFs._dirs.add(getGlobalContextDir());
@@ -6877,7 +6935,7 @@ hello
         assert.strictEqual(
           getSnapshot("global"),
           `\`\`\`yaml
-{"model":"gpt-4","baseURL":"https://api.example.com","customSlashCommandDirs":[],"customSkillDirs":[]}
+{"model":"gpt-4","baseURL":"https://api.example.com","customSlashCommandDirs":[],"skillGlobs":{"include":[],"exclude":[]}}
 \`\`\``,
         );
         assert.strictEqual(

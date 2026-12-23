@@ -638,9 +638,12 @@ would benefit from specialized instructions.
       });
     });
 
-    describe("custom skill dirs", () => {
-      it("resolves relative custom skill dirs before globbing", async () => {
-        actions.config.setCustomSkillDirs(["custom/skills"]);
+    describe("skill globs", () => {
+      it("resolves a relative glob against the project directory", async () => {
+        actions.config.setSkillGlobs({
+          include: ["custom/skills/**/SKILL.md"],
+          exclude: [],
+        });
         testFs._globResults.set("/test-cwd/custom/skills/**/SKILL.md", [
           "/test-cwd/custom/skills/my-skill/SKILL.md",
         ]);
@@ -665,8 +668,11 @@ description: From custom dir
         ]);
       });
 
-      it("includes skills from custom skill dirs", async () => {
-        actions.config.setCustomSkillDirs(["/custom/skills"]);
+      it("loads a skill matched by an include glob", async () => {
+        actions.config.setSkillGlobs({
+          include: ["/custom/skills/**/SKILL.md"],
+          exclude: [],
+        });
         testFs._globResults.set("/custom/skills/**/SKILL.md", [
           "/custom/skills/custom-skill/SKILL.md",
         ]);
@@ -692,8 +698,157 @@ would benefit from specialized instructions.
         );
       });
 
-      it("prioritizes custom skill dirs over local and global", async () => {
-        actions.config.setCustomSkillDirs(["/custom/skills"]);
+      it("expands a leading tilde in an include glob", async () => {
+        actions.config.setSkillGlobs({
+          include: ["~/my-skills/**/SKILL.md"],
+          exclude: [],
+        });
+        testFs._globResults.set("/fake-home/my-skills/**/SKILL.md", [
+          "/fake-home/my-skills/tilde-skill/SKILL.md",
+        ]);
+        testFs._files.set(
+          "/fake-home/my-skills/tilde-skill/SKILL.md",
+          `---
+name: tilde-skill
+description: From home
+---
+`,
+        );
+
+        const result = await getSkills();
+
+        assert.deepStrictEqual(result, [
+          {
+            name: "tilde-skill",
+            description: "From home",
+            dir: "/fake-home/my-skills/tilde-skill",
+            content: "",
+          },
+        ]);
+      });
+
+      it("warns when an include glob matches no files", async () => {
+        actions.config.setSkillGlobs({
+          include: ["/nothing/**/SKILL.md"],
+          exclude: [],
+        });
+        testFs._globResults.set("/nothing/**/SKILL.md", []);
+
+        const result = await getSkills();
+
+        assert.deepStrictEqual(result, []);
+        assert.deepStrictEqual(getState().content.configWarningMessages, [
+          "The skill glob `/nothing/**/SKILL.md` matched no files",
+        ]);
+      });
+
+      it("drops a skill matched by an exclude glob, including one from a built-in dir", async () => {
+        actions.config.setSkillGlobs({
+          include: [],
+          exclude: ["**/.lasso/skills/skip/SKILL.md"],
+        });
+        testFs._globResults.set("/test-cwd/.lasso/skills/**/SKILL.md", [
+          "/test-cwd/.lasso/skills/skip/SKILL.md",
+          "/test-cwd/.lasso/skills/keep/SKILL.md",
+        ]);
+        testFs._files.set(
+          "/test-cwd/.lasso/skills/skip/SKILL.md",
+          `---
+name: skip
+description: Skipped
+---
+`,
+        );
+        testFs._files.set(
+          "/test-cwd/.lasso/skills/keep/SKILL.md",
+          `---
+name: keep
+description: Kept
+---
+`,
+        );
+
+        const result = await getSkills();
+
+        assert.deepStrictEqual(result, [
+          {
+            name: "keep",
+            description: "Kept",
+            dir: "/test-cwd/.lasso/skills/keep",
+            content: "",
+          },
+        ]);
+      });
+
+      it("surfaces a global skill when its local copy is excluded", async () => {
+        actions.config.setSkillGlobs({
+          include: [],
+          exclude: ["**/.lasso/skills/deploy/SKILL.md"],
+        });
+        testFs._globResults.set("/test-cwd/.lasso/skills/**/SKILL.md", [
+          "/test-cwd/.lasso/skills/deploy/SKILL.md",
+        ]);
+        testFs._globResults.set("/fake-home/.config/lasso/skills/**/SKILL.md", [
+          "/fake-home/.config/lasso/skills/deploy/SKILL.md",
+        ]);
+        testFs._files.set(
+          "/test-cwd/.lasso/skills/deploy/SKILL.md",
+          `---
+name: deploy
+description: Local deploy
+---
+`,
+        );
+        testFs._files.set(
+          "/fake-home/.config/lasso/skills/deploy/SKILL.md",
+          `---
+name: deploy
+description: Global deploy
+---
+`,
+        );
+
+        const result = await getSkills();
+
+        assert.deepStrictEqual(result, [
+          {
+            name: "deploy",
+            description: "Global deploy",
+            dir: "/fake-home/.config/lasso/skills/deploy",
+            content: "",
+          },
+        ]);
+      });
+
+      it("drops a nested AGENTS.md matched by an exclude glob", async () => {
+        actions.config.setSkillGlobs({
+          include: [],
+          exclude: ["**/src/AGENTS.md"],
+        });
+        testFs._gitLsFilesResults.set("**/AGENTS.md", [
+          "/test-cwd/src/AGENTS.md",
+          "/test-cwd/docs/AGENTS.md",
+        ]);
+        testFs._files.set("/test-cwd/src/AGENTS.md", "nested content");
+        testFs._files.set("/test-cwd/docs/AGENTS.md", "docs content");
+
+        const result = await getSkills();
+
+        assert.deepStrictEqual(result, [
+          {
+            name: "__lasso-context-for-/test-cwd/docs",
+            description: "Context relevant for /test-cwd/docs",
+            dir: "/test-cwd/docs",
+            content: "docs content",
+          },
+        ]);
+      });
+
+      it("shadows a local skill with an include-matched one", async () => {
+        actions.config.setSkillGlobs({
+          include: ["/custom/skills/**/SKILL.md"],
+          exclude: [],
+        });
         testFs._globResults.set("/custom/skills/**/SKILL.md", [
           "/custom/skills/deploy/SKILL.md",
         ]);
@@ -950,8 +1105,11 @@ description: A test skill
         ]);
       });
 
-      it("returns skills from custom, local, and global dirs in order", async () => {
-        actions.config.setCustomSkillDirs(["/custom/skills"]);
+      it("returns skills from include globs, then local and global dirs in order", async () => {
+        actions.config.setSkillGlobs({
+          include: ["/custom/skills/**/SKILL.md"],
+          exclude: [],
+        });
         testFs._globResults.set("/custom/skills/**/SKILL.md", [
           "/custom/skills/custom-skill/SKILL.md",
         ]);
@@ -1010,8 +1168,11 @@ description: From global dir
         ]);
       });
 
-      it("prefers higher-priority skill directories across all sources", async () => {
-        actions.config.setCustomSkillDirs(["/custom/skills"]);
+      it("prefers include globs over every built-in skill directory", async () => {
+        actions.config.setSkillGlobs({
+          include: ["/custom/skills/**/SKILL.md"],
+          exclude: [],
+        });
         testFs._globResults.set("/custom/skills/**/SKILL.md", [
           "/custom/skills/all/SKILL.md",
         ]);

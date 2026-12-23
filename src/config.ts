@@ -219,6 +219,23 @@ type LayerMapValue<K extends LayerMapKey> = NonNullable<
   NonNullable<Config[K]>[string]
 >;
 
+function resolveGlobLists({
+  globalConfig,
+  localConfig,
+  cliConfig,
+}: {
+  globalConfig: Partial<Config>;
+  localConfig: Partial<Config>;
+  cliConfig: Partial<Config>;
+}) {
+  const pick = (field: "include" | "exclude") =>
+    cliConfig.skillGlobs?.[field] ??
+    localConfig.skillGlobs?.[field] ??
+    globalConfig.skillGlobs?.[field] ??
+    defaultConfig.skillGlobs[field];
+  return { include: pick("include"), exclude: pick("exclude") };
+}
+
 function configLayers({
   globalConfig,
   localConfig,
@@ -288,6 +305,7 @@ export function resolveConfig({
   const pricingPerModel = layers.merge("pricingPerModel");
   const contextWindowPerModel = layers.merge("contextWindowPerModel");
   const keymaps = layers.merge("keymaps") as DefaultedConfig["keymaps"];
+  const skillGlobs = resolveGlobLists({ globalConfig, localConfig, cliConfig });
   const spendTracking = layers.get("spendTracking");
   const subagentModels = layers.getOrDefault("subagentModels");
 
@@ -344,7 +362,7 @@ export function resolveConfig({
     contextWindowPerModel,
     keymaps,
     customSlashCommandDirs: layers.getOrDefault("customSlashCommandDirs"),
-    customSkillDirs: layers.getOrDefault("customSkillDirs"),
+    skillGlobs,
     subagentModels: subagentModels.length === 0 ? [model] : subagentModels,
     loadingStateFrameDuration: layers.getOrDefault("loadingStateFrameDuration"),
     loadingStateFrames: layers.getOrDefault("loadingStateFrames"),

@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~11,500 lines of source code, ~27,500 lines of tests
+- **Minimal**: ~11,500 lines of source code, ~27,900 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -84,7 +84,7 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `contextWindowPerModel`     | `object`                                                                             | `{}`                            | Context window per model (default: 128,000 tokens)                         | Extend         |
 | `keymaps`                   | `object`                                                                             | see below                       | Custom keybindings                                                         | Extend         |
 | `customSlashCommandDirs`    | `string[]`                                                                           | `[]`                            | Additional directories for custom slash commands                           | Overwrite      |
-| `customSkillDirs`           | `string[]`                                                                           | `[]`                            | Additional directories for skills                                          | Overwrite      |
+| `skillGlobs`                | `object`                                                                             | `{ include: [], exclude: [] }`  | Glob patterns adding and excluding skills                                  | Extend         |
 | `subagentModels`            | `string[]`                                                                           | `[]`                            | Models available to subagents                                              | Overwrite      |
 | `loadingStateFrames`        | `string[]`                                                                           | `["\|", "/", "-", "\\"]`        | Custom spinner frames                                                      | Overwrite      |
 | `loadingStateFrameDuration` | `number`                                                                             | `80`                            | Spinner frame interval in ms                                               | Overwrite      |
@@ -102,6 +102,8 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `reasoning`                 | `"provider-default" \| "none" \| "minimal" \| "low" \|"medium" \| "high" \| "xhigh"` | `provider-default`              | Reasoning effort (`provider-default` uses the provider's default behavior) | Overwrite      |
 | `mcps`                      | `object`                                                                             | `{}`                            | Named MCP servers                                                          | Extend         |
 | `spendTracking`             | `object`                                                                             | `undefined`                     | Rolling window of spend, with an optional dollar limit                     | Overwrite      |
+
+Globs follow Node's glob syntax: `**` does not cross a dot-directory, so name one explicitly (`**/.claude/skills/ready/SKILL.md`), and a leading `~/` means your home directory.
 
 ### Example settings.yaml
 
@@ -138,8 +140,11 @@ contextWindowPerModel:
   claude-sonnet-4-6: 200000
 customSlashCommandDirs:
   - /home/me/my-commands
-customSkillDirs:
-  - /home/me/my-skills
+skillGlobs:
+  include:
+    - /home/me/my-skills/**/SKILL.md
+  exclude:
+    - "**/.claude/skills/legacy/legacy-skill/SKILL.md"
 subagentModels:
   - claude-haiku-4-5
 loadingStateFrames: ["|", "/", "-", "\\"] # default
@@ -374,7 +379,7 @@ $XDG_CONFIG_HOME/lasso/context/       # global context dir
 $XDG_CONFIG_HOME/lasso/skills/  # global lasso skills
   legacy-skill/
     SKILL.md
-/custom/skills/                 # custom skills (via customSkillDirs)
+/custom/skills/                 # included skills (via skillGlobs.include)
   custom-skill/
     SKILL.md
 ```

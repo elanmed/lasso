@@ -4,13 +4,13 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A skill named by an include pattern loads; one whose pattern matches nothing prints a config warning
-- [ ] A skill matching an exclude pattern is absent from the loaded skills, including one from a built-in root
-- [ ] A user's include-matched skill shadows a built-in skill of the same name
-- [ ] Excluding the local copy of a skill surfaces a global copy of the same name
-- [ ] `~/` in a pattern means the home directory; relative patterns resolve against the project directory
-- [ ] A nested `AGENTS.md` is dropped when an exclude pattern matches it
-- [ ] `/reload` re-reads the patterns
-- [ ] `customSkillDirs` no longer exists in the config schema, defaults or the subagent config pick, and its tests are gone
+- [x] A skill named by an include pattern loads; one whose pattern matches nothing prints a config warning
+- [x] A skill matching an exclude pattern is absent from the loaded skills, including one from a built-in root
+- [x] A user's include-matched skill shadows a built-in skill of the same name
+- [x] Excluding the local copy of a skill surfaces a global copy of the same name
+- [x] `~/` in a pattern means the home directory; relative patterns resolve against the project directory
+- [x] A nested `AGENTS.md` is dropped when an exclude pattern matches it
+- [x] `/reload` re-reads the patterns
+- [x] `customSkillDirs` no longer exists in the config schema, defaults or the subagent config pick, and its tests are gone

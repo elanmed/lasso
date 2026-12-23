@@ -698,7 +698,7 @@ export const SubagentConfigSchema = ConfigSchema.pick({
   mcps: true,
   contextWindowPerModel: true,
   pricingPerModel: true,
-  customSkillDirs: true,
+  skillGlobs: true,
   spendTracking: true,
 }).extend({ model: subagentModelSchema });
 

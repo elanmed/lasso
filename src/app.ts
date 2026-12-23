@@ -1,4 +1,4 @@
-import { join, dirname, resolve } from "node:path";
+import { join, dirname, matchesGlob, resolve } from "node:path";
 import readline from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { PassThrough } from "node:stream";
@@ -32,6 +32,7 @@ import {
   getGlobalSkillDir,
   getLocalAgentSkillDir,
   getLocalSkillDir,
+  expandGlobPattern,
 } from "./paths.ts";
 import {
   print,
@@ -155,15 +156,38 @@ ${skillsFormatted}`;
 
 export async function getSkills() {
   const seenSkills = new Set<string>();
+  const { include, exclude } = getState().config.skillGlobs;
+  const excludePatterns = exclude.map(expandGlobPattern);
+  const isExcluded = (filePath: string) =>
+    excludePatterns.some((pattern) => matchesGlob(filePath, pattern));
+  const skills: Skill[] = [];
+  const skillPaths: string[] = [];
+
+  for (const includePattern of include) {
+    const globResult = await tryCatchAsync(
+      fsDeps.glob(expandGlobPattern(includePattern)),
+    );
+    if (!globResult.ok) {
+      actions.content.appendConfigWarningMessage(
+        `Failed to list the skill files for the glob \`${includePattern}\`, ignoring. Error: ${getMessageFromError(globResult.error, { forceSingleLine: true })}`,
+      );
+      continue;
+    }
+    if (globResult.value.length === 0) {
+      actions.content.appendConfigWarningMessage(
+        `The skill glob \`${includePattern}\` matched no files`,
+      );
+      continue;
+    }
+    skillPaths.push(...globResult.value);
+  }
+
   const skillGrandparentDirs = [
-    ...getState().config.customSkillDirs,
     getLocalSkillDir(),
     getLocalAgentSkillDir(),
     getGlobalSkillDir(),
     getGlobalAgentSkillDir(),
   ];
-  const skills: Skill[] = [];
-  const skillPaths: string[] = [];
 
   for (const skillGrandparentDir of skillGrandparentDirs) {
     const glob = resolve(processDeps.cwd(), skillGrandparentDir, "**/SKILL.md");
@@ -178,6 +202,7 @@ export async function getSkills() {
   }
 
   for (const skillPath of skillPaths) {
+    if (isExcluded(skillPath)) continue;
     const skill = await getSkillJSON(skillPath);
     if (skill === null) continue;
 
@@ -197,6 +222,7 @@ export async function getSkills() {
   for (const agentFilePath of agentFileGlobResult.value) {
     const isRootAgentsMd = agentFilePath === "AGENTS.md";
     if (isRootAgentsMd) continue;
+    if (isExcluded(resolve(processDeps.cwd(), agentFilePath))) continue;
     const readResult = await tryCatchAsync(
       fsDeps.readFile(agentFilePath, "utf8"),
     );

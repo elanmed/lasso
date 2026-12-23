@@ -32,7 +32,7 @@ function assertHelpExit(argv: string[]) {
   --contextWindowPerModel
   --keymaps
   --customSlashCommandDirs
-  --customSkillDirs
+  --skillGlobs
   --subagentModels
   --loadingStateFrameDuration
   --loadingStateFrames
@@ -112,8 +112,8 @@ const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
     cliConfig: { customSlashCommandDirs: ["/flag/commands"] },
   },
   {
-    argv: ["--customSkillDirs", '["/flag/skills"]'],
-    cliConfig: { customSkillDirs: ["/flag/skills"] },
+    argv: ["--skillGlobs", '{"include":["/flag/skills"]}'],
+    cliConfig: { skillGlobs: { include: ["/flag/skills"] } },
   },
   {
     argv: ["--subagentModels", '["flag-subagent-model"]'],
@@ -315,8 +315,8 @@ describe("parseCliArgs", () => {
   it("takes a structure as one token", () => {
     assert.deepStrictEqual(
       parseCliArgs([
-        "--customSkillDirs",
-        '["/a","/b"]',
+        "--skillGlobs",
+        '{"include":["/a","/b"]}',
         "--mcps",
         '{"fs":{"type":"stdio","command":"node"}}',
       ]),
@@ -324,7 +324,7 @@ describe("parseCliArgs", () => {
         mode: "interactive",
         readOnly: false,
         cliConfig: {
-          customSkillDirs: ["/a", "/b"],
+          skillGlobs: { include: ["/a", "/b"] },
           mcps: { fs: { type: "stdio", command: "node" } },
         },
       },
