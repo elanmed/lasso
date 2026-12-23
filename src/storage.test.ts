@@ -683,7 +683,7 @@ describe("storage", () => {
       ]);
     });
 
-    it("pages five transcript entries per session and skips the interrupt entry", () => {
+    it("previews the last five transcript entries per session and skips the interrupt entry", () => {
       insertSessionHistoryMessages({
         sessionId: "one",
         startedAt: 1_000,
@@ -717,11 +717,11 @@ describe("storage", () => {
           sessionId: "one",
           startedAt: 1_000,
           previews: [
-            { role: "user", message: "one" },
             { role: "assistant", message: "two" },
             { role: "user", message: "three" },
             { role: "assistant", message: "four" },
             { role: "user", message: "five" },
+            { role: "assistant", message: "six" },
           ],
         },
       ]);

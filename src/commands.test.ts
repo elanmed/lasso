@@ -2579,11 +2579,11 @@ second
         `# [lasso] Saved sessions
 
 - **0**: saved-session
-  - _user_: first
   - _assistant_: second
   - _user_: third
   - _assistant_: fourth
   - _user_: fifth
+  - _assistant_: sixth
 
 `,
       );
@@ -2596,13 +2596,13 @@ second
         messages: [],
         summaries: [],
         transcript: [
-          { timestamp: 0, role: "user", message: interruptContent },
-          { timestamp: 1, role: "user", message: "first" },
-          { timestamp: 2, role: "assistant", message: "second" },
-          { timestamp: 3, role: "user", message: "third" },
-          { timestamp: 4, role: "assistant", message: "fourth" },
-          { timestamp: 5, role: "user", message: "fifth" },
-          { timestamp: 6, role: "assistant", message: "sixth" },
+          { timestamp: 0, role: "user", message: "first" },
+          { timestamp: 1, role: "assistant", message: "second" },
+          { timestamp: 2, role: "user", message: "third" },
+          { timestamp: 3, role: "assistant", message: "fourth" },
+          { timestamp: 4, role: "user", message: "fifth" },
+          { timestamp: 5, role: "assistant", message: "sixth" },
+          { timestamp: 6, role: "user", message: interruptContent },
         ],
       });
 
@@ -2613,11 +2613,11 @@ second
         `# [lasso] Saved sessions
 
 - **0**: saved-session
-  - _user_: first
   - _assistant_: second
   - _user_: third
   - _assistant_: fourth
   - _user_: fifth
+  - _assistant_: sixth
 
 `,
       );

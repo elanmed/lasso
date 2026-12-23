@@ -733,7 +733,7 @@ export function listSessionHistoriesWithPreviews() {
                   role,
                   message,
                   row_number() OVER (
-                    PARTITION BY session_id ORDER BY id
+                    PARTITION BY session_id ORDER BY id DESC
                   ) AS rank
            FROM session_transcript
            WHERE message != ?
@@ -747,7 +747,7 @@ export function listSessionHistoriesWithPreviews() {
          LEFT JOIN ranked
            ON ranked.session_id = session_history.session_id
           AND ranked.rank <= 5
-         ORDER BY session_history.started_at DESC, ranked.rank`,
+         ORDER BY session_history.started_at DESC, ranked.rank DESC`,
       )
       .all(interruptContent);
 
