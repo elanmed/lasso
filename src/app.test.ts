@@ -886,6 +886,49 @@ would benefit from specialized instructions.
       });
     });
 
+    it("drops a nested AGENTS.md matched by a context file exclude glob", async () => {
+      actions.config.setContextFileGlobs({
+        include: [],
+        exclude: ["**/src/AGENTS.md"],
+      });
+      testFs._gitLsFilesResults.set("**/AGENTS.md", [
+        "/test-cwd/src/AGENTS.md",
+        "/test-cwd/docs/AGENTS.md",
+      ]);
+      testFs._files.set("/test-cwd/src/AGENTS.md", "nested content");
+      testFs._files.set("/test-cwd/docs/AGENTS.md", "docs content");
+
+      const result = await getSkills();
+
+      assert.deepStrictEqual(result, [
+        {
+          name: "__lasso-context-for-/test-cwd/docs",
+          description: "Context relevant for /test-cwd/docs",
+          dir: "/test-cwd/docs",
+          content: "docs content",
+        },
+      ]);
+    });
+
+    it("skips an AGENTS.md that arrived as a context entry", async () => {
+      actions.config.setContextFileGlobs({
+        include: ["docs/**/AGENTS.md"],
+        exclude: [],
+      });
+      testFs._globResults.set("/test-cwd/docs/**/AGENTS.md", [
+        "/test-cwd/docs/AGENTS.md",
+      ]);
+      testFs._files.set("/test-cwd/docs/AGENTS.md", "docs guidance");
+      testFs._gitLsFilesResults.set("**/AGENTS.md", [
+        "/test-cwd/docs/AGENTS.md",
+      ]);
+      actions.content.setContextEntries(await getContextEntries());
+
+      const result = await getSkills();
+
+      assert.deepStrictEqual(result, []);
+    });
+
     describe("context skills", () => {
       it("includes nested AGENTS.md files as context skills", async () => {
         testFs._gitLsFilesResults.set("**/AGENTS.md", [
@@ -1026,6 +1069,58 @@ would benefit from specialized instructions.
 
       assert.deepStrictEqual(result, [
         { filePath: "/test-cwd/AGENTS.md", content: "local content" },
+        {
+          filePath: "/fake-home/.config/lasso/context/AGENTS.md",
+          content: "global content",
+        },
+      ]);
+    });
+    it("includes an AGENTS.md matched by an include glob", async () => {
+      actions.config.setContextFileGlobs({
+        include: ["docs/**/AGENTS.md"],
+        exclude: [],
+      });
+      testFs._globResults.set("/test-cwd/docs/**/AGENTS.md", [
+        "/test-cwd/docs/AGENTS.md",
+      ]);
+      testFs._files.set("/test-cwd/docs/AGENTS.md", "docs guidance");
+
+      const result = await getContextEntries();
+
+      assert.deepStrictEqual(result, [
+        { filePath: "/test-cwd/docs/AGENTS.md", content: "docs guidance" },
+      ]);
+    });
+
+    it("warns when a context file include glob matches no files", async () => {
+      actions.config.setContextFileGlobs({
+        include: ["/nothing/**/AGENTS.md"],
+        exclude: [],
+      });
+      testFs._globResults.set("/nothing/**/AGENTS.md", []);
+
+      const result = await getContextEntries();
+
+      assert.deepStrictEqual(result, []);
+      assert.deepStrictEqual(getState().content.configWarningMessages, [
+        "The context file glob `/nothing/**/AGENTS.md` matched no files",
+      ]);
+    });
+
+    it("drops the cwd agent file matched by an exclude glob", async () => {
+      actions.config.setContextFileGlobs({
+        include: [],
+        exclude: ["/test-cwd/AGENTS.md"],
+      });
+      testFs._files.set("/test-cwd/AGENTS.md", "local content");
+      testFs._files.set(
+        "/fake-home/.config/lasso/context/AGENTS.md",
+        "global content",
+      );
+
+      const result = await getContextEntries();
+
+      assert.deepStrictEqual(result, [
         {
           filePath: "/fake-home/.config/lasso/context/AGENTS.md",
           content: "global content",

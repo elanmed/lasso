@@ -33,6 +33,7 @@ function assertHelpExit(argv: string[]) {
   --keymaps
   --skillGlobs
   --slashCommandGlobs
+  --contextFileGlobs
   --subagentModels
   --loadingStateFrameDuration
   --loadingStateFrames
@@ -110,6 +111,10 @@ const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
   {
     argv: ["--slashCommandGlobs", '{"include":["/flag/commands/**/*.md"]}'],
     cliConfig: { slashCommandGlobs: { include: ["/flag/commands/**/*.md"] } },
+  },
+  {
+    argv: ["--contextFileGlobs", '{"include":["/flag/AGENTS.md"]}'],
+    cliConfig: { contextFileGlobs: { include: ["/flag/AGENTS.md"] } },
   },
   {
     argv: ["--skillGlobs", '{"include":["/flag/skills"]}'],

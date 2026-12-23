@@ -225,7 +225,7 @@ function resolveGlobLists({
   localConfig,
   cliConfig,
 }: {
-  key: "skillGlobs" | "slashCommandGlobs";
+  key: "skillGlobs" | "slashCommandGlobs" | "contextFileGlobs";
   globalConfig: Partial<Config>;
   localConfig: Partial<Config>;
   cliConfig: Partial<Config>;
@@ -319,6 +319,12 @@ export function resolveConfig({
     localConfig,
     cliConfig,
   });
+  const contextFileGlobs = resolveGlobLists({
+    key: "contextFileGlobs",
+    globalConfig,
+    localConfig,
+    cliConfig,
+  });
   const spendTracking = layers.get("spendTracking");
   const subagentModels = layers.getOrDefault("subagentModels");
 
@@ -376,6 +382,7 @@ export function resolveConfig({
     keymaps,
     skillGlobs,
     slashCommandGlobs,
+    contextFileGlobs,
     subagentModels: subagentModels.length === 0 ? [model] : subagentModels,
     loadingStateFrameDuration: layers.getOrDefault("loadingStateFrameDuration"),
     loadingStateFrames: layers.getOrDefault("loadingStateFrames"),

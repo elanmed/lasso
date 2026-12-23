@@ -90,6 +90,7 @@ describe("state", () => {
         keymaps: structuredClone(defaultConfig.keymaps),
         skillGlobs: structuredClone(defaultConfig.skillGlobs),
         slashCommandGlobs: structuredClone(defaultConfig.slashCommandGlobs),
+        contextFileGlobs: structuredClone(defaultConfig.contextFileGlobs),
         subagentModels: structuredClone(defaultConfig.subagentModels),
         loadingStateFrameDuration: defaultConfig.loadingStateFrameDuration,
         loadingStateFrames: structuredClone(defaultConfig.loadingStateFrames),
@@ -818,6 +819,21 @@ hello`,
         { name: "test", filePath: "/test.md", content: "test content" },
         { name: "deploy", filePath: "/deploy.md", content: "deploy content" },
       ]);
+    });
+
+    it("set-context-file-globs", () => {
+      assert.deepStrictEqual(getState().config.contextFileGlobs, {
+        include: [],
+        exclude: [],
+      });
+      actions.config.setContextFileGlobs({
+        include: ["**/AGENTS.md"],
+        exclude: ["**/.lasso/AGENTS.md"],
+      });
+      assert.deepStrictEqual(getState().config.contextFileGlobs, {
+        include: ["**/AGENTS.md"],
+        exclude: ["**/.lasso/AGENTS.md"],
+      });
     });
 
     it("set-slash-command-globs", () => {

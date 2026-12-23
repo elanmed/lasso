@@ -294,6 +294,7 @@ describe("resolveConfig", () => {
           commit: { name: "x", ctrl: true },
         },
         slashCommandGlobs: { include: [], exclude: [] },
+        contextFileGlobs: { include: [], exclude: [] },
         skillGlobs: { include: [], exclude: [] },
         subagentModels: ["cli-model"],
         loadingStateFrameDuration: 80,
@@ -401,6 +402,7 @@ describe("resolveConfig", () => {
         contextWindowPerModel: {},
         keymaps: { edit: { name: "c", ctrl: true } },
         slashCommandGlobs: { include: [], exclude: [] },
+        contextFileGlobs: { include: [], exclude: [] },
         skillGlobs: { include: [], exclude: [] },
         subagentModels: ["__MISSING__"],
         loadingStateFrameDuration: 80,
@@ -592,6 +594,17 @@ describe("resolveConfig", () => {
         slashCommandGlobs: {
           include: ["~/commands/**/*.md"],
           exclude: ["~/commands/skip/*.md"],
+        },
+      },
+    },
+    {
+      name: "resolves contextFileGlobs per field across layers",
+      globalConfig: { contextFileGlobs: { include: ["**/AGENTS.md"] } },
+      localConfig: { contextFileGlobs: { exclude: ["**/docs/AGENTS.md"] } },
+      expected: {
+        contextFileGlobs: {
+          include: ["**/AGENTS.md"],
+          exclude: ["**/docs/AGENTS.md"],
         },
       },
     },
@@ -1490,6 +1503,11 @@ describe("config", () => {
         key: "keymaps",
         argv: ["--keymaps", '{"open":{"name":"o"}}'],
         expected: { edit: { name: "g", ctrl: true }, open: { name: "o" } },
+      },
+      {
+        key: "contextFileGlobs",
+        argv: ["--contextFileGlobs", '{"include":["/flag/AGENTS.md"]}'],
+        expected: { include: ["/flag/AGENTS.md"], exclude: [] },
       },
       {
         key: "slashCommandGlobs",

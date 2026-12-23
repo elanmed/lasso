@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~11,500 lines of source code, ~28,000 lines of tests
+- **Minimal**: ~11,600 lines of source code, ~28,100 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -85,6 +85,7 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `keymaps`                   | `object`                                                                             | see below                       | Custom keybindings                                                         | Extend         |
 | `slashCommandGlobs`         | `object`                                                                             | `{ include: [], exclude: [] }`  | Glob patterns adding and excluding custom slash commands                   | Extend         |
 | `skillGlobs`                | `object`                                                                             | `{ include: [], exclude: [] }`  | Glob patterns adding and excluding skills                                  | Extend         |
+| `contextFileGlobs`          | `object`                                                                             | `{ include: [], exclude: [] }`  | Glob patterns adding and excluding AGENTS.md context files                 | Extend         |
 | `subagentModels`            | `string[]`                                                                           | `[]`                            | Models available to subagents                                              | Overwrite      |
 | `loadingStateFrames`        | `string[]`                                                                           | `["\|", "/", "-", "\\"]`        | Custom spinner frames                                                      | Overwrite      |
 | `loadingStateFrameDuration` | `number`                                                                             | `80`                            | Spinner frame interval in ms                                               | Overwrite      |
@@ -148,6 +149,11 @@ skillGlobs:
     - /home/me/my-skills/**/SKILL.md
   exclude:
     - "**/.claude/skills/legacy/legacy-skill/SKILL.md"
+contextFileGlobs:
+  include:
+    - /home/me/notes/**/AGENTS.md
+  exclude:
+    - "**/vendor/AGENTS.md"
 subagentModels:
   - claude-haiku-4-5
 loadingStateFrames: ["|", "/", "-", "\\"] # default
@@ -361,6 +367,7 @@ $XDG_CONFIG_HOME/lasso/context/       # global context dir
 
 - **Root files** — `./AGENTS.md` and `$XDG_CONFIG_HOME/lasso/context/AGENTS.md` are always included in the system prompt
 - **Nested files** — all `*/**/AGENTS.md` files under the current working directory are registered as skills. The agent can call `load_skill` to progressively disclose their content when needed
+- **Globs** — `contextFileGlobs.include` adds `AGENTS.md` files to the system prompt (each one is then a context file, not a skill), and either `contextFileGlobs.exclude` or `skillGlobs.exclude` drops a file
 
 ## Skills
 

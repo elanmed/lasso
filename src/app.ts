@@ -100,10 +100,62 @@ ${normalizeNewline(entry.content)}`,
 ${contextFilesList}`;
 }
 
+async function addContextEntry({
+  filePath,
+  entries,
+  seenFilePaths,
+  isExcluded,
+}: {
+  filePath: string;
+  entries: ContextEntry[];
+  seenFilePaths: Set<string>;
+  isExcluded: (filePath: string) => boolean;
+}) {
+  const resolvedFilePath = resolve(processDeps.cwd(), filePath);
+  if (seenFilePaths.has(resolvedFilePath)) return;
+  if (isExcluded(resolvedFilePath)) return;
+  const readResult = await tryCatchAsync(fsDeps.readFile(filePath, "utf8"));
+  if (!readResult.ok) {
+    actions.content.appendConfigWarningMessage(
+      `Failed to read the agent file at \`${filePath}\`, ignoring. Error: ${getMessageFromError(readResult.error, { forceSingleLine: true })}`,
+    );
+    return;
+  }
+  seenFilePaths.add(resolvedFilePath);
+  entries.push({ filePath, content: readResult.value });
+}
+
 export async function getContextEntries() {
-  const agentFileDirs: string[] = [processDeps.cwd(), getGlobalContextDir()];
+  const { include, exclude } = getState().config.contextFileGlobs;
+  const excludePatterns = exclude.map(expandGlobPattern);
+  const isExcluded = (filePath: string) =>
+    excludePatterns.some((pattern) => matchesGlob(filePath, pattern));
 
   const entries: ContextEntry[] = [];
+  const seenFilePaths = new Set<string>();
+
+  for (const includePattern of include) {
+    const globResult = await tryCatchAsync(
+      fsDeps.glob(expandGlobPattern(includePattern)),
+    );
+    if (!globResult.ok) {
+      actions.content.appendConfigWarningMessage(
+        `Failed to list the context files for the glob \`${includePattern}\`, ignoring. Error: ${getMessageFromError(globResult.error, { forceSingleLine: true })}`,
+      );
+      continue;
+    }
+    if (globResult.value.length === 0) {
+      actions.content.appendConfigWarningMessage(
+        `The context file glob \`${includePattern}\` matched no files`,
+      );
+      continue;
+    }
+    for (const filePath of globResult.value) {
+      await addContextEntry({ filePath, entries, seenFilePaths, isExcluded });
+    }
+  }
+
+  const agentFileDirs: string[] = [processDeps.cwd(), getGlobalContextDir()];
 
   for (const agentFileDir of agentFileDirs) {
     const filePath = join(agentFileDir, "AGENTS.md");
@@ -115,14 +167,7 @@ export async function getContextEntries() {
       continue;
     }
     if (!filePathExistsResult.value) continue;
-    const readResult = await tryCatchAsync(fsDeps.readFile(filePath, "utf8"));
-    if (!readResult.ok) {
-      actions.content.appendConfigWarningMessage(
-        `Failed to read the agent file at \`${filePath}\`, ignoring. Error: ${getMessageFromError(readResult.error, { forceSingleLine: true })}`,
-      );
-      continue;
-    }
-    entries.push({ filePath, content: readResult.value });
+    await addContextEntry({ filePath, entries, seenFilePaths, isExcluded });
   }
 
   return entries;
@@ -157,9 +202,18 @@ ${skillsFormatted}`;
 export async function getSkills() {
   const seenSkills = new Set<string>();
   const { include, exclude } = getState().config.skillGlobs;
-  const excludePatterns = exclude.map(expandGlobPattern);
+  const skillExcludePatterns = exclude.map(expandGlobPattern);
+  const contextExcludePatterns =
+    getState().config.contextFileGlobs.exclude.map(expandGlobPattern);
   const isExcluded = (filePath: string) =>
-    excludePatterns.some((pattern) => matchesGlob(filePath, pattern));
+    skillExcludePatterns.some((pattern) => matchesGlob(filePath, pattern));
+  const isContextFileExcluded = (filePath: string) =>
+    contextExcludePatterns.some((pattern) => matchesGlob(filePath, pattern));
+  const contextFilePaths = new Set(
+    getState().content.contextEntries.map((entry) =>
+      resolve(processDeps.cwd(), entry.filePath),
+    ),
+  );
   const skills: Skill[] = [];
   const skillPaths: string[] = [];
 
@@ -222,7 +276,10 @@ export async function getSkills() {
   for (const agentFilePath of agentFileGlobResult.value) {
     const isRootAgentsMd = agentFilePath === "AGENTS.md";
     if (isRootAgentsMd) continue;
-    if (isExcluded(resolve(processDeps.cwd(), agentFilePath))) continue;
+    const resolvedAgentFilePath = resolve(processDeps.cwd(), agentFilePath);
+    if (isExcluded(resolvedAgentFilePath)) continue;
+    if (isContextFileExcluded(resolvedAgentFilePath)) continue;
+    if (contextFilePaths.has(resolvedAgentFilePath)) continue;
     const readResult = await tryCatchAsync(
       fsDeps.readFile(agentFilePath, "utf8"),
     );

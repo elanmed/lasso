@@ -6285,6 +6285,10 @@ log content
     "include": [],
     "exclude": []
   },
+  "contextFileGlobs": {
+    "include": [],
+    "exclude": []
+  },
   "subagentModels": [],
   "loadingStateFrameDuration": 80,
   "loadingStateFrames": [
@@ -6345,6 +6349,10 @@ reasoning: high`,
     "include": [],
     "exclude": []
   },
+  "contextFileGlobs": {
+    "include": [],
+    "exclude": []
+  },
   "subagentModels": [
     "flag-model"
   ],
@@ -6402,6 +6410,10 @@ reasoning: high`,
     "exclude": []
   },
   "slashCommandGlobs": {
+    "include": [],
+    "exclude": []
+  },
+  "contextFileGlobs": {
     "include": [],
     "exclude": []
   },
@@ -6973,6 +6985,7 @@ local diff
             model: "gpt-4",
             baseURL: "https://api.example.com",
             slashCommandGlobs: { include: [], exclude: [] },
+            contextFileGlobs: { include: [], exclude: [] },
             skillGlobs: { include: [], exclude: [] },
           }),
         );
@@ -7040,7 +7053,7 @@ hello
         assert.strictEqual(
           getSnapshot("global"),
           `\`\`\`yaml
-{"model":"gpt-4","baseURL":"https://api.example.com","slashCommandGlobs":{"include":[],"exclude":[]},"skillGlobs":{"include":[],"exclude":[]}}
+{"model":"gpt-4","baseURL":"https://api.example.com","slashCommandGlobs":{"include":[],"exclude":[]},"contextFileGlobs":{"include":[],"exclude":[]},"skillGlobs":{"include":[],"exclude":[]}}
 \`\`\``,
         );
         assert.strictEqual(
