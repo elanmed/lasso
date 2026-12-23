@@ -31,8 +31,8 @@ function assertHelpExit(argv: string[]) {
   --pricingPerModel
   --contextWindowPerModel
   --keymaps
-  --customSlashCommandDirs
   --skillGlobs
+  --slashCommandGlobs
   --subagentModels
   --loadingStateFrameDuration
   --loadingStateFrames
@@ -108,8 +108,8 @@ const flagCases: { argv: string[]; cliConfig: Partial<Config> }[] = [
     cliConfig: { keymaps: { edit: { name: "e", ctrl: true } } },
   },
   {
-    argv: ["--customSlashCommandDirs", '["/flag/commands"]'],
-    cliConfig: { customSlashCommandDirs: ["/flag/commands"] },
+    argv: ["--slashCommandGlobs", '{"include":["/flag/commands/**/*.md"]}'],
+    cliConfig: { slashCommandGlobs: { include: ["/flag/commands/**/*.md"] } },
   },
   {
     argv: ["--skillGlobs", '{"include":["/flag/skills"]}'],

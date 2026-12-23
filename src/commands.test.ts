@@ -551,8 +551,11 @@ describe("getAvailableSlashCommands", () => {
   });
 
   describe("returns commands", () => {
-    it("resolves relative custom slash command dirs before globbing", async () => {
-      actions.config.setCustomSlashCommandDirs(["custom-commands"]);
+    it("resolves a relative glob against the project directory", async () => {
+      actions.config.setSlashCommandGlobs({
+        include: ["custom-commands/**/*.md"],
+        exclude: [],
+      });
       testFs._globResults.set("/test-cwd/custom-commands/**/*.md", [
         "/test-cwd/custom-commands/foo.md",
       ]);
@@ -569,8 +572,11 @@ describe("getAvailableSlashCommands", () => {
       ]);
     });
 
-    it("includes custom slash command dirs", async () => {
-      actions.config.setCustomSlashCommandDirs(["/custom-commands"]);
+    it("loads a command matched by an include glob", async () => {
+      actions.config.setSlashCommandGlobs({
+        include: ["/custom-commands/**/*.md"],
+        exclude: [],
+      });
       testFs._globResults.set("/custom-commands/**/*.md", [
         "/custom-commands/foo.md",
       ]);
@@ -634,8 +640,98 @@ describe("getAvailableSlashCommands", () => {
       ]);
     });
 
+    it("expands a leading tilde in an include glob", async () => {
+      actions.config.setSlashCommandGlobs({
+        include: ["~/my-commands/**/*.md"],
+        exclude: [],
+      });
+      testFs._globResults.set("/fake-home/my-commands/**/*.md", [
+        "/fake-home/my-commands/tilde.md",
+      ]);
+      testFs._files.set("/fake-home/my-commands/tilde.md", "tilde content");
+
+      const result = await getAvailableSlashCommands();
+
+      assert.deepStrictEqual(result, [
+        {
+          name: "tilde",
+          filePath: "/fake-home/my-commands/tilde.md",
+          content: "tilde content",
+        },
+      ]);
+    });
+
+    it("warns when an include glob matches no files", async () => {
+      actions.config.setSlashCommandGlobs({
+        include: ["/nothing/**/*.md"],
+        exclude: [],
+      });
+      testFs._globResults.set("/nothing/**/*.md", []);
+
+      const result = await getAvailableSlashCommands();
+
+      assert.deepStrictEqual(result, []);
+      assert.deepStrictEqual(getState().content.configWarningMessages, [
+        "The slash command glob `/nothing/**/*.md` matched no files",
+      ]);
+    });
+
+    it("drops a command matched by an exclude glob, including one under a built-in dir", async () => {
+      actions.config.setSlashCommandGlobs({
+        include: [],
+        exclude: ["**/.lasso/commands/skip.md"],
+      });
+      testFs._globResults.set("/test-cwd/.lasso/commands/**/*.md", [
+        "/test-cwd/.lasso/commands/skip.md",
+        "/test-cwd/.lasso/commands/keep.md",
+      ]);
+      testFs._files.set("/test-cwd/.lasso/commands/skip.md", "skip content");
+      testFs._files.set("/test-cwd/.lasso/commands/keep.md", "keep content");
+
+      const result = await getAvailableSlashCommands();
+
+      assert.deepStrictEqual(result, [
+        {
+          name: "keep",
+          filePath: "/test-cwd/.lasso/commands/keep.md",
+          content: "keep content",
+        },
+      ]);
+    });
+
+    it("surfaces a global command when its local copy is excluded", async () => {
+      actions.config.setSlashCommandGlobs({
+        include: [],
+        exclude: ["**/.lasso/commands/help.md"],
+      });
+      testFs._globResults.set("/test-cwd/.lasso/commands/**/*.md", [
+        "/test-cwd/.lasso/commands/help.md",
+      ]);
+      testFs._globResults.set("/fake-home/.config/lasso/commands/**/*.md", [
+        "/fake-home/.config/lasso/commands/help.md",
+      ]);
+      testFs._files.set("/test-cwd/.lasso/commands/help.md", "local content");
+      testFs._files.set(
+        "/fake-home/.config/lasso/commands/help.md",
+        "global content",
+      );
+
+      const result = await getAvailableSlashCommands();
+
+      assert.deepStrictEqual(result, [
+        {
+          name: "help",
+          filePath: "/fake-home/.config/lasso/commands/help.md",
+          content: "global content",
+        },
+      ]);
+    });
+
     it("prefers higher-priority command directories across all sources", async () => {
-      actions.config.setCustomSlashCommandDirs(["/custom/commands"]);
+      actions.config.setSlashCommandGlobs({
+        include: ["/custom/commands/**/*.md"],
+        exclude: [],
+      });
       testFs._globResults.set("/custom/commands/**/*.md", [
         "/custom/commands/all.md",
       ]);
@@ -6181,8 +6277,11 @@ log content
       "ctrl": true
     }
   },
-  "customSlashCommandDirs": [],
   "skillGlobs": {
+    "include": [],
+    "exclude": []
+  },
+  "slashCommandGlobs": {
     "include": [],
     "exclude": []
   },
@@ -6238,8 +6337,11 @@ reasoning: high`,
       "ctrl": true
     }
   },
-  "customSlashCommandDirs": [],
   "skillGlobs": {
+    "include": [],
+    "exclude": []
+  },
+  "slashCommandGlobs": {
     "include": [],
     "exclude": []
   },
@@ -6295,8 +6397,11 @@ reasoning: high`,
       "ctrl": true
     }
   },
-  "customSlashCommandDirs": [],
   "skillGlobs": {
+    "include": [],
+    "exclude": []
+  },
+  "slashCommandGlobs": {
     "include": [],
     "exclude": []
   },
@@ -6867,7 +6972,7 @@ local diff
           JSON.stringify({
             model: "gpt-4",
             baseURL: "https://api.example.com",
-            customSlashCommandDirs: [],
+            slashCommandGlobs: { include: [], exclude: [] },
             skillGlobs: { include: [], exclude: [] },
           }),
         );
@@ -6935,7 +7040,7 @@ hello
         assert.strictEqual(
           getSnapshot("global"),
           `\`\`\`yaml
-{"model":"gpt-4","baseURL":"https://api.example.com","customSlashCommandDirs":[],"skillGlobs":{"include":[],"exclude":[]}}
+{"model":"gpt-4","baseURL":"https://api.example.com","slashCommandGlobs":{"include":[],"exclude":[]},"skillGlobs":{"include":[],"exclude":[]}}
 \`\`\``,
         );
         assert.strictEqual(

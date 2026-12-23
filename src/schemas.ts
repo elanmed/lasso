@@ -99,8 +99,6 @@ const DefaultedKeymapsSchema = z
   .object({ edit: KeySchema })
   .catchall(KeySchema);
 
-const CustomSlashCommandDirsSchema = z.array(z.string());
-
 const GlobListsSchema = z.strictObject({
   include: z.array(z.string()).optional(),
   exclude: z.array(z.string()).optional(),
@@ -215,8 +213,8 @@ export const ConfigSchema = z.strictObject({
   pricingPerModel: PricingPerModelSchema.optional(),
   contextWindowPerModel: ContextWindowPerModelSchema.optional(),
   keymaps: KeymapsSchema.optional(),
-  customSlashCommandDirs: CustomSlashCommandDirsSchema.optional(),
   skillGlobs: GlobListsSchema.optional(),
+  slashCommandGlobs: GlobListsSchema.optional(),
   subagentModels: SubagentModelsSchema.optional(),
   loadingStateFrameDuration: LoadingStateFrameDurationSchema.optional(),
   loadingStateFrames: LoadingStateFramesSchema.optional(),
@@ -253,8 +251,8 @@ export const DefaultedConfigSchema = z.strictObject({
   pricingPerModel: DefaultedPricingPerModelSchema,
   contextWindowPerModel: DefaultedContextWindowPerModelSchema,
   keymaps: DefaultedKeymapsSchema,
-  customSlashCommandDirs: CustomSlashCommandDirsSchema,
   skillGlobs: DefaultedGlobListsSchema,
+  slashCommandGlobs: DefaultedGlobListsSchema,
   subagentModels: SubagentModelsSchema,
   loadingStateFrameDuration: LoadingStateFrameDurationSchema,
   loadingStateFrames: LoadingStateFramesSchema,
@@ -304,8 +302,8 @@ export const defaultConfig: DefaultedConfig = {
       ctrl: true,
     },
   },
-  customSlashCommandDirs: [],
   skillGlobs: { include: [], exclude: [] },
+  slashCommandGlobs: { include: [], exclude: [] },
   subagentModels: [],
   loadingStateFrameDuration: 80,
   loadingStateFrames: ["|", "/", "-", "\\"],

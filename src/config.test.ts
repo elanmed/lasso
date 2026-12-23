@@ -293,7 +293,7 @@ describe("resolveConfig", () => {
           edit: { name: "g", ctrl: true },
           commit: { name: "x", ctrl: true },
         },
-        customSlashCommandDirs: [],
+        slashCommandGlobs: { include: [], exclude: [] },
         skillGlobs: { include: [], exclude: [] },
         subagentModels: ["cli-model"],
         loadingStateFrameDuration: 80,
@@ -400,7 +400,7 @@ describe("resolveConfig", () => {
         pricingPerModel: {},
         contextWindowPerModel: {},
         keymaps: { edit: { name: "c", ctrl: true } },
-        customSlashCommandDirs: [],
+        slashCommandGlobs: { include: [], exclude: [] },
         skillGlobs: { include: [], exclude: [] },
         subagentModels: ["__MISSING__"],
         loadingStateFrameDuration: 80,
@@ -585,9 +585,15 @@ describe("resolveConfig", () => {
       },
     },
     {
-      name: "resolves customSlashCommandDirs through getOrDefault",
-      localConfig: { customSlashCommandDirs: ["/tmp/slash-commands"] },
-      expected: { customSlashCommandDirs: ["/tmp/slash-commands"] },
+      name: "resolves slashCommandGlobs per field across layers",
+      globalConfig: { slashCommandGlobs: { include: ["~/commands/**/*.md"] } },
+      localConfig: { slashCommandGlobs: { exclude: ["~/commands/skip/*.md"] } },
+      expected: {
+        slashCommandGlobs: {
+          include: ["~/commands/**/*.md"],
+          exclude: ["~/commands/skip/*.md"],
+        },
+      },
     },
     {
       name: "resolves skillGlobs per field across layers",
@@ -1486,9 +1492,9 @@ describe("config", () => {
         expected: { edit: { name: "g", ctrl: true }, open: { name: "o" } },
       },
       {
-        key: "customSlashCommandDirs",
-        argv: ["--customSlashCommandDirs", '["/flag/commands"]'],
-        expected: ["/flag/commands"],
+        key: "slashCommandGlobs",
+        argv: ["--slashCommandGlobs", '{"exclude":["/flag/commands/**/*.md"]}'],
+        expected: { include: [], exclude: ["/flag/commands/**/*.md"] },
       },
       {
         key: "skillGlobs",

@@ -88,10 +88,8 @@ describe("state", () => {
           defaultConfig.contextWindowPerModel,
         ),
         keymaps: structuredClone(defaultConfig.keymaps),
-        customSlashCommandDirs: structuredClone(
-          defaultConfig.customSlashCommandDirs,
-        ),
         skillGlobs: structuredClone(defaultConfig.skillGlobs),
+        slashCommandGlobs: structuredClone(defaultConfig.slashCommandGlobs),
         subagentModels: structuredClone(defaultConfig.subagentModels),
         loadingStateFrameDuration: defaultConfig.loadingStateFrameDuration,
         loadingStateFrames: structuredClone(defaultConfig.loadingStateFrames),
@@ -170,7 +168,10 @@ describe("state", () => {
       });
       actions.config.setContextWindowPerModel({ "claude-haiku-4-5": 200000 });
       actions.config.setKeymaps({ edit: { name: "e", ctrl: true } });
-      actions.config.setCustomSlashCommandDirs(["/commands"]);
+      actions.config.setSlashCommandGlobs({
+        include: ["/commands/**/*.md"],
+        exclude: [],
+      });
       actions.config.setSkillGlobs({ include: ["/skills"], exclude: [] });
       actions.usage.setModelUsageForSpendWindow({ "claude-haiku-4-5": [] });
       actions.usage.setModelUsageForSession({ "gpt-4": [] });
@@ -819,13 +820,19 @@ hello`,
       ]);
     });
 
-    it("set-custom-slash-command-dirs", () => {
-      assert.deepStrictEqual(getState().config.customSlashCommandDirs, []);
-      actions.config.setCustomSlashCommandDirs(["/my-commands", "/more"]);
-      assert.deepStrictEqual(getState().config.customSlashCommandDirs, [
-        "/my-commands",
-        "/more",
-      ]);
+    it("set-slash-command-globs", () => {
+      assert.deepStrictEqual(getState().config.slashCommandGlobs, {
+        include: [],
+        exclude: [],
+      });
+      actions.config.setSlashCommandGlobs({
+        include: ["~/commands/**/*.md"],
+        exclude: ["**/.lasso/commands/skip.md"],
+      });
+      assert.deepStrictEqual(getState().config.slashCommandGlobs, {
+        include: ["~/commands/**/*.md"],
+        exclude: ["**/.lasso/commands/skip.md"],
+      });
     });
 
     it("set-skill-globs", () => {

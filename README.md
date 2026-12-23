@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~11,500 lines of source code, ~27,900 lines of tests
+- **Minimal**: ~11,500 lines of source code, ~28,000 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -83,7 +83,7 @@ If `model`, `baseURL`, or the variable named by `apiKeyEnv` is missing at startu
 | `pricingPerModel`           | `object`                                                                             | `{}`                            | Token pricing per model per million                                        | Extend         |
 | `contextWindowPerModel`     | `object`                                                                             | `{}`                            | Context window per model (default: 128,000 tokens)                         | Extend         |
 | `keymaps`                   | `object`                                                                             | see below                       | Custom keybindings                                                         | Extend         |
-| `customSlashCommandDirs`    | `string[]`                                                                           | `[]`                            | Additional directories for custom slash commands                           | Overwrite      |
+| `slashCommandGlobs`         | `object`                                                                             | `{ include: [], exclude: [] }`  | Glob patterns adding and excluding custom slash commands                   | Extend         |
 | `skillGlobs`                | `object`                                                                             | `{ include: [], exclude: [] }`  | Glob patterns adding and excluding skills                                  | Extend         |
 | `subagentModels`            | `string[]`                                                                           | `[]`                            | Models available to subagents                                              | Overwrite      |
 | `loadingStateFrames`        | `string[]`                                                                           | `["\|", "/", "-", "\\"]`        | Custom spinner frames                                                      | Overwrite      |
@@ -138,8 +138,11 @@ pricingPerModel:
     cacheWritePerMillion: 3.75
 contextWindowPerModel:
   claude-sonnet-4-6: 200000
-customSlashCommandDirs:
-  - /home/me/my-commands
+slashCommandGlobs:
+  include:
+    - /home/me/my-commands/**/*.md
+  exclude:
+    - "**/.lasso/commands/legacy.md"
 skillGlobs:
   include:
     - /home/me/my-skills/**/SKILL.md
@@ -311,7 +314,7 @@ The editor input (`edit` keymap or `/edit`) supports queuing multiple messages i
   status.md
 $XDG_CONFIG_HOME/lasso/commands/ # global lasso commands
   deploy.md
-/home/me/my-commands/              # custom commands (via customSlashCommandDirs)
+/home/me/my-commands/              # included commands (via slashCommandGlobs.include)
   custom.md
 ```
 

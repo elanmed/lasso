@@ -236,10 +236,8 @@ const createInitialState = (): State => ({
     pricingPerModel: structuredClone(defaultConfig.pricingPerModel),
     contextWindowPerModel: structuredClone(defaultConfig.contextWindowPerModel),
     keymaps: structuredClone(defaultConfig.keymaps),
-    customSlashCommandDirs: structuredClone(
-      defaultConfig.customSlashCommandDirs,
-    ),
     skillGlobs: structuredClone(defaultConfig.skillGlobs),
+    slashCommandGlobs: structuredClone(defaultConfig.slashCommandGlobs),
     subagentModels: structuredClone(defaultConfig.subagentModels),
     loadingStateFrameDuration: defaultConfig.loadingStateFrameDuration,
     loadingStateFrames: structuredClone(defaultConfig.loadingStateFrames),
@@ -545,8 +543,10 @@ export const actions = {
     setKeymaps(keymaps: DefaultedConfig["keymaps"]) {
       state.config.keymaps = keymaps;
     },
-    setCustomSlashCommandDirs(dirs: string[]) {
-      state.config.customSlashCommandDirs = dirs;
+    setSlashCommandGlobs(
+      slashCommandGlobs: DefaultedConfig["slashCommandGlobs"],
+    ) {
+      state.config.slashCommandGlobs = slashCommandGlobs;
     },
     setSkillGlobs(skillGlobs: DefaultedConfig["skillGlobs"]) {
       state.config.skillGlobs = skillGlobs;
