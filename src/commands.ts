@@ -1,5 +1,5 @@
 import os from "node:os";
-import { basename, extname, join, matchesGlob, resolve } from "node:path";
+import { basename, extname, join } from "node:path";
 import readline from "node:readline/promises";
 import { once } from "node:events";
 import { emitKeypressEvents } from "node:readline";
@@ -43,8 +43,12 @@ import {
   getLocalAgentSlashCommandDir,
   getLocalConfigPath,
   getLocalSlashCommandDir,
-  expandGlobPattern,
 } from "./paths.ts";
+import {
+  collectIncludeGlobPaths,
+  collectPathsInDirs,
+  makeExcludeMatcher,
+} from "./globs.ts";
 import {
   getUsageMoneyForModel,
   sumUsageTokens,
@@ -1710,50 +1714,22 @@ export async function pageSubagents() {
 export async function getAvailableSlashCommands() {
   const seenSlashCommands = new Set<string>();
   const { include, exclude } = getState().config.slashCommandGlobs;
-  const excludePatterns = exclude.map(expandGlobPattern);
-  const isExcluded = (filePath: string) =>
-    excludePatterns.some((pattern) => matchesGlob(filePath, pattern));
+  const isExcluded = makeExcludeMatcher(exclude);
 
   const entries: SlashCommand[] = [];
-  const slashCommandFilePaths: string[] = [];
-
-  for (const includePattern of include) {
-    const globResult = await tryCatchAsync(
-      fsDeps.glob(expandGlobPattern(includePattern)),
-    );
-    if (!globResult.ok) {
-      actions.content.appendConfigWarningMessage(
-        `Failed to list the slash command files for the glob \`${includePattern}\`, ignoring. Error: ${getMessageFromError(globResult.error, { forceSingleLine: true })}`,
-      );
-      continue;
-    }
-    if (globResult.value.length === 0) {
-      actions.content.appendConfigWarningMessage(
-        `The slash command glob \`${includePattern}\` matched no files`,
-      );
-      continue;
-    }
-    slashCommandFilePaths.push(...globResult.value);
-  }
-
-  const slashCommandDirs = [
-    getLocalSlashCommandDir(),
-    getLocalAgentSlashCommandDir(),
-    getGlobalSlashCommandDir(),
-    getGlobalAgentSlashCommandDir(),
+  const slashCommandFilePaths = [
+    ...(await collectIncludeGlobPaths({ kind: "slash command", include })),
+    ...(await collectPathsInDirs({
+      kind: "slash command",
+      dirs: [
+        getLocalSlashCommandDir(),
+        getLocalAgentSlashCommandDir(),
+        getGlobalSlashCommandDir(),
+        getGlobalAgentSlashCommandDir(),
+      ],
+      pattern: "**/*.md",
+    })),
   ];
-
-  for (const dir of slashCommandDirs) {
-    const glob = resolve(processDeps.cwd(), dir, "**/*.md");
-    const globResult = await tryCatchAsync(fsDeps.glob(glob));
-    if (!globResult.ok) {
-      actions.content.appendConfigWarningMessage(
-        `Failed to list the slash command files in \`${dir}\`, ignoring. Error: ${getMessageFromError(globResult.error, { forceSingleLine: true })}`,
-      );
-      continue;
-    }
-    slashCommandFilePaths.push(...globResult.value);
-  }
 
   for (const filePath of slashCommandFilePaths) {
     if (isExcluded(filePath)) continue;

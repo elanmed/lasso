@@ -1,4 +1,4 @@
-import { join, dirname, matchesGlob, resolve } from "node:path";
+import { join, dirname, resolve } from "node:path";
 import readline from "node:readline/promises";
 import { stdin, stdout } from "node:process";
 import { PassThrough } from "node:stream";
@@ -32,8 +32,12 @@ import {
   getGlobalSkillDir,
   getLocalAgentSkillDir,
   getLocalSkillDir,
-  expandGlobPattern,
 } from "./paths.ts";
+import {
+  collectIncludeGlobPaths,
+  collectPathsInDirs,
+  makeExcludeMatcher,
+} from "./globs.ts";
 import {
   print,
   finishInitializingLoadingState,
@@ -127,32 +131,16 @@ async function addContextEntry({
 
 export async function getContextEntries() {
   const { include, exclude } = getState().config.contextFileGlobs;
-  const excludePatterns = exclude.map(expandGlobPattern);
-  const isExcluded = (filePath: string) =>
-    excludePatterns.some((pattern) => matchesGlob(filePath, pattern));
+  const isExcluded = makeExcludeMatcher(exclude);
 
   const entries: ContextEntry[] = [];
   const seenFilePaths = new Set<string>();
 
-  for (const includePattern of include) {
-    const globResult = await tryCatchAsync(
-      fsDeps.glob(expandGlobPattern(includePattern)),
-    );
-    if (!globResult.ok) {
-      actions.content.appendConfigWarningMessage(
-        `Failed to list the context files for the glob \`${includePattern}\`, ignoring. Error: ${getMessageFromError(globResult.error, { forceSingleLine: true })}`,
-      );
-      continue;
-    }
-    if (globResult.value.length === 0) {
-      actions.content.appendConfigWarningMessage(
-        `The context file glob \`${includePattern}\` matched no files`,
-      );
-      continue;
-    }
-    for (const filePath of globResult.value) {
-      await addContextEntry({ filePath, entries, seenFilePaths, isExcluded });
-    }
+  for (const filePath of await collectIncludeGlobPaths({
+    kind: "context file",
+    include,
+  })) {
+    await addContextEntry({ filePath, entries, seenFilePaths, isExcluded });
   }
 
   const agentFileDirs: string[] = [processDeps.cwd(), getGlobalContextDir()];
@@ -202,58 +190,29 @@ ${skillsFormatted}`;
 export async function getSkills() {
   const seenSkills = new Set<string>();
   const { include, exclude } = getState().config.skillGlobs;
-  const skillExcludePatterns = exclude.map(expandGlobPattern);
-  const contextExcludePatterns =
-    getState().config.contextFileGlobs.exclude.map(expandGlobPattern);
-  const isExcluded = (filePath: string) =>
-    skillExcludePatterns.some((pattern) => matchesGlob(filePath, pattern));
-  const isContextFileExcluded = (filePath: string) =>
-    contextExcludePatterns.some((pattern) => matchesGlob(filePath, pattern));
+  const isExcluded = makeExcludeMatcher(exclude);
+  const isContextFileExcluded = makeExcludeMatcher(
+    getState().config.contextFileGlobs.exclude,
+  );
   const contextFilePaths = new Set(
     getState().content.contextEntries.map((entry) =>
       resolve(processDeps.cwd(), entry.filePath),
     ),
   );
   const skills: Skill[] = [];
-  const skillPaths: string[] = [];
-
-  for (const includePattern of include) {
-    const globResult = await tryCatchAsync(
-      fsDeps.glob(expandGlobPattern(includePattern)),
-    );
-    if (!globResult.ok) {
-      actions.content.appendConfigWarningMessage(
-        `Failed to list the skill files for the glob \`${includePattern}\`, ignoring. Error: ${getMessageFromError(globResult.error, { forceSingleLine: true })}`,
-      );
-      continue;
-    }
-    if (globResult.value.length === 0) {
-      actions.content.appendConfigWarningMessage(
-        `The skill glob \`${includePattern}\` matched no files`,
-      );
-      continue;
-    }
-    skillPaths.push(...globResult.value);
-  }
-
-  const skillGrandparentDirs = [
-    getLocalSkillDir(),
-    getLocalAgentSkillDir(),
-    getGlobalSkillDir(),
-    getGlobalAgentSkillDir(),
+  const skillPaths = [
+    ...(await collectIncludeGlobPaths({ kind: "skill", include })),
+    ...(await collectPathsInDirs({
+      kind: "skill",
+      dirs: [
+        getLocalSkillDir(),
+        getLocalAgentSkillDir(),
+        getGlobalSkillDir(),
+        getGlobalAgentSkillDir(),
+      ],
+      pattern: "**/SKILL.md",
+    })),
   ];
-
-  for (const skillGrandparentDir of skillGrandparentDirs) {
-    const glob = resolve(processDeps.cwd(), skillGrandparentDir, "**/SKILL.md");
-    const globResult = await tryCatchAsync(fsDeps.glob(glob));
-    if (!globResult.ok) {
-      actions.content.appendConfigWarningMessage(
-        `Failed to list the skill files in \`${skillGrandparentDir}\`, ignoring. Error: ${getMessageFromError(globResult.error, { forceSingleLine: true })}`,
-      );
-      continue;
-    }
-    skillPaths.push(...globResult.value);
-  }
 
   for (const skillPath of skillPaths) {
     if (isExcluded(skillPath)) continue;
