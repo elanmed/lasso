@@ -33,6 +33,7 @@ import {
   mockStdoutWrites,
   mockStderrWrites,
   mockStdinPauseResume,
+  flushPromises,
   BLUE,
   RESET,
   YELLOW,
@@ -1713,6 +1714,19 @@ describe("wrapToOpenNonBlockingProcess", () => {
     );
 
     assert.deepStrictEqual(gatesDuringCallback, [true]);
+    await flushPromises();
+    assert.strictEqual(getState().terminal.isStdinGateClosed, false);
+  });
+
+  it("reopens the stdin gate a tick after resuming stdin", async () => {
+    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
+      closeStdinGate: true,
+    });
+
+    assert.strictEqual(getState().terminal.isStdinGateClosed, true);
+
+    await flushPromises();
+
     assert.strictEqual(getState().terminal.isStdinGateClosed, false);
   });
 

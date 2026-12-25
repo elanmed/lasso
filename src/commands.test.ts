@@ -95,6 +95,7 @@ import {
   waitUntil,
   mockProcessKill,
   getBatState,
+  flushPromises,
 } from "./test-helpers.ts";
 import { reportProcessExit, sendMail } from "./mail.ts";
 import { registerSession } from "./sessions.ts";
@@ -937,6 +938,7 @@ describe("openWithPager", () => {
           contentType: "markdown",
           anchor: "start",
         });
+        await flushPromises();
 
         assert.deepStrictEqual(
           {
@@ -1267,6 +1269,27 @@ describe("isPrintableCharacter", () => {
   }
 });
 
+function mockTtyInput() {
+  let isPaused = false;
+  const buffered: { char: string; key: Key }[] = [];
+  mock.method(processDeps.stdin, "pause", () => {
+    isPaused = true;
+  });
+  mock.method(processDeps.stdin, "resume", () => {
+    isPaused = false;
+    for (const { char, key } of buffered.splice(0)) {
+      process.nextTick(() => stdin.emit("keypress", char, key));
+    }
+  });
+  return (char: string, key: Key = { name: char }) => {
+    if (isPaused) {
+      buffered.push({ char, key });
+      return;
+    }
+    stdin.emit("keypress", char, key);
+  };
+}
+
 describe("startup editor", () => {
   afterEach(() => {
     mock.restoreAll();
@@ -1302,6 +1325,27 @@ describe("startup editor", () => {
           stdout: ["\r| Initializing… (type to queue a message)"],
         },
       );
+    } finally {
+      harness.cleanup();
+    }
+  });
+
+  it("drops a char typed while the editor is open", async () => {
+    actions.terminal.setIsInitializing(true);
+    actions.abortControllers.setQuestion(null);
+    const harness = setupKeypressTests();
+    const typeChar = mockTtyInput();
+    const { spawned } = mockEditorSpawn(() => {
+      testFs.writeFile("/tmp/lasso-test-uuid.txt", "saved draft");
+    });
+
+    try {
+      typeChar("a");
+      typeChar("b");
+      await harness.flush();
+      await harness.flush();
+
+      assert.deepStrictEqual(spawned, ["vi '/tmp/lasso-test-uuid.txt'"]);
     } finally {
       harness.cleanup();
     }
@@ -5871,6 +5915,7 @@ editor input
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "from editor");
         });
         const result = await resolveSlashCommand("/edit");
+        await flushPromises();
         assert.strictEqual(result, "from editor\n");
         assert.deepStrictEqual(
           {
@@ -5901,6 +5946,7 @@ editor input
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "pasted content");
         });
         const result = await resolveSlashCommand("/paste");
+        await flushPromises();
         assert.strictEqual(result, "pasted content\n");
         assert.deepStrictEqual(
           {

@@ -115,6 +115,9 @@ export const processDeps = {
   nextTick: (callback: () => void) => {
     process.nextTick(callback);
   },
+  setImmediate: (callback: () => void) => {
+    setImmediate(callback);
+  },
 };
 
 export const aiDeps = {

@@ -538,8 +538,16 @@ export async function wrapToOpenNonBlockingProcess<T>(
     processDeps.stdin.pause();
   }
   const ret = await cb();
-  if (closeStdinGate) processDeps.stdin.resume();
-  actions.terminal.openStdinGate();
+  if (closeStdinGate) {
+    processDeps.stdin.resume();
+    // keys typed while stdin was paused sit in the tty queue and arrive as
+    // soon as it resumes, so keep the gate shut a tick to drop them
+    processDeps.setImmediate(() => {
+      actions.terminal.openStdinGate();
+    });
+  } else {
+    actions.terminal.openStdinGate();
+  }
   actions.terminal.setIsNonBlockingProcessOngoing(false);
   const bufferedStdout = getState().terminal.bufferedStdoutWhileEditorOpen;
   if (bufferedStdout.length > 0) {

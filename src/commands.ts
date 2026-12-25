@@ -2331,6 +2331,7 @@ function initKeypress(
       }
 
       if (getState().terminal.isNonBlockingProcessOngoing) return;
+      if (getState().terminal.isStdinGateClosed) return;
       if (getState().terminal.isRecording) return;
       if (getState().terminal.isExecutingUserInput) return;
 
