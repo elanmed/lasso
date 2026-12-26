@@ -138,7 +138,7 @@ describe("state", () => {
       actions.debug.setLog(true);
       actions.debug.setLogPath("/fake-home/lasso/debug.log");
       actions.content.setContextEntries([
-        { filePath: "/a/AGENTS.md", content: "A" },
+        { filePath: "/a/AGENTS.md", content: "A", source: "cwd" },
       ]);
       actions.content.setContextStr("# context");
       actions.content.setGlobalConfigStr("global");
@@ -150,6 +150,7 @@ describe("state", () => {
           description: "a demo skill",
           dir: "/skills/demo",
           content: "demo content",
+          source: "local",
         },
       ]);
       actions.conversation.appendToolEditDiff({
@@ -742,19 +743,27 @@ hello`,
     it("sets the context entries array", () => {
       assert.deepStrictEqual(getState().content.contextEntries, []);
       actions.content.setContextEntries([
-        { filePath: "/test/AGENTS.md", content: "# Instructions" },
+        {
+          filePath: "/test/AGENTS.md",
+          content: "# Instructions",
+          source: "cwd",
+        },
       ]);
       assert.deepStrictEqual(getState().content.contextEntries, [
-        { filePath: "/test/AGENTS.md", content: "# Instructions" },
+        {
+          filePath: "/test/AGENTS.md",
+          content: "# Instructions",
+          source: "cwd",
+        },
       ]);
     });
 
     it("replaces existing context entries", () => {
       actions.content.setContextEntries([
-        { filePath: "/a/AGENTS.md", content: "A" },
+        { filePath: "/a/AGENTS.md", content: "A", source: "cwd" },
       ]);
       actions.content.setContextEntries([
-        { filePath: "/b/AGENTS.md", content: "B" },
+        { filePath: "/b/AGENTS.md", content: "B", source: "cwd" },
       ]);
       assert.equal(getState().content.contextEntries.length, 1);
       const entry = getState().content.contextEntries[0];
@@ -772,6 +781,7 @@ hello`,
           description: "Deploy skill",
           dir: "/skills/deploy",
           content: "# Deploy instructions",
+          source: "local",
         },
       ]);
       assert.deepStrictEqual(getState().content.skills, [
@@ -780,6 +790,7 @@ hello`,
           description: "Deploy skill",
           dir: "/skills/deploy",
           content: "# Deploy instructions",
+          source: "local",
         },
       ]);
     });
@@ -791,6 +802,7 @@ hello`,
           description: "Skill A",
           dir: "/a",
           content: "content a",
+          source: "local",
         },
       ]);
       actions.content.setSkills([
@@ -799,6 +811,7 @@ hello`,
           description: "Skill B",
           dir: "/b",
           content: "content b",
+          source: "local",
         },
       ]);
       assert.equal(getState().content.skills.length, 1);

@@ -508,6 +508,7 @@ description: Second
           description: "First",
           content: "# A",
           dir: "/test-cwd/.lasso/skills/a",
+          source: "local",
         });
       });
 
@@ -664,6 +665,7 @@ description: From custom dir
             description: "From custom dir",
             content: "",
             dir: "/test-cwd/custom/skills/my-skill",
+            source: "glob",
           },
         ]);
       });
@@ -722,6 +724,7 @@ description: From home
             name: "tilde-skill",
             description: "From home",
             dir: "/fake-home/my-skills/tilde-skill",
+            source: "glob",
             content: "",
           },
         ]);
@@ -739,6 +742,46 @@ description: From home
         assert.deepStrictEqual(result, []);
         assert.deepStrictEqual(getState().content.configWarningMessages, [
           "The skill glob `/nothing/**/SKILL.md` matched no files",
+        ]);
+      });
+
+      it("records glob origin when a glob shadows local and global copies", async () => {
+        actions.config.setSkillGlobs({
+          include: ["/custom/skills/**/SKILL.md"],
+          exclude: [],
+        });
+        testFs._globResults.set("/custom/skills/**/SKILL.md", [
+          "/custom/skills/deploy/SKILL.md",
+        ]);
+        testFs._globResults.set("/test-cwd/.lasso/skills/**/SKILL.md", [
+          "/test-cwd/.lasso/skills/deploy/SKILL.md",
+        ]);
+        testFs._globResults.set("/fake-home/.config/lasso/skills/**/SKILL.md", [
+          "/fake-home/.config/lasso/skills/deploy/SKILL.md",
+        ]);
+        testFs._files.set(
+          "/custom/skills/deploy/SKILL.md",
+          `---\nname: deploy\ndescription: Custom deploy\n---\n`,
+        );
+        testFs._files.set(
+          "/test-cwd/.lasso/skills/deploy/SKILL.md",
+          `---\nname: deploy\ndescription: Local deploy\n---\n`,
+        );
+        testFs._files.set(
+          "/fake-home/.config/lasso/skills/deploy/SKILL.md",
+          `---\nname: deploy\ndescription: Global deploy\n---\n`,
+        );
+
+        const result = await getSkills();
+
+        assert.deepStrictEqual(result, [
+          {
+            name: "deploy",
+            description: "Custom deploy",
+            dir: "/custom/skills/deploy",
+            content: "",
+            source: "glob",
+          },
         ]);
       });
 
@@ -775,6 +818,7 @@ description: Kept
             name: "keep",
             description: "Kept",
             dir: "/test-cwd/.lasso/skills/keep",
+            source: "local",
             content: "",
           },
         ]);
@@ -815,6 +859,7 @@ description: Global deploy
             name: "deploy",
             description: "Global deploy",
             dir: "/fake-home/.config/lasso/skills/deploy",
+            source: "global",
             content: "",
           },
         ]);
@@ -839,6 +884,7 @@ description: Global deploy
             name: "__lasso-context-for-/test-cwd/docs",
             description: "Context relevant for /test-cwd/docs",
             dir: "/test-cwd/docs",
+            source: "agent-context",
             content: "docs content",
           },
         ]);
@@ -886,6 +932,71 @@ would benefit from specialized instructions.
       });
     });
 
+    it("records the origin of each discovered skill", async () => {
+      actions.config.setSkillGlobs({
+        include: ["/custom/**/SKILL.md"],
+        exclude: [],
+      });
+      testFs._globResults.set("/custom/**/SKILL.md", [
+        "/custom/deploy/SKILL.md",
+      ]);
+      testFs._globResults.set("/test-cwd/.lasso/skills/**/SKILL.md", [
+        "/test-cwd/.lasso/skills/local-skill/SKILL.md",
+      ]);
+      testFs._globResults.set("/fake-home/.config/lasso/skills/**/SKILL.md", [
+        "/fake-home/.config/lasso/skills/global-skill/SKILL.md",
+      ]);
+      testFs._gitLsFilesResults.set("**/AGENTS.md", [
+        "/test-cwd/src/AGENTS.md",
+      ]);
+      testFs._files.set(
+        "/custom/deploy/SKILL.md",
+        `---\nname: deploy\ndescription: Custom deploy\n---\n`,
+      );
+      testFs._files.set(
+        "/test-cwd/.lasso/skills/local-skill/SKILL.md",
+        `---\nname: local-skill\ndescription: Local skill\n---\n`,
+      );
+      testFs._files.set(
+        "/fake-home/.config/lasso/skills/global-skill/SKILL.md",
+        `---\nname: global-skill\ndescription: Global skill\n---\n`,
+      );
+      testFs._files.set("/test-cwd/src/AGENTS.md", "nested content");
+
+      const result = await getSkills();
+
+      assert.deepStrictEqual(result, [
+        {
+          name: "deploy",
+          description: "Custom deploy",
+          dir: "/custom/deploy",
+          content: "",
+          source: "glob",
+        },
+        {
+          name: "local-skill",
+          description: "Local skill",
+          dir: "/test-cwd/.lasso/skills/local-skill",
+          content: "",
+          source: "local",
+        },
+        {
+          name: "global-skill",
+          description: "Global skill",
+          dir: "/fake-home/.config/lasso/skills/global-skill",
+          content: "",
+          source: "global",
+        },
+        {
+          name: "__lasso-context-for-/test-cwd/src",
+          description: "Context relevant for /test-cwd/src",
+          dir: "/test-cwd/src",
+          content: "nested content",
+          source: "agent-context",
+        },
+      ]);
+    });
+
     it("drops a nested AGENTS.md matched by a context file exclude glob", async () => {
       actions.config.setContextFileGlobs({
         include: [],
@@ -905,6 +1016,7 @@ would benefit from specialized instructions.
           name: "__lasso-context-for-/test-cwd/docs",
           description: "Context relevant for /test-cwd/docs",
           dir: "/test-cwd/docs",
+          source: "agent-context",
           content: "docs content",
         },
       ]);
@@ -1037,6 +1149,7 @@ would benefit from specialized instructions.
       assert.deepStrictEqual(result, [
         {
           filePath: "/test-cwd/AGENTS.md",
+          source: "cwd",
           content: "# Project conventions",
         },
       ]);
@@ -1053,6 +1166,7 @@ would benefit from specialized instructions.
       assert.deepStrictEqual(result, [
         {
           filePath: "/fake-home/.config/lasso/context/AGENTS.md",
+          source: "global",
           content: "# Global conventions",
         },
       ]);
@@ -1068,9 +1182,14 @@ would benefit from specialized instructions.
       const result = await getContextEntries();
 
       assert.deepStrictEqual(result, [
-        { filePath: "/test-cwd/AGENTS.md", content: "local content" },
+        {
+          filePath: "/test-cwd/AGENTS.md",
+          content: "local content",
+          source: "cwd",
+        },
         {
           filePath: "/fake-home/.config/lasso/context/AGENTS.md",
+          source: "global",
           content: "global content",
         },
       ]);
@@ -1088,7 +1207,11 @@ would benefit from specialized instructions.
       const result = await getContextEntries();
 
       assert.deepStrictEqual(result, [
-        { filePath: "/test-cwd/docs/AGENTS.md", content: "docs guidance" },
+        {
+          filePath: "/test-cwd/docs/AGENTS.md",
+          content: "docs guidance",
+          source: "glob",
+        },
       ]);
     });
 
@@ -1104,6 +1227,43 @@ would benefit from specialized instructions.
       assert.deepStrictEqual(result, []);
       assert.deepStrictEqual(getState().content.configWarningMessages, [
         "The context file glob `/nothing/**/AGENTS.md` matched no files",
+      ]);
+    });
+
+    it("records each context entry's origin, keeping glob matches first", async () => {
+      actions.config.setContextFileGlobs({
+        include: ["docs/**/AGENTS.md"],
+        exclude: [],
+      });
+      testFs._globResults.set("/test-cwd/docs/**/AGENTS.md", [
+        "/test-cwd/docs/AGENTS.md",
+        "/test-cwd/AGENTS.md",
+      ]);
+      testFs._files.set("/test-cwd/docs/AGENTS.md", "docs content");
+      testFs._files.set("/test-cwd/AGENTS.md", "local content");
+      testFs._files.set(
+        "/fake-home/.config/lasso/context/AGENTS.md",
+        "global content",
+      );
+
+      const result = await getContextEntries();
+
+      assert.deepStrictEqual(result, [
+        {
+          filePath: "/test-cwd/docs/AGENTS.md",
+          content: "docs content",
+          source: "glob",
+        },
+        {
+          filePath: "/test-cwd/AGENTS.md",
+          content: "local content",
+          source: "glob",
+        },
+        {
+          filePath: "/fake-home/.config/lasso/context/AGENTS.md",
+          content: "global content",
+          source: "global",
+        },
       ]);
     });
 
@@ -1123,6 +1283,7 @@ would benefit from specialized instructions.
       assert.deepStrictEqual(result, [
         {
           filePath: "/fake-home/.config/lasso/context/AGENTS.md",
+          source: "global",
           content: "global content",
         },
       ]);
@@ -1195,6 +1356,7 @@ description: A test skill
             name: "my-skill",
             description: "A test skill",
             dir: "/fake-home/.config/lasso/skills/my-skill",
+            source: "global",
             content: "# Body",
           },
         ]);
@@ -1246,18 +1408,21 @@ description: From global dir
             name: "custom-skill",
             description: "From custom dir",
             dir: "/custom/skills/custom-skill",
+            source: "glob",
             content: "",
           },
           {
             name: "local-skill",
             description: "From local dir",
             dir: "/test-cwd/.lasso/skills/local-skill",
+            source: "local",
             content: "",
           },
           {
             name: "global-skill",
             description: "From global dir",
             dir: "/fake-home/.config/lasso/skills/global-skill",
+            source: "global",
             content: "",
           },
         ]);
@@ -1426,30 +1591,35 @@ description: Global agent
             name: "all",
             description: "Custom",
             dir: "/custom/skills/all",
+            source: "glob",
             content: "",
           },
           {
             name: "project-lasso",
             description: "Project lasso",
             dir: "/test-cwd/.lasso/skills/project-lasso",
+            source: "local",
             content: "",
           },
           {
             name: "project-agent",
             description: "Project agent",
             dir: "/test-cwd/.agents/skills/project-agent",
+            source: "local",
             content: "",
           },
           {
             name: "global-lasso",
             description: "Global lasso",
             dir: "/fake-home/.config/lasso/skills/global-lasso",
+            source: "global",
             content: "",
           },
           {
             name: "global-agent",
             description: "Global agent",
             dir: "/fake-home/.agents/skills/global-agent",
+            source: "global",
             content: "",
           },
         ]);
@@ -1486,6 +1656,7 @@ description: Global deploy
             name: "deploy",
             description: "Local deploy",
             dir: "/test-cwd/.lasso/skills/deploy",
+            source: "local",
             content: "",
           },
         ]);
@@ -1516,6 +1687,7 @@ description: A valid skill
             name: "valid-skill",
             description: "A valid skill",
             dir: "/test-cwd/.lasso/skills/valid",
+            source: "local",
             content: "",
           },
         ]);
@@ -1534,6 +1706,7 @@ description: A valid skill
             name: "__lasso-context-for-/repo/src",
             description: "Context relevant for /repo/src",
             dir: "/repo/src",
+            source: "agent-context",
             content: "# Team conventions",
           },
         ]);
@@ -1553,6 +1726,7 @@ description: A valid skill
             name: "__lasso-context-for-/repo",
             description: "Context relevant for /repo",
             dir: "/repo",
+            source: "agent-context",
             content: "# Repo conventions",
           },
         ]);
@@ -1564,7 +1738,7 @@ description: A valid skill
     it("warns and returns null when the file does not exist", async () => {
       const writes = mockStdoutWrites();
 
-      const result = await getSkillJSON("/some/dir/SKILL.md");
+      const result = await getSkillJSON("/some/dir/SKILL.md", "local");
 
       assert.equal(result, null);
       assert.deepStrictEqual(writes(), []);
@@ -1583,7 +1757,7 @@ name: [
       );
       const writes = mockStdoutWrites();
 
-      const result = await getSkillJSON("/skill-dir/SKILL.md");
+      const result = await getSkillJSON("/skill-dir/SKILL.md", "local");
 
       assert.equal(result, null);
       assert.deepStrictEqual(writes(), []);
@@ -1602,7 +1776,7 @@ name: deploy
       );
       const writes = mockStdoutWrites();
 
-      const result = await getSkillJSON("/skill-dir/SKILL.md");
+      const result = await getSkillJSON("/skill-dir/SKILL.md", "local");
 
       assert.equal(result, null);
       assert.deepStrictEqual(writes(), []);
@@ -1622,7 +1796,7 @@ disable-model-invocation: "true"
 # Deploy`,
       );
 
-      const result = await getSkillJSON("/skill-dir/SKILL.md");
+      const result = await getSkillJSON("/skill-dir/SKILL.md", "local");
 
       assert.strictEqual(result, null);
       assert.deepStrictEqual(getState().content.configWarningMessages, [
@@ -1639,12 +1813,13 @@ description: Deploy the app
 ---
 # Deploy`,
       );
-      const result = await getSkillJSON("/skill-dir/SKILL.md");
+      const result = await getSkillJSON("/skill-dir/SKILL.md", "local");
       assert.deepStrictEqual(result, {
         name: "deploy",
         description: "Deploy the app",
         content: "# Deploy",
         dir: "/skill-dir",
+        source: "local",
       });
     });
 
@@ -1656,7 +1831,7 @@ description: No name here
 ---
 `,
       );
-      const result = await getSkillJSON("/skill-dir/SKILL.md");
+      const result = await getSkillJSON("/skill-dir/SKILL.md", "local");
       assert.equal(result, null);
     });
 
@@ -1668,18 +1843,18 @@ name: deploy
 ---
 `,
       );
-      const result = await getSkillJSON("/skill-dir/SKILL.md");
+      const result = await getSkillJSON("/skill-dir/SKILL.md", "local");
       assert.equal(result, null);
     });
 
     it("returns null when path is a directory", async () => {
       testFs._dirs.add("/skill-dir");
-      const result = await getSkillJSON("/skill-dir");
+      const result = await getSkillJSON("/skill-dir", "local");
       assert.equal(result, null);
     });
 
     it("returns null when readFile fails", async () => {
-      const result = await getSkillJSON("/skill-dir/SKILL.md");
+      const result = await getSkillJSON("/skill-dir/SKILL.md", "local");
       assert.equal(result, null);
     });
   });

@@ -1176,6 +1176,61 @@ export function makeFakeMcpToolSet(tools: Record<string, unknown>) {
   return tools as unknown as MCPToolSet;
 }
 
+export function setTokenBreakdownMcps() {
+  actions.config.setMcps({
+    second: { type: "stdio", command: "second" },
+    first: { type: "stdio", command: "first" },
+  });
+  setMcpClients({
+    clients: { first: makeFakeMcpClient(), second: makeFakeMcpClient() },
+    toolSets: {
+      first: { first_tool: { description: "A" } },
+      second: { second_tool: { description: "B" } },
+    },
+  });
+}
+
+export function setTokenBreakdownSkills() {
+  actions.content.setSkills([
+    {
+      name: "local-skill",
+      description: "123",
+      dir: "/local-skill",
+      content: "local body",
+      source: "local",
+    },
+    {
+      name: "global-skill",
+      description: "456789",
+      dir: "/global-skill",
+      content: "global body",
+      source: "global",
+    },
+    {
+      name: "glob-skill",
+      description: "12",
+      dir: "/glob-skill",
+      content: "glob body",
+      source: "glob",
+    },
+    {
+      name: "context-skill",
+      description: "abc",
+      dir: "/context-skill",
+      content: "context body",
+      source: "agent-context",
+    },
+    {
+      name: "disabled-skill",
+      description: "ignored description",
+      dir: "/disabled-skill",
+      content: "disabled body",
+      source: "local",
+      disableModelInvocation: true,
+    },
+  ]);
+}
+
 export function mockMcpClients(...clients: (MCPClient | Error)[]) {
   let index = 0;
   return mock.method(mcpDeps, "createMCPClient", () => {

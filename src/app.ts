@@ -22,7 +22,15 @@ import {
 import { assertAtBuildtime, assertAtRuntime } from "./asserts.ts";
 import { purgeExpiredMail } from "./mail.ts";
 import { waitForMail } from "./inbox.ts";
-import { actions, getState, type ContextEntry, type Skill } from "./state.ts";
+import {
+  actions,
+  getState,
+  type ContextEntry,
+  type ContextEntrySource,
+  type Skill,
+  type SkillSource,
+  isModelInvocableSkill,
+} from "./state.ts";
 import { execaDeps, fsDeps, processDeps } from "./deps.ts";
 import {
   getDebugLogDir,
@@ -104,16 +112,28 @@ ${normalizeNewline(entry.content)}`,
 ${contextFilesList}`;
 }
 
+interface SourcedDir<TSource extends string> {
+  dir: string;
+  source: TSource;
+}
+
+interface SkillPathEntry {
+  skillPath: string;
+  source: SkillSource;
+}
+
 async function addContextEntry({
   filePath,
   entries,
   seenFilePaths,
   isExcluded,
+  source,
 }: {
   filePath: string;
   entries: ContextEntry[];
   seenFilePaths: Set<string>;
   isExcluded: (filePath: string) => boolean;
+  source: ContextEntrySource;
 }) {
   const resolvedFilePath = resolve(processDeps.cwd(), filePath);
   if (seenFilePaths.has(resolvedFilePath)) return;
@@ -126,7 +146,7 @@ async function addContextEntry({
     return;
   }
   seenFilePaths.add(resolvedFilePath);
-  entries.push({ filePath, content: readResult.value });
+  entries.push({ filePath, content: readResult.value, source });
 }
 
 export async function getContextEntries() {
@@ -140,13 +160,22 @@ export async function getContextEntries() {
     kind: "context file",
     include,
   })) {
-    await addContextEntry({ filePath, entries, seenFilePaths, isExcluded });
+    await addContextEntry({
+      filePath,
+      entries,
+      seenFilePaths,
+      isExcluded,
+      source: "glob",
+    });
   }
 
-  const agentFileDirs: string[] = [processDeps.cwd(), getGlobalContextDir()];
+  const agentFileDirs: SourcedDir<ContextEntrySource>[] = [
+    { dir: processDeps.cwd(), source: "cwd" },
+    { dir: getGlobalContextDir(), source: "global" },
+  ];
 
   for (const agentFileDir of agentFileDirs) {
-    const filePath = join(agentFileDir, "AGENTS.md");
+    const filePath = join(agentFileDir.dir, "AGENTS.md");
     const filePathExistsResult = tryCatch(() => fsDeps.existsSync(filePath));
     if (!filePathExistsResult.ok) {
       print.error(
@@ -155,7 +184,13 @@ export async function getContextEntries() {
       continue;
     }
     if (!filePathExistsResult.value) continue;
-    await addContextEntry({ filePath, entries, seenFilePaths, isExcluded });
+    await addContextEntry({
+      filePath,
+      entries,
+      seenFilePaths,
+      isExcluded,
+      source: agentFileDir.source,
+    });
   }
 
   return entries;
@@ -173,7 +208,7 @@ export function getSkillsStr(skills: Skill[]) {
   if (skills.length === 0) return "";
 
   const skillsFormatted = skills
-    .filter((skill) => skill.disableModelInvocation !== true)
+    .filter(isModelInvocableSkill)
     .map((skill) => `- ${skill.name}: ${skill.description}`)
     .join("\n");
 
@@ -200,23 +235,33 @@ export async function getSkills() {
     ),
   );
   const skills: Skill[] = [];
-  const skillPaths = [
-    ...(await collectIncludeGlobPaths({ kind: "skill", include })),
-    ...(await collectPathsInDirs({
-      kind: "skill",
-      dirs: [
-        getLocalSkillDir(),
-        getLocalAgentSkillDir(),
-        getGlobalSkillDir(),
-        getGlobalAgentSkillDir(),
-      ],
-      pattern: "**/SKILL.md",
-    })),
+  const skillPathEntries: SkillPathEntry[] = [];
+  for (const skillPath of await collectIncludeGlobPaths({
+    kind: "skill",
+    include,
+  })) {
+    skillPathEntries.push({ skillPath, source: "glob" });
+  }
+  const skillDirs: SourcedDir<SkillSource>[] = [
+    { dir: getLocalSkillDir(), source: "local" },
+    { dir: getLocalAgentSkillDir(), source: "local" },
+    { dir: getGlobalSkillDir(), source: "global" },
+    { dir: getGlobalAgentSkillDir(), source: "global" },
   ];
+  for (const { dir, source } of skillDirs) {
+    const skillPaths = await collectPathsInDirs({
+      kind: "skill",
+      dirs: [dir],
+      pattern: "**/SKILL.md",
+    });
+    for (const skillPath of skillPaths) {
+      skillPathEntries.push({ skillPath, source });
+    }
+  }
 
-  for (const skillPath of skillPaths) {
+  for (const { skillPath, source } of skillPathEntries) {
     if (isExcluded(skillPath)) continue;
-    const skill = await getSkillJSON(skillPath);
+    const skill = await getSkillJSON(skillPath, source);
     if (skill === null) continue;
 
     if (seenSkills.has(skill.name)) continue;
@@ -255,6 +300,7 @@ export async function getSkills() {
       description: `Context relevant for ${dir}`,
       dir,
       name: `${contextFileSkillNamePrefix}-${dir}`,
+      source: "agent-context",
     };
     skills.push(skill);
   }
@@ -262,7 +308,7 @@ export async function getSkills() {
   return skills;
 }
 
-export async function getSkillJSON(skillMdPath: string) {
+export async function getSkillJSON(skillMdPath: string, source: SkillSource) {
   const readResult = await tryCatchAsync(fsDeps.readFile(skillMdPath, "utf8"));
   if (!readResult.ok) {
     actions.content.appendConfigWarningMessage(
@@ -291,6 +337,7 @@ export async function getSkillJSON(skillMdPath: string) {
     dir: dirname(skillMdPath),
     name: parseResult.data.name,
     description: parseResult.data.description,
+    source,
   };
 
   if (parseResult.data["disable-model-invocation"] !== undefined) {

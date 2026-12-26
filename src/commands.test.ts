@@ -74,6 +74,8 @@ import {
   fakeExecaError,
   fakeExecaSubprocess,
   setMcpClients,
+  setTokenBreakdownMcps,
+  setTokenBreakdownSkills,
   mockExecaSyncSuccess,
   mockMcpClients,
   makeFakeMcpToolSet,
@@ -2254,6 +2256,7 @@ second
             description: "Analyze a task",
             dir: "/skills/analyze",
             content: "Analyze carefully.",
+            source: "local",
           },
         ]);
         assert.strictEqual(
@@ -2270,6 +2273,7 @@ second
             dir: "/skills/analyze",
             content: "Analyze carefully.",
             disableModelInvocation: true,
+            source: "local",
           },
         ]);
         assert.strictEqual(
@@ -2285,6 +2289,7 @@ second
             description: "Analyze a task",
             dir: "/skills/analyze",
             content: "Analyze carefully.",
+            source: "local",
           },
         ]);
         assert.strictEqual(
@@ -2302,6 +2307,7 @@ second
             description: "Context relevant for project",
             dir: "/project",
             content: "Project context",
+            source: "local",
           },
         ]);
         assert.strictEqual(
@@ -2410,9 +2416,24 @@ second
   describe("printTokens", () => {
     beforeEach(() => {
       actions.terminal.resetStdout();
-      actions.content.setContextStr("");
       actions.content.setContextStr("123456789");
+      actions.content.setContextEntries([
+        {
+          filePath: "/test-cwd/AGENTS.md",
+          content: "123456789",
+          source: "cwd",
+        },
+      ]);
       actions.content.setAvailableSkillsStr("1234");
+      actions.content.setSkills([
+        {
+          name: "test-skill",
+          description: "123",
+          dir: "/skills/test-skill",
+          content: "",
+          source: "local",
+        },
+      ]);
       actions.conversation.setMessages([{ role: "user", content: "hello" }]);
     });
 
@@ -2421,12 +2442,15 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 7,102 (5.55% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,097 (5.55% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 5,656
+  - AGENTS.md (cwd): 3
+- Harness and MCP tools: 5,651
+  - Harness: 5,651
 - Base system prompt: 1,431
 - Skill descriptions: 1
+  - Skills (local): 1
 `,
         "\n",
       ]);
@@ -2441,12 +2465,126 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,498 (1.172% of context window)${RESET}\n`,
+        `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 2
 - Context files: 0
-- Harness and MCP tools: 1,194
+- Harness and MCP tools: 1,193
+  - Harness: 1,193
 - Base system prompt: 302
 - Skill descriptions: 0
+`,
+        "\n",
+      ]);
+    });
+
+    it("prints each context origin in order", () => {
+      actions.content.setContextEntries([
+        { filePath: "/test-cwd/AGENTS.md", content: "123456", source: "cwd" },
+        {
+          filePath: "/fake-home/.config/lasso/context/AGENTS.md",
+          content: "123",
+          source: "global",
+        },
+        {
+          filePath: "/test-cwd/docs/AGENTS.md",
+          content: "123456789",
+          source: "glob",
+        },
+      ]);
+      printTokens();
+      assert.deepStrictEqual(getWrites(), [
+        "\n",
+        `${BLUE}Token count: 7,100 (5.55% of context window)${RESET}\n`,
+        `- Chat messages: 11
+- Context files: 6
+  - AGENTS.md (cwd): 2
+  - Global AGENTS.md: 1
+  - Context globs: 3
+- Harness and MCP tools: 5,651
+  - Harness: 5,651
+- Base system prompt: 1,431
+- Skill descriptions: 1
+  - Skills (local): 1
+`,
+        "\n",
+      ]);
+    });
+
+    it("prints each skill origin in order and hides disabled and empty origins", () => {
+      setTokenBreakdownSkills();
+      printTokens();
+      assert.deepStrictEqual(getWrites(), [
+        "\n",
+        `${BLUE}Token count: 7,100 (5.55% of context window)${RESET}\n`,
+        `- Chat messages: 11
+- Context files: 3
+  - AGENTS.md (cwd): 3
+- Harness and MCP tools: 5,651
+  - Harness: 5,651
+- Base system prompt: 1,431
+- Skill descriptions: 4
+  - Skills (local): 1
+  - Skills (global): 2
+  - Agent context files: 1
+`,
+        "\n",
+      ]);
+    });
+
+    it("prints MCP server origins under Harness in configured order", () => {
+      setTokenBreakdownMcps();
+      printTokens();
+      assert.deepStrictEqual(getWrites(), [
+        "\n",
+        `${BLUE}Token count: 7,115 (5.566% of context window)${RESET}\n`,
+        `- Chat messages: 11
+- Context files: 3
+  - AGENTS.md (cwd): 3
+- Harness and MCP tools: 5,672
+  - Harness: 5,651
+  - MCP second: 11
+  - MCP first: 10
+- Base system prompt: 1,428
+- Skill descriptions: 1
+  - Skills (local): 1
+`,
+        "\n",
+      ]);
+    });
+
+    it("hides MCP origins with no tokens", () => {
+      actions.config.setMcps({ empty: { type: "stdio", command: "empty" } });
+      printTokens();
+      assert.deepStrictEqual(getWrites(), [
+        "\n",
+        `${BLUE}Token count: 7,097 (5.55% of context window)${RESET}\n`,
+        `- Chat messages: 11
+- Context files: 3
+  - AGENTS.md (cwd): 3
+- Harness and MCP tools: 5,651
+  - Harness: 5,651
+- Base system prompt: 1,431
+- Skill descriptions: 1
+  - Skills (local): 1
+`,
+        "\n",
+      ]);
+    });
+
+    it("counts a read-only session's tools under Harness", () => {
+      actions.terminal.setIsReadOnly(true);
+      printTokens();
+      assert.deepStrictEqual(getWrites(), [
+        "\n",
+        `${BLUE}Token count: 2,369 (1.855% of context window)${RESET}\n`,
+        `- Chat messages: 11
+- Context files: 3
+  - AGENTS.md (cwd): 3
+- Harness and MCP tools: 923
+  - Harness: 923
+- Base system prompt: 1,431
+- Skill descriptions: 1
+  - Skills (local): 1
 `,
         "\n",
       ]);
@@ -2458,12 +2596,15 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 7,102 (71.04% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,097 (71.04% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 5,656
+  - AGENTS.md (cwd): 3
+- Harness and MCP tools: 5,651
+  - Harness: 5,651
 - Base system prompt: 1,431
 - Skill descriptions: 1
+  - Skills (local): 1
 `,
         "\n",
       ]);
@@ -4145,6 +4286,7 @@ editor input
           description: "A test skill",
           dir: "/skills/test-skill",
           content: "skill content",
+          source: "local",
         },
       ]);
 
@@ -4173,6 +4315,7 @@ editor input
           dir: "/skills/disabled-skill",
           content: "skill content",
           disableModelInvocation: true,
+          source: "local",
         },
       ]);
 
@@ -4199,12 +4342,14 @@ editor input
           description: "Context for /ctx",
           dir: "/ctx",
           content: "context content",
+          source: "local",
         },
         {
           name: "real-skill",
           description: "A real skill",
           dir: "/skills/real",
           content: "skill content",
+          source: "local",
         },
       ]);
 
@@ -4397,7 +4542,7 @@ editor input
       const { spawned } = mockPagerSpawn();
       testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
       actions.content.setContextEntries([
-        { filePath: "/project/AGENTS.md", content: "context" },
+        { filePath: "/project/AGENTS.md", content: "context", source: "cwd" },
       ]);
 
       await pageContext();
@@ -4417,7 +4562,7 @@ editor input
     it("includes context file skills", async () => {
       mockPagerSpawn();
       actions.content.setContextEntries([
-        { filePath: "/project/AGENTS.md", content: "context" },
+        { filePath: "/project/AGENTS.md", content: "context", source: "cwd" },
       ]);
       actions.content.setSkills([
         {
@@ -4425,12 +4570,14 @@ editor input
           description: "Context for /other",
           dir: "/other",
           content: "other context",
+          source: "local",
         },
         {
           name: "regular-skill",
           description: "A regular skill",
           dir: "/skills/regular",
           content: "skill content",
+          source: "local",
         },
       ]);
 
@@ -4735,7 +4882,11 @@ editor input
           testProcessEnv._set("LASSO_PAGER", "nano __FILE__");
           actions.abortControllers.setQuestion(null);
           actions.content.setContextEntries([
-            { filePath: "/project/AGENTS.md", content: "context" },
+            {
+              filePath: "/project/AGENTS.md",
+              content: "context",
+              source: "cwd",
+            },
           ]);
           actions.content.setSkills([
             {
@@ -4743,6 +4894,7 @@ editor input
               description: "A test skill",
               dir: "/skills/test-skill",
               content: "skill content",
+              source: "local",
             },
           ]);
           setMcpClients({ clients: { first: makeFakeMcpClient() } });
@@ -6626,10 +6778,11 @@ reasoning: high`,
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 7,087 (70.89% of context window)${RESET}\n`,
+          `${BLUE}Token count: 7,082 (70.89% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
-- Harness and MCP tools: 5,656
+- Harness and MCP tools: 5,651
+  - Harness: 5,651
 - Base system prompt: 1,431
 - Skill descriptions: 0
 `,
@@ -6834,6 +6987,54 @@ description: Kept
           getState().content.skills.map((skill) => skill.name),
           ["keep"],
         );
+      });
+
+      it("re-reads context globs on reload", async () => {
+        testFs._files.set("/test-cwd/docs/AGENTS.md", "docs guidance");
+        testFs._globResults.set("/test-cwd/docs/**/AGENTS.md", [
+          "/test-cwd/docs/AGENTS.md",
+        ]);
+        const config = {
+          model: "gpt-4",
+          baseURL: "https://api.example.com",
+          contextWindowPerModel: { "gpt-4": 100_000 },
+        };
+        testFs._files.set(getGlobalConfigPath(), JSON.stringify(config));
+        await initState({ argv: [] });
+        assert.deepStrictEqual(getState().content.contextEntries, []);
+
+        testFs._files.set(
+          getGlobalConfigPath(),
+          JSON.stringify({
+            ...config,
+            contextFileGlobs: { include: ["docs/**/AGENTS.md"] },
+          }),
+        );
+        mockReloadDiffs({});
+        await resolveSlashCommand("/reload");
+
+        assert.deepStrictEqual(getState().content.contextEntries, [
+          {
+            filePath: "/test-cwd/docs/AGENTS.md",
+            content: "docs guidance",
+            source: "glob",
+          },
+        ]);
+        getWrites = mockStdoutWrites();
+        printTokens();
+        assert.deepStrictEqual(getWrites(), [
+          "\n",
+          `${BLUE}Token count: 7,088 (7.119% of context window)${RESET}\n`,
+          `- Chat messages: 0
+- Context files: 4
+  - Context globs: 4
+- Harness and MCP tools: 5,651
+  - Harness: 5,651
+- Base system prompt: 1,433
+- Skill descriptions: 0
+`,
+          "\n",
+        ]);
       });
 
       it("re-probes bat on reload, dropping the warning once bat appears and raising it when it vanishes", async () => {
@@ -7199,6 +7400,7 @@ hello
             description: "Analyze a task",
             dir: "/skills/analyze",
             content: "Analyze carefully.",
+            source: "local",
           },
         ]);
         const result = await resolveSlashCommand("/analyze");
@@ -7270,6 +7472,7 @@ custom command content`,
             description: "Analyze a task",
             dir: "/skills/analyze",
             content: "Analyze carefully.",
+            source: "local",
           },
         ]);
         const result = await resolveSlashCommand("/analyze");
@@ -7287,6 +7490,7 @@ custom command content`,
             description: "Analyze a task",
             dir: "/skills/analyze",
             content: "Analyze carefully.",
+            source: "local",
           },
         ]);
         const result = await resolveSlashCommand("/analyze  some   task");
@@ -7316,6 +7520,7 @@ Analyze carefully.`,
             description: "Context relevant for project",
             dir: "/project",
             content: "Project context",
+            source: "local",
           },
         ]);
         const result = await resolveSlashCommand(
@@ -7342,6 +7547,7 @@ Analyze carefully.`,
             description: "A test skill",
             dir: "/skills/test-skill",
             content: "skill content",
+            source: "local",
           },
         ]);
         actions.terminal.resetStdout();

@@ -1,5 +1,10 @@
 import { removeMediaReplacer, decimalToPercent, stringify } from "./utils.ts";
-import { getState } from "./state.ts";
+import {
+  getState,
+  isModelInvocableSkill,
+  type ContextEntrySource,
+  type SkillSource,
+} from "./state.ts";
 import { getMainAgentPrompt } from "./prompts.ts";
 import {
   dedicatedSummaryRatio,
@@ -7,7 +12,7 @@ import {
   type ModelMessage,
 } from "./schemas.ts";
 import { print } from "./printing.ts";
-import { stringifyTools } from "./tools.ts";
+import { getActiveHarnessTools, stringifyTools } from "./tools.ts";
 
 function charLenToApproxTokens(charLen: number) {
   const { requestInputTokens } = getState().usage;
@@ -138,12 +143,17 @@ export function resolveRequestInputTokens() {
   return value;
 }
 
+interface AreaTokens {
+  total: number;
+  origins: Record<string, number>;
+}
+
 interface TokensByArea {
-  messages: number;
-  tools: number;
-  context: number;
-  basePrompt: number;
-  skills: number;
+  messages: AreaTokens;
+  context: AreaTokens;
+  tools: AreaTokens;
+  basePrompt: AreaTokens;
+  skills: AreaTokens;
 }
 
 type TokenArea = keyof TokensByArea;
@@ -156,27 +166,137 @@ const tokenAreaToPrettyName: Record<TokenArea, string> = {
   tools: "Harness and MCP tools",
 };
 
+interface TokenOrigin<TSource extends string> {
+  source: TSource;
+  label: string;
+}
+
+interface TokenOriginItem<TSource extends string> {
+  source: TSource;
+  text: string;
+}
+
+type OriginTokenCount = [string, number];
+
+const contextOrigins: TokenOrigin<ContextEntrySource>[] = [
+  { source: "cwd", label: "AGENTS.md (cwd)" },
+  { source: "global", label: "Global AGENTS.md" },
+  { source: "glob", label: "Context globs" },
+];
+
+const skillOrigins: TokenOrigin<SkillSource>[] = [
+  { source: "local", label: "Skills (local)" },
+  { source: "global", label: "Skills (global)" },
+  { source: "glob", label: "Skill globs" },
+  { source: "agent-context", label: "Agent context files" },
+];
+
+function createValueAreaTokens(tokens: number): AreaTokens {
+  return { total: Math.round(tokens), origins: {} };
+}
+
+function createAreaTokens(origins: OriginTokenCount[]): AreaTokens {
+  const originTokens: Record<string, number> = {};
+  let total = 0;
+  for (const [origin, tokens] of origins) {
+    const rounded = Math.round(tokens);
+    originTokens[origin] = rounded;
+    total += rounded;
+  }
+  return { total, origins: originTokens };
+}
+
+function createOriginAreaTokens<TSource extends string>(
+  origins: TokenOrigin<TSource>[],
+  items: TokenOriginItem<TSource>[],
+) {
+  const areaOrigins: OriginTokenCount[] = [];
+  for (const { source, label } of origins) {
+    let charLength = 0;
+    for (const item of items) {
+      if (item.source === source) charLength += item.text.length;
+    }
+    areaOrigins.push([label, charLenToApproxTokens(charLength)]);
+  }
+  return createAreaTokens(areaOrigins);
+}
+
+function getContextTokens() {
+  const items = getState().content.contextEntries.map((entry) => ({
+    source: entry.source,
+    text: entry.content,
+  }));
+  return createOriginAreaTokens(contextOrigins, items);
+}
+
+function getSkillTokens() {
+  const items = getState()
+    .content.skills.filter(isModelInvocableSkill)
+    .map((skill) => ({ source: skill.source, text: skill.description }));
+  return createOriginAreaTokens(skillOrigins, items);
+}
+
+function getToolSetCharLength(toolSet: object) {
+  let charLength = 0;
+  for (const [name, tool] of Object.entries(toolSet)) {
+    charLength +=
+      stringify(name, { space: 0 }).length +
+      1 +
+      stringify(tool, { space: 0 }).length;
+  }
+  return charLength;
+}
+
+function getToolsTokens() {
+  const { config, mcp } = getState();
+  const origins: OriginTokenCount[] = [
+    [
+      "Harness",
+      charLenToApproxTokens(getToolSetCharLength(getActiveHarnessTools())),
+    ],
+  ];
+  for (const serverName of Object.keys(config.mcps)) {
+    const toolSet = mcp.toolSets[serverName] ?? {};
+    origins.push([
+      `MCP ${serverName}`,
+      charLenToApproxTokens(getToolSetCharLength(toolSet)),
+    ]);
+  }
+  return createAreaTokens(origins);
+}
+
 export function getPrettyTokensByArea() {
   const tokensByArea = getTokensByArea();
-  const lines = (Object.keys(tokensByArea) as TokenArea[]).map(
-    (area) =>
-      `- ${tokenAreaToPrettyName[area]}: ${Math.round(tokensByArea[area]).toLocaleString()}`,
-  );
+  const lines: string[] = [];
+  for (const area of Object.keys(tokensByArea) as TokenArea[]) {
+    const value = tokensByArea[area];
+    lines.push(
+      `- ${tokenAreaToPrettyName[area]}: ${value.total.toLocaleString()}`,
+    );
+    for (const [origin, tokens] of Object.entries(value.origins)) {
+      if (tokens === 0) continue;
+      lines.push(`  - ${origin}: ${tokens.toLocaleString()}`);
+    }
+  }
   return lines.join("\n");
 }
 
 export function getTokensByArea(): TokensByArea {
   return {
-    messages: getApproxTokensFromMessages(getState().conversation.messages),
-    context: strToApproxTokens(getState().content.contextStr),
-    tools: strToApproxTokens(stringifyTools()),
-    basePrompt: strToApproxTokens(
-      getMainAgentPrompt({
-        mcpClients: getState().mcp.clients,
-        subagentModels: getState().config.subagentModels,
-      }),
+    messages: createValueAreaTokens(
+      getApproxTokensFromMessages(getState().conversation.messages),
     ),
-    skills: strToApproxTokens(getState().content.skillsStr),
+    context: getContextTokens(),
+    tools: getToolsTokens(),
+    basePrompt: createValueAreaTokens(
+      strToApproxTokens(
+        getMainAgentPrompt({
+          mcpClients: getState().mcp.clients,
+          subagentModels: getState().config.subagentModels,
+        }),
+      ),
+    ),
+    skills: getSkillTokens(),
   };
 }
 

@@ -1114,9 +1114,12 @@ function getMcpTools() {
   return tools;
 }
 
+export function getActiveHarnessTools() {
+  return getState().terminal.isReadOnly ? baseAgentTools : harnessTools;
+}
+
 export function getBaseAgentTools() {
-  const tools = getState().terminal.isReadOnly ? baseAgentTools : harnessTools;
-  return { ...tools, ...getMcpTools() };
+  return { ...getActiveHarnessTools(), ...getMcpTools() };
 }
 
 export function stringifyTools() {

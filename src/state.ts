@@ -20,17 +20,27 @@ import { assertAtRuntime } from "./asserts.ts";
 import { processDeps, randomDeps } from "./deps.ts";
 import type { SavedSession } from "./storage.ts";
 
+export type ContextEntrySource = "cwd" | "global" | "glob";
+
 export interface ContextEntry {
   filePath: string;
   content: string;
+  source: ContextEntrySource;
 }
+
+export type SkillSource = "local" | "global" | "glob" | "agent-context";
 
 export interface Skill {
   name: string;
   description: string;
   dir: string;
   content: string;
+  source: SkillSource;
   disableModelInvocation?: boolean;
+}
+
+export function isModelInvocableSkill(skill: Skill) {
+  return skill.disableModelInvocation !== true;
 }
 
 export interface SlashCommand {

@@ -29,6 +29,8 @@ import { getMainAgentPrompt } from "./prompts.ts";
 import {
   setupTestContext,
   mockStdoutWrites,
+  setTokenBreakdownMcps,
+  setTokenBreakdownSkills,
   RESET,
   YELLOW,
 } from "./test-helpers.ts";
@@ -225,46 +227,121 @@ describe("resolveRequestInputTokens", () => {
   });
 });
 
+function setTokenBreakdownContextEntries() {
+  actions.content.setContextEntries([
+    { filePath: "/test-cwd/AGENTS.md", content: "123456", source: "cwd" },
+    {
+      filePath: "/fake-home/.config/lasso/context/AGENTS.md",
+      content: "123",
+      source: "global",
+    },
+    { filePath: "/test-cwd/docs/AGENTS.md", content: "", source: "glob" },
+  ]);
+}
+
 describe("getTokensByArea", () => {
   beforeEach(() => {
     setupTestContext();
-    actions.content.setContextStr("123456789");
-    actions.content.setAvailableSkillsStr("1234");
+    setTokenBreakdownContextEntries();
+    setTokenBreakdownSkills();
     actions.conversation.setMessages([{ role: "user", content: "hello" }]);
   });
 
-  it("returns the approx areas when the token cache is stale", () => {
+  it("returns the derived area breakdown when the token cache is stale", () => {
     actions.usage.setRequestInputTokensStale(true);
     assert.deepStrictEqual(getTokensByArea(), {
-      messages: 11,
-      context: 3,
-      tools: 5656,
-      basePrompt: 1431,
-      skills: 1,
+      messages: { total: 11, origins: {} },
+      context: {
+        total: 3,
+        origins: {
+          "AGENTS.md (cwd)": 2,
+          "Global AGENTS.md": 1,
+          "Context globs": 0,
+        },
+      },
+      tools: { total: 5651, origins: { Harness: 5651 } },
+      basePrompt: { total: 1431, origins: {} },
+      skills: {
+        total: 4,
+        origins: {
+          "Skills (local)": 1,
+          "Skills (global)": 2,
+          "Skill globs": 0,
+          "Agent context files": 1,
+        },
+      },
     });
   });
 
-  it("returns the approx areas when the cached token count is zero", () => {
+  it("returns the derived area breakdown when the cached token count is zero", () => {
     actions.usage.setRequestInputTokensStale(false);
     assert.deepStrictEqual(getTokensByArea(), {
-      messages: 11,
-      context: 3,
-      tools: 5656,
-      basePrompt: 1431,
-      skills: 1,
+      messages: { total: 11, origins: {} },
+      context: {
+        total: 3,
+        origins: {
+          "AGENTS.md (cwd)": 2,
+          "Global AGENTS.md": 1,
+          "Context globs": 0,
+        },
+      },
+      tools: { total: 5651, origins: { Harness: 5651 } },
+      basePrompt: { total: 1431, origins: {} },
+      skills: {
+        total: 4,
+        origins: {
+          "Skills (local)": 1,
+          "Skills (global)": 2,
+          "Skill globs": 0,
+          "Agent context files": 1,
+        },
+      },
     });
   });
 
-  it("uses cached input-to-character ratio when clean", () => {
+  it("uses the cached input-to-character ratio when clean", () => {
     actions.usage.setRequestInputTokens(1500);
-    actions.usage.setRequestInputTokensCharLength(getRequestInputCharLength());
+    actions.usage.setRequestInputTokensCharLength(3000);
     actions.usage.setRequestInputTokensStale(false);
     assert.deepStrictEqual(getTokensByArea(), {
-      messages: 2,
-      context: 0,
-      tools: 1194,
-      basePrompt: 302,
-      skills: 0,
+      messages: { total: 17, origins: {} },
+      context: {
+        total: 4,
+        origins: {
+          "AGENTS.md (cwd)": 3,
+          "Global AGENTS.md": 1,
+          "Context globs": 0,
+        },
+      },
+      tools: { total: 8477, origins: { Harness: 8477 } },
+      basePrompt: { total: 2147, origins: {} },
+      skills: {
+        total: 6,
+        origins: {
+          "Skills (local)": 1,
+          "Skills (global)": 3,
+          "Skill globs": 1,
+          "Agent context files": 1,
+        },
+      },
+    });
+  });
+
+  it("counts each MCP server in configured order", () => {
+    setTokenBreakdownMcps();
+
+    assert.deepStrictEqual(getTokensByArea().tools, {
+      total: 5672,
+      origins: { Harness: 5651, "MCP second": 11, "MCP first": 10 },
+    });
+  });
+
+  it("counts a read-only session's tools under Harness", () => {
+    actions.terminal.setIsReadOnly(true);
+
+    assert.deepStrictEqual(getTokensByArea().tools, {
+      total: 923,
+      origins: { Harness: 923 },
     });
   });
 });
@@ -272,34 +349,68 @@ describe("getTokensByArea", () => {
 describe("getPrettyTokensByArea", () => {
   beforeEach(() => {
     setupTestContext();
-    actions.content.setContextStr("123456789");
-    actions.content.setAvailableSkillsStr("1234");
+    setTokenBreakdownContextEntries();
+    setTokenBreakdownSkills();
     actions.conversation.setMessages([{ role: "user", content: "hello" }]);
   });
 
-  it("returns each area with its approx count when the cache is stale", () => {
+  it("indents origin lines in order and hides zero origins", () => {
     actions.usage.setRequestInputTokensStale(true);
     assert.strictEqual(
       getPrettyTokensByArea(),
       `- Chat messages: 11
 - Context files: 3
-- Harness and MCP tools: 5,656
+  - AGENTS.md (cwd): 2
+  - Global AGENTS.md: 1
+- Harness and MCP tools: 5,651
+  - Harness: 5,651
 - Base system prompt: 1,431
-- Skill descriptions: 1`,
+- Skill descriptions: 4
+  - Skills (local): 1
+  - Skills (global): 2
+  - Agent context files: 1`,
     );
   });
 
-  it("returns each area using the cached input-to-character ratio when clean", () => {
+  it("uses the cached input-to-character ratio when clean", () => {
     actions.usage.setRequestInputTokens(1500);
-    actions.usage.setRequestInputTokensCharLength(getRequestInputCharLength());
+    actions.usage.setRequestInputTokensCharLength(3000);
     actions.usage.setRequestInputTokensStale(false);
     assert.strictEqual(
       getPrettyTokensByArea(),
-      `- Chat messages: 2
-- Context files: 0
-- Harness and MCP tools: 1,194
-- Base system prompt: 302
-- Skill descriptions: 0`,
+      `- Chat messages: 17
+- Context files: 4
+  - AGENTS.md (cwd): 3
+  - Global AGENTS.md: 1
+- Harness and MCP tools: 8,477
+  - Harness: 8,477
+- Base system prompt: 2,147
+- Skill descriptions: 6
+  - Skills (local): 1
+  - Skills (global): 3
+  - Skill globs: 1
+  - Agent context files: 1`,
+    );
+  });
+
+  it("lists MCP servers under Harness in configured order", () => {
+    setTokenBreakdownMcps();
+
+    assert.strictEqual(
+      getPrettyTokensByArea(),
+      `- Chat messages: 11
+- Context files: 3
+  - AGENTS.md (cwd): 2
+  - Global AGENTS.md: 1
+- Harness and MCP tools: 5,672
+  - Harness: 5,651
+  - MCP second: 11
+  - MCP first: 10
+- Base system prompt: 1,428
+- Skill descriptions: 4
+  - Skills (local): 1
+  - Skills (global): 2
+  - Agent context files: 1`,
     );
   });
 });

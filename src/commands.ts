@@ -1005,11 +1005,11 @@ export function printSpend() {
 export function printTokens() {
   const tokensByArea = getTokensByArea();
   const total =
-    tokensByArea.messages +
-    tokensByArea.context +
-    tokensByArea.tools +
-    tokensByArea.basePrompt +
-    tokensByArea.skills;
+    tokensByArea.messages.total +
+    tokensByArea.context.total +
+    tokensByArea.tools.total +
+    tokensByArea.basePrompt.total +
+    tokensByArea.skills.total;
 
   const prettyContextWindowUsageRaw = getPrettyContextWindowUsage();
   const contextWindowUsage = ` (${prettyContextWindowUsageRaw})`;
