@@ -107,7 +107,7 @@ beforeEach(() => {
 
 ### Issue tracker
 
-Issues and specs are tracked as markdown files under `docs/tickets/`. See `docs/agents/issue-tracker.md`.
+Issues and specs are tracked as markdown files under `docs/issues/`. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 

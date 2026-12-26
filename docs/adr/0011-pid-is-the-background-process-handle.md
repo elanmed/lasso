@@ -16,4 +16,4 @@ There is one id space for processes, and it is the one the operating system alre
 
 A stopped process stays in the map so `read_process_output` can answer with its exit code, which means a retained `pid` can be handed out again after the kernel wraps. The rule is in the spec: the launch wins, the old row is evicted and loses its exit code, and one warning line is printed. The odds are about one in 36,000 at realistic fork rates, so there is no retention cap.
 
-`GLOSSARY.md`'s **Background process** entry gains the `pid` and loses "process id" as the handle. The spec is [`docs/tickets/list-subagents/spec.md`](../tickets/list-subagents/spec.md).
+`GLOSSARY.md`'s **Background process** entry gains the `pid` and loses "process id" as the handle. The spec is [`docs/issues/list-subagents/spec.md`](../issues/list-subagents/spec.md).

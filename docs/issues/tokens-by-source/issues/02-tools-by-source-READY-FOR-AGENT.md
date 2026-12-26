@@ -4,8 +4,6 @@
 
 **Blocked by:** 01 (shares the indented sub-line shape and the derived-total rule)
 
-**Status:** ready-for-agent
-
 - [ ] `/tokens` prints a `Harness` sub-line and one `MCP <server name>` sub-line per configured MCP server, indented under the Harness and MCP tools area
 - [ ] An origin with zero tokens is omitted; the area total equals the sum of the printed sub-line numbers
 - [ ] A read-only session's tools are counted under `Harness`

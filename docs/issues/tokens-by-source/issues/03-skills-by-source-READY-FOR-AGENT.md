@@ -4,8 +4,6 @@
 
 **Blocked by:** 01 (shares the indented sub-line shape and the derived-total rule)
 
-**Status:** ready-for-agent
-
 - [ ] `/tokens` prints the four skill origin sub-lines, indented under the Skill descriptions area, in the agreed order
 - [ ] An origin with zero tokens is omitted; the area total equals the sum of the printed sub-line numbers
 - [ ] A skill matched by a skill glob is counted under `Skill globs`, even when a local or global skill directory holds a skill of the same name

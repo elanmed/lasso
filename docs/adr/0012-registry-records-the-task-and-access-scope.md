@@ -18,4 +18,4 @@ No model. A model column was considered and rejected: `setModel` changes the mod
 
 Two columns that never change, so there is no update path to keep true and no staleness to explain. `prompt` is `NULL` on rows written before this change and on every plain Session, so readers treat `NULL` as "no task" rather than "unknown".
 
-`list_sessions` and `list_subagents` share one row shape, and the difference between them narrows to scope and the joined `process` object. The spec is [`docs/tickets/list-subagents/spec.md`](../tickets/list-subagents/spec.md).
+`list_sessions` and `list_subagents` share one row shape, and the difference between them narrows to scope and the joined `process` object. The spec is [`docs/issues/list-subagents/spec.md`](../issues/list-subagents/spec.md).

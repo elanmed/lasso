@@ -4,8 +4,6 @@
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
-
 - [ ] `/tokens` prints the three context origin sub-lines, indented under the Context files area, in the agreed order
 - [ ] An origin with zero tokens is omitted; the area total equals the sum of the printed sub-line numbers
 - [ ] A context file matched by an include glob is counted under `Context globs`, including the root `AGENTS.md`
