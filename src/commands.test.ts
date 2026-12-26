@@ -4516,7 +4516,7 @@ editor input
 - /context
 - /commands
 - /keymaps
-- /usage
+- /spend
 - /tokens
 - /id
 - /fork
@@ -4560,7 +4560,7 @@ editor input
 - /context
 - /commands
 - /keymaps
-- /usage
+- /spend
 - /tokens
 - /id
 - /fork
@@ -4615,7 +4615,7 @@ editor input
 - /context
 - /commands
 - /keymaps
-- /usage
+- /spend
 - /tokens
 - /id
 - /fork
@@ -4708,7 +4708,7 @@ editor input
       for (const [command, keyName] of [
         ["new", "k"],
         ["keymaps", "p"],
-        ["usage", "u"],
+        ["spend", "u"],
         ["tokens", "t"],
         ["fork", "r"],
         ["id", "i"],
@@ -5662,7 +5662,7 @@ editor input
 - /context
 - /commands
 - /keymaps
-- /usage
+- /spend
 - /tokens
 - /id
 - /fork
@@ -6277,7 +6277,7 @@ log content
 - /context
 - /commands
 - /keymaps
-- /usage
+- /spend
 - /tokens
 - /id
 - /fork
@@ -6513,21 +6513,21 @@ reasoning: high`,
       });
     });
 
-    describe("usage and resume commands", () => {
-      it("handles /usage command", async () => {
+    describe("spend and resume commands", () => {
+      it("handles /spend command", async () => {
         actions.terminal.resetStdout();
         actions.config.setModel("unknown-model");
-        const result = await resolveSlashCommand("/usage");
+        const result = await resolveSlashCommand("/spend");
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Usage:${RESET}\n`,
+          `${BLUE}Spend:${RESET}\n`,
           "- Session: 0 tokens\n",
           "\n",
         ]);
       });
 
-      it("handles /usage command with a spend limit", async () => {
+      it("handles /spend command with a spend limit", async () => {
         actions.terminal.resetStdout();
         actions.config.setModel("claude-haiku-4-5");
         actions.config.setPricingPerModel({
@@ -6539,18 +6539,18 @@ reasoning: high`,
           },
         });
         actions.config.setSpendTracking({ window: "60m", dollarLimit: 10 });
-        const result = await resolveSlashCommand("/usage");
+        const result = await resolveSlashCommand("/spend");
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Usage:${RESET}\n`,
+          `${BLUE}Spend:${RESET}\n`,
           "- Session: 0 tokens, $0.000\n",
           "- 60m window: $0.000 of $10.000 limit\n",
           "\n",
         ]);
       });
 
-      it("handles /usage command without a dollarLimit", async () => {
+      it("handles /spend command without a dollarLimit", async () => {
         actions.terminal.resetStdout();
         actions.config.setModel("claude-haiku-4-5");
         actions.config.setPricingPerModel({
@@ -6562,18 +6562,18 @@ reasoning: high`,
           },
         });
         actions.config.setSpendTracking({ window: "60m" });
-        const result = await resolveSlashCommand("/usage");
+        const result = await resolveSlashCommand("/spend");
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Usage:${RESET}\n`,
+          `${BLUE}Spend:${RESET}\n`,
           "- Session: 0 tokens, $0.000\n",
           "- 60m window: $0.000\n",
           "\n",
         ]);
       });
 
-      it("handles /usage command with usage and a spend limit", async () => {
+      it("handles /spend command with usage and a spend limit", async () => {
         actions.terminal.resetStdout();
         actions.config.setModel("claude-haiku-4-5");
         actions.config.setPricingPerModel({
@@ -6607,11 +6607,11 @@ reasoning: high`,
           ],
         });
         actions.config.setSpendTracking({ window: "60m", dollarLimit: 1234.5 });
-        const result = await resolveSlashCommand("/usage");
+        const result = await resolveSlashCommand("/spend");
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Usage:${RESET}\n`,
+          `${BLUE}Spend:${RESET}\n`,
           "- Session: 3,100,000 tokens, $2.750\n",
           "- 60m window: $1.350 of $1,234.500 limit\n",
           "\n",
@@ -7365,7 +7365,7 @@ Analyze carefully.`,
 - /context
 - /commands
 - /keymaps
-- /usage
+- /spend
 - /tokens
 - /id
 - /fork

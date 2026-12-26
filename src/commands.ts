@@ -253,13 +253,13 @@ export const slashCommandDescriptors = {
       typeCommandIfQuestionPending(rl, "keymaps");
     },
   },
-  usage: {
+  spend: {
     onTyped: () => {
-      printUsage();
+      printSpend();
       return null;
     },
     onKeypress: ({ rl }) => {
-      typeCommandIfQuestionPending(rl, "usage");
+      typeCommandIfQuestionPending(rl, "spend");
     },
   },
   tokens: {
@@ -965,7 +965,7 @@ export function printKeymaps() {
   });
 }
 
-export function printUsage() {
+export function printSpend() {
   const { model } = getState().config;
   const pricing = getState().config.pricingPerModel[model];
   const tokenUsageForSession = sumUsageTokens(
@@ -983,7 +983,7 @@ export function printUsage() {
   })();
 
   successWithSpacing(() => {
-    print.info("Usage:");
+    print.info("Spend:");
     print.plain(`- Session: ${usedInSession}`);
 
     if (!isSpendTrackingDisabled()) {

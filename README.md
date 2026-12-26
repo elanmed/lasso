@@ -233,7 +233,7 @@ When `spendTracking` is set, the agent tracks the running dollar cost of usage w
 | `window`      | `string` | required | Time window, e.g. `"5h"` (`[number][s,m,h,d]`) |
 | `dollarLimit` | `number` | optional | Maximum dollar spend in the window             |
 
-With `dollarLimit` set, the status line shows `$12.34 of $100 limit` and `/usage` shows `- 12h window: $12.34 of $100 limit`; without it the spend alone is shown in the window: `$12.34 in 12h` on the status line and `- 12h window: $12.34` in `/usage`.
+With `dollarLimit` set, the status line shows `$12.34 of $100 limit` and `/spend` shows `- 12h window: $12.34 of $100 limit`; without it the spend alone is shown in the window: `$12.34 in 12h` on the status line and `- 12h window: $12.34` in `/spend`.
 
 Previous usages are read from the `usage` table in `$XDG_STATE_HOME/lasso/lasso.db` whenever the window is checked, and entries older than `window` are deleted.
 
@@ -287,7 +287,7 @@ Slash commands are triggered with `/command` at the prompt.
 | `/context`      | List available context files                                                                                             |
 | `/commands`     | List available slash commands (builtin and custom)                                                                       |
 | `/keymaps`      | List configured keybindings                                                                                              |
-| `/usage`        | Show current session usage                                                                                               |
+| `/spend`        | Show current session spend                                                                                               |
 | `/tokens`       | Show current token count by area                                                                                         |
 | `/config`       | View the applied config, the argv layer, and both config files in a pager                                                |
 | `/reload`       | Reload config, MCP servers and context, diff the result in a pager                                                       |
