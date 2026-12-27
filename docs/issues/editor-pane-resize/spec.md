@@ -37,4 +37,4 @@ Prior art: the `reconcileEditorPane` suite in the editor pane tests (held pane, 
 
 ## Further Notes
 
-Contradicts ADR 0022's "it never splits, resizes or recreates again: a user who drags the pane to six rows keeps six rows" — worth reopening, since reload already resizes the pane and the terminal resize now follows the configured height too; a manual drag lasts until the next resize or reload. No new glossary term is needed: the change uses the existing **Editor pane** vocabulary and adds no concept.
+ADR 0022 now records the resize rule alongside the split: the configured height is re-applied by reload and by a terminal resize, a resize never splits, and a manual drag lasts until the next resize or reload. No new glossary term is needed: the change uses the existing **Editor pane** vocabulary and adds no concept.
