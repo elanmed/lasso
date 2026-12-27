@@ -5,11 +5,13 @@ import {
   initEditorPane,
   openEditorInPane,
   reconcileEditorPane,
+  resizeEditorPaneOnTerminalResize,
 } from "./editorPane.ts";
 import { actions, getState } from "./state.ts";
 import {
   mockStdoutWrites,
   mockTmuxCalls,
+  setHeldEditorPane,
   setInsideTmux,
   setupTestContext,
   testProcessEnv,
@@ -214,9 +216,7 @@ describe("reconcileEditorPane", () => {
   });
 
   it("resizes a held pane to the configured height", async () => {
-    setInsideTmux();
-    actions.config.setEditorPaneHeight(20);
-    actions.terminal.setEditorPaneId("%4");
+    setHeldEditorPane(20, "%4");
     const calls = mockTmuxCalls([{}]);
 
     await reconcileEditorPane();
@@ -231,9 +231,7 @@ describe("reconcileEditorPane", () => {
   });
 
   it("swallows a failing resize and keeps the pane id", async () => {
-    setInsideTmux();
-    actions.config.setEditorPaneHeight(20);
-    actions.terminal.setEditorPaneId("%4");
+    setHeldEditorPane(20, "%4");
     mockTmuxCalls([{ error: new Error("can't find pane") }]);
 
     await reconcileEditorPane();
@@ -384,6 +382,104 @@ describe("reconcileEditorPane", () => {
         editorPaneId: getState().terminal.editorPaneId,
       },
       { calls: [], writes: [], editorPaneId: null },
+    );
+  });
+});
+
+describe("resizeEditorPaneOnTerminalResize", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
+  it("resizes a held pane to the configured height on terminal resize", async () => {
+    setHeldEditorPane(20, "%4");
+    const calls = mockTmuxCalls([{}]);
+
+    await resizeEditorPaneOnTerminalResize();
+
+    assert.deepStrictEqual(
+      { calls, editorPaneId: getState().terminal.editorPaneId },
+      {
+        calls: [["resize-pane", "-t", "%4", "-y", "20"]],
+        editorPaneId: "%4",
+      },
+    );
+  });
+
+  it("issues no tmux call while an editor is open in the pane", async () => {
+    setHeldEditorPane(20, "%4");
+    actions.terminal.setIsEditorOpen(true);
+    const calls = mockTmuxCalls([]);
+
+    await resizeEditorPaneOnTerminalResize();
+
+    assert.deepStrictEqual(
+      { calls, editorPaneId: getState().terminal.editorPaneId },
+      { calls: [], editorPaneId: "%4" },
+    );
+  });
+
+  it("issues no tmux call when no pane is held", async () => {
+    setInsideTmux();
+    actions.config.setEditorPaneHeight(20);
+    const calls = mockTmuxCalls([]);
+
+    await resizeEditorPaneOnTerminalResize();
+
+    assert.deepStrictEqual(
+      { calls, editorPaneId: getState().terminal.editorPaneId },
+      { calls: [], editorPaneId: null },
+    );
+  });
+
+  it("issues no tmux call when the height is off", async () => {
+    setInsideTmux();
+    actions.terminal.setEditorPaneId("%4");
+    const calls = mockTmuxCalls([]);
+
+    await resizeEditorPaneOnTerminalResize();
+
+    assert.deepStrictEqual(
+      { calls, editorPaneId: getState().terminal.editorPaneId },
+      { calls: [], editorPaneId: "%4" },
+    );
+  });
+
+  it("issues no tmux call when headless", async () => {
+    setHeldEditorPane(20, "%4");
+    actions.terminal.setIsHeadless(true);
+    const calls = mockTmuxCalls([]);
+
+    await resizeEditorPaneOnTerminalResize();
+
+    assert.deepStrictEqual(
+      { calls, editorPaneId: getState().terminal.editorPaneId },
+      { calls: [], editorPaneId: "%4" },
+    );
+  });
+
+  it("swallows a failing resize, keeps the pane id and prints nothing", async () => {
+    setHeldEditorPane(20, "%4");
+    const getWrites = mockStdoutWrites();
+    const calls = mockTmuxCalls([{ error: new Error("can't resize") }]);
+
+    await resizeEditorPaneOnTerminalResize();
+
+    assert.deepStrictEqual(
+      {
+        calls,
+        writes: getWrites(),
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      {
+        calls: [["resize-pane", "-t", "%4", "-y", "20"]],
+        writes: [],
+        editorPaneId: "%4",
+      },
     );
   });
 });
@@ -553,6 +649,23 @@ describe("openEditorInPane", () => {
     );
   });
 
+  it("marks the editor open while it is open and clears the mark afterwards", async () => {
+    const flagsDuringCalls: boolean[] = [];
+    mockTmuxCalls([{}, {}, {}, {}, {}], () => {
+      flagsDuringCalls.push(getState().terminal.isEditorOpen);
+    });
+
+    await openEditorInPane("%4", "vi '/tmp/lasso-editor-abc.md'");
+
+    assert.deepStrictEqual(
+      { flagsDuringCalls, isEditorOpen: getState().terminal.isEditorOpen },
+      {
+        flagsDuringCalls: [true, true, true, true, true],
+        isEditorOpen: false,
+      },
+    );
+  });
+
   it("numbers the channel by tick", async () => {
     const calls = mockTmuxCalls([{}, {}, {}, {}, {}, {}, {}, {}, {}, {}]);
 
@@ -605,16 +718,22 @@ describe("openEditorInPane", () => {
       "vi '/tmp/lasso-editor-abc.md'",
     );
 
-    assert.strictEqual(result, "pane is dead");
-    assert.deepStrictEqual(calls, [
-      [
-        "respawn-pane",
-        "-k",
-        "-t",
-        "%4",
-        "trap 'tmux wait-for -S lasso-editor-4-1' HUP; vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
-      ],
-    ]);
+    assert.deepStrictEqual(
+      { result, calls, isEditorOpen: getState().terminal.isEditorOpen },
+      {
+        result: "pane is dead",
+        calls: [
+          [
+            "respawn-pane",
+            "-k",
+            "-t",
+            "%4",
+            "trap 'tmux wait-for -S lasso-editor-4-1' HUP; vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
+          ],
+        ],
+        isEditorOpen: false,
+      },
+    );
   });
 
   it("returns the failure message when the wait rejects", async () => {
@@ -629,18 +748,24 @@ describe("openEditorInPane", () => {
       "vi '/tmp/lasso-editor-abc.md'",
     );
 
-    assert.strictEqual(result, "no such channel");
-    assert.deepStrictEqual(calls, [
-      [
-        "respawn-pane",
-        "-k",
-        "-t",
-        "%4",
-        "trap 'tmux wait-for -S lasso-editor-4-1' HUP; vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
-      ],
-      ["select-pane", "-t", "%4"],
-      ["wait-for", "lasso-editor-4-1"],
-    ]);
+    assert.deepStrictEqual(
+      { result, calls, isEditorOpen: getState().terminal.isEditorOpen },
+      {
+        result: "no such channel",
+        calls: [
+          [
+            "respawn-pane",
+            "-k",
+            "-t",
+            "%4",
+            "trap 'tmux wait-for -S lasso-editor-4-1' HUP; vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
+          ],
+          ["select-pane", "-t", "%4"],
+          ["wait-for", "lasso-editor-4-1"],
+        ],
+        isEditorOpen: false,
+      },
+    );
   });
 
   it("returns the failure message when the placeholder cannot be restored", async () => {
@@ -651,25 +776,31 @@ describe("openEditorInPane", () => {
       "vi '/tmp/lasso-editor-abc.md'",
     );
 
-    assert.strictEqual(result, "no pane");
-    assert.deepStrictEqual(calls, [
-      [
-        "respawn-pane",
-        "-k",
-        "-t",
-        "%4",
-        "trap 'tmux wait-for -S lasso-editor-4-1' HUP; vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
-      ],
-      ["select-pane", "-t", "%4"],
-      ["wait-for", "lasso-editor-4-1"],
-      [
-        "respawn-pane",
-        "-k",
-        "-t",
-        "%4",
-        "trap '' INT QUIT; exec tail -f /dev/null",
-      ],
-    ]);
+    assert.deepStrictEqual(
+      { result, calls, isEditorOpen: getState().terminal.isEditorOpen },
+      {
+        result: "no pane",
+        calls: [
+          [
+            "respawn-pane",
+            "-k",
+            "-t",
+            "%4",
+            "trap 'tmux wait-for -S lasso-editor-4-1' HUP; vi '/tmp/lasso-editor-abc.md'; tmux wait-for -S lasso-editor-4-1; trap '' INT QUIT; exec tail -f /dev/null",
+          ],
+          ["select-pane", "-t", "%4"],
+          ["wait-for", "lasso-editor-4-1"],
+          [
+            "respawn-pane",
+            "-k",
+            "-t",
+            "%4",
+            "trap '' INT QUIT; exec tail -f /dev/null",
+          ],
+        ],
+        isEditorOpen: false,
+      },
+    );
   });
 
   it("swallows a failing select-pane while focus moves into the pane", async () => {

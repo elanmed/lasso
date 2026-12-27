@@ -97,6 +97,9 @@ export const processDeps = {
       process.stdout.write(out);
     },
     isTTY: () => process.stdout.isTTY,
+    on: (event: string, listener: () => void) => {
+      process.stdout.on(event, listener);
+    },
   },
   stderr: {
     write: (out: string) => {

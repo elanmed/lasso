@@ -9,6 +9,10 @@ async function runTmux(args: string[]) {
   return tryCatchAsync(execaDeps.execa("tmux", args));
 }
 
+async function resizePane(editorPaneId: string, height: number) {
+  await runTmux(["resize-pane", "-t", editorPaneId, "-y", String(height)]);
+}
+
 function getOwnPaneId() {
   const ownPaneId = processDeps.env.get("TMUX_PANE");
   if (ownPaneId === undefined || ownPaneId === "") return null;
@@ -87,7 +91,20 @@ export async function reconcileEditorPane() {
     return;
   }
 
-  await runTmux(["resize-pane", "-t", editorPaneId, "-y", String(height)]);
+  await resizePane(editorPaneId, height);
+}
+
+export async function resizeEditorPaneOnTerminalResize() {
+  if (getState().terminal.isHeadless) return;
+  if (getState().terminal.isEditorOpen) return;
+
+  const height = getState().config.editorPaneHeight;
+  if (height === null) return;
+
+  const editorPaneId = getState().terminal.editorPaneId;
+  if (editorPaneId === null) return;
+
+  await resizePane(editorPaneId, height);
 }
 
 export async function openEditorInPane(
@@ -97,21 +114,26 @@ export async function openEditorInPane(
   const tick = actions.terminal.incrementEditorPaneTick();
   const channel = getEditorChannel({ editorPaneId, tick });
 
-  const respawnResult = await runTmux([
-    "respawn-pane",
-    "-k",
-    "-t",
-    editorPaneId,
-    `trap 'tmux wait-for -S ${channel}' HUP; ${editCommand}; tmux wait-for -S ${channel}; ${editorPanePlaceholderCommand}`,
-  ]);
-  if (!respawnResult.ok) return getMessageFromError(respawnResult.error);
+  actions.terminal.setIsEditorOpen(true);
+  try {
+    const respawnResult = await runTmux([
+      "respawn-pane",
+      "-k",
+      "-t",
+      editorPaneId,
+      `trap 'tmux wait-for -S ${channel}' HUP; ${editCommand}; tmux wait-for -S ${channel}; ${editorPanePlaceholderCommand}`,
+    ]);
+    if (!respawnResult.ok) return getMessageFromError(respawnResult.error);
 
-  await runTmux(["select-pane", "-t", editorPaneId]);
+    await runTmux(["select-pane", "-t", editorPaneId]);
 
-  const waitResult = await runTmux(["wait-for", channel]);
-  if (!waitResult.ok) return getMessageFromError(waitResult.error);
+    const waitResult = await runTmux(["wait-for", channel]);
+    if (!waitResult.ok) return getMessageFromError(waitResult.error);
 
-  return await restoreEditorPane(editorPaneId);
+    return await restoreEditorPane(editorPaneId);
+  } finally {
+    actions.terminal.setIsEditorOpen(false);
+  }
 }
 
 async function restoreEditorPane(editorPaneId: string) {
@@ -126,7 +148,7 @@ async function restoreEditorPane(editorPaneId: string) {
 
   const height = getState().config.editorPaneHeight;
   if (height !== null) {
-    await runTmux(["resize-pane", "-t", editorPaneId, "-y", String(height)]);
+    await resizePane(editorPaneId, height);
   }
 
   const ownPaneId = getOwnPaneId();

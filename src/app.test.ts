@@ -10,6 +10,7 @@ import {
   cancelPendingQuestionForEditor,
   cancelPendingQuestionForMail,
   initSigInt,
+  initStdout,
   mutedStdout,
   newCommand,
   spawnAndReadEditorContent,
@@ -65,6 +66,7 @@ import {
   mockEditorSpawn,
   mockEditorInPane,
   mockTmuxCalls,
+  setHeldEditorPane,
   setInsideTmux,
   fakeExecaError,
   fakeExecaSubprocess,
@@ -73,7 +75,7 @@ import {
   setupKeypressTests,
   mockStdinPauseResume,
 } from "./test-helpers.ts";
-import { execaDeps, fsDeps } from "./deps.ts";
+import { execaDeps, fsDeps, processDeps } from "./deps.ts";
 
 function addSavedSessionRows(sessionId: string, startedAt: number) {
   insertSessionHistoryMessages({
@@ -88,6 +90,26 @@ function getTestRl() {
   const rl = getState().terminal.rl;
   assert(rl !== null);
   return rl;
+}
+
+function mockStdoutOn() {
+  let resizeListener: (() => void) | undefined;
+  const onEvents: string[] = [];
+  mock.method(
+    processDeps.stdout,
+    "on",
+    (event: string, listener: () => void) => {
+      onEvents.push(event);
+      if (event === "resize") resizeListener = listener;
+    },
+  );
+  return {
+    onEvents,
+    emitResize: () => {
+      assert(resizeListener !== undefined);
+      resizeListener();
+    },
+  };
 }
 
 function makeSlashCommand(name = "cwd") {
@@ -2520,6 +2542,39 @@ describe("input", () => {
         getWrites().map(String).join(""),
         "\x1b[1G\x1b[0J \x1b[1G",
       );
+    });
+  });
+
+  describe("initStdout", () => {
+    it("emits a muted resize and resizes the held editor pane on a terminal resize", async () => {
+      setHeldEditorPane(20, "%4");
+      const calls = mockTmuxCalls([{}]);
+      const { emitResize } = mockStdoutOn();
+      let mutedResizeCount = 0;
+      mutedStdout.once("resize", () => {
+        mutedResizeCount++;
+      });
+
+      initStdout();
+      emitResize();
+      await flushPromises();
+
+      assert.deepStrictEqual(
+        { calls, mutedResizeCount },
+        {
+          calls: [["resize-pane", "-t", "%4", "-y", "20"]],
+          mutedResizeCount: 1,
+        },
+      );
+    });
+
+    it("registers no resize listener when stdout is not a tty", () => {
+      mock.method(processDeps.stdout, "isTTY", () => false);
+      const { onEvents } = mockStdoutOn();
+
+      initStdout();
+
+      assert.deepStrictEqual(onEvents, []);
     });
   });
 

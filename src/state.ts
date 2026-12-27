@@ -135,6 +135,7 @@ interface TerminalState {
   editorInputValue: string | null;
   editorPaneId: string | null;
   editorPaneTick: number;
+  isEditorOpen: boolean;
 }
 
 interface ConversationState {
@@ -218,6 +219,7 @@ const createInitialState = (): State => ({
     editorInputValue: null,
     editorPaneId: null,
     editorPaneTick: 0,
+    isEditorOpen: false,
     isNonBlockingProcessOngoing: false,
     isExecutingUserInput: false,
     isHeadless: false,
@@ -441,6 +443,9 @@ export const actions = {
     incrementEditorPaneTick() {
       state.terminal.editorPaneTick++;
       return state.terminal.editorPaneTick;
+    },
+    setIsEditorOpen(isEditorOpen: boolean) {
+      state.terminal.isEditorOpen = isEditorOpen;
     },
     setEditorInputValue(value: string | null) {
       assertAtRuntime(value !== "");

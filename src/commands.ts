@@ -3,7 +3,7 @@ import { basename, extname, join } from "node:path";
 import readline from "node:readline/promises";
 import { once } from "node:events";
 import { emitKeypressEvents } from "node:readline";
-import { stdin, stdout } from "node:process";
+import { stdin } from "node:process";
 import { Writable } from "node:stream";
 import { type AssistantContent, type Tool } from "ai";
 import {
@@ -84,7 +84,10 @@ import {
   getAllPrettyConfig,
 } from "./config.ts";
 import { harnessTools } from "./tools.ts";
-import { openEditorInPane } from "./editorPane.ts";
+import {
+  openEditorInPane,
+  resizeEditorPaneOnTerminalResize,
+} from "./editorPane.ts";
 import {
   printLargeContextOverheadWarning,
   getApproxRequestInputTokens,
@@ -1988,9 +1991,10 @@ export function padScreenToBottom() {
 }
 
 export function initStdout() {
-  if (stdout.isTTY) {
-    stdout.on("resize", () => {
+  if (processDeps.stdout.isTTY()) {
+    processDeps.stdout.on("resize", () => {
       mutedStdout.emit("resize");
+      void resizeEditorPaneOnTerminalResize().catch(() => undefined);
     });
   }
 }

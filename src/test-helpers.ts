@@ -913,6 +913,12 @@ export function setInsideTmux() {
   testProcessEnv._set("TMUX_PANE", "%3");
 }
 
+export function setHeldEditorPane(height: number, editorPaneId: string) {
+  setInsideTmux();
+  actions.config.setEditorPaneHeight(height);
+  actions.terminal.setEditorPaneId(editorPaneId);
+}
+
 export function mockTmuxCalls(
   results: ({ stdout?: string } | { error: Error })[],
   onCall?: (args: string[]) => void,
