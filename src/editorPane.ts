@@ -13,6 +13,22 @@ async function resizePane(editorPaneId: string, height: number) {
   await runTmux(["resize-pane", "-t", editorPaneId, "-y", String(height)]);
 }
 
+async function getTmuxWindowHeight(paneId: string) {
+  const result = await runTmux([
+    "display-message",
+    "-p",
+    "-t",
+    paneId,
+    "#{window_height}",
+  ]);
+  if (!result.ok) return null;
+
+  const height = Number.parseInt(result.value.stdout.trim(), 10);
+  if (Number.isNaN(height)) return null;
+
+  return height;
+}
+
 function getOwnPaneId() {
   const ownPaneId = processDeps.env.get("TMUX_PANE");
   if (ownPaneId === undefined || ownPaneId === "") return null;
@@ -96,13 +112,22 @@ export async function reconcileEditorPane() {
 
 export async function resizeEditorPaneOnTerminalResize() {
   if (getState().terminal.isHeadless) return;
-  if (getState().terminal.isEditorOpen) return;
 
   const height = getState().config.editorPaneHeight;
   if (height === null) return;
 
   const editorPaneId = getState().terminal.editorPaneId;
   if (editorPaneId === null) return;
+
+  const tmuxWindowHeight = await getTmuxWindowHeight(editorPaneId);
+  if (tmuxWindowHeight !== null) {
+    const didWindowResize =
+      tmuxWindowHeight !== getState().terminal.tmuxWindowHeight;
+    actions.terminal.setTmuxWindowHeight(tmuxWindowHeight);
+    if (!didWindowResize) return;
+  }
+
+  if (getState().terminal.isEditorOpen) return;
 
   await resizePane(editorPaneId, height);
 }

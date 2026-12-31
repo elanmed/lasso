@@ -387,6 +387,14 @@ describe("reconcileEditorPane", () => {
 });
 
 describe("resizeEditorPaneOnTerminalResize", () => {
+  const windowHeightCall = (paneId: string) => [
+    "display-message",
+    "-p",
+    "-t",
+    paneId,
+    "#{window_height}",
+  ];
+
   beforeEach(() => {
     setupTestContext();
   });
@@ -395,37 +403,86 @@ describe("resizeEditorPaneOnTerminalResize", () => {
     mock.restoreAll();
   });
 
-  it("resizes a held pane to the configured height on terminal resize", async () => {
-    setHeldEditorPane(20, "%4");
-    const calls = mockTmuxCalls([{}]);
+  it("resizes a held pane to the configured height on a window resize", async () => {
+    setHeldEditorPane(4, "%4");
+    const calls = mockTmuxCalls([{ stdout: "40\\n" }, {}]);
 
     await resizeEditorPaneOnTerminalResize();
 
     assert.deepStrictEqual(
-      { calls, editorPaneId: getState().terminal.editorPaneId },
       {
-        calls: [["resize-pane", "-t", "%4", "-y", "20"]],
+        calls,
+        tmuxWindowHeight: getState().terminal.tmuxWindowHeight,
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      {
+        calls: [windowHeightCall("%4"), ["resize-pane", "-t", "%4", "-y", "4"]],
+        tmuxWindowHeight: 40,
         editorPaneId: "%4",
       },
     );
   });
 
-  it("issues no tmux call while an editor is open in the pane", async () => {
-    setHeldEditorPane(20, "%4");
+  it("issues no resize-pane when the window kept its height", async () => {
+    setHeldEditorPane(4, "%4");
+    mockTmuxCalls([{ stdout: "40\\n" }, {}, { stdout: "40\\n" }]);
+
+    await resizeEditorPaneOnTerminalResize();
+    const calls = mockTmuxCalls([{ stdout: "40\\n" }]);
+    await resizeEditorPaneOnTerminalResize();
+
+    assert.deepStrictEqual(
+      { calls, tmuxWindowHeight: getState().terminal.tmuxWindowHeight },
+      { calls: [windowHeightCall("%4")], tmuxWindowHeight: 40 },
+    );
+  });
+
+  it("resizes again when the window height changes again", async () => {
+    setHeldEditorPane(4, "%4");
+    mockTmuxCalls([{ stdout: "40\\n" }, {}]);
+    await resizeEditorPaneOnTerminalResize();
+
+    const calls = mockTmuxCalls([{ stdout: "50\\n" }, {}]);
+    await resizeEditorPaneOnTerminalResize();
+
+    assert.deepStrictEqual(
+      {
+        calls,
+        tmuxWindowHeight: getState().terminal.tmuxWindowHeight,
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      {
+        calls: [windowHeightCall("%4"), ["resize-pane", "-t", "%4", "-y", "4"]],
+        tmuxWindowHeight: 50,
+        editorPaneId: "%4",
+      },
+    );
+  });
+
+  it("issues no resize-pane while an editor is open in the pane", async () => {
+    setHeldEditorPane(4, "%4");
     actions.terminal.setIsEditorOpen(true);
-    const calls = mockTmuxCalls([]);
+    const calls = mockTmuxCalls([{ stdout: "40\\n" }]);
 
     await resizeEditorPaneOnTerminalResize();
 
     assert.deepStrictEqual(
-      { calls, editorPaneId: getState().terminal.editorPaneId },
-      { calls: [], editorPaneId: "%4" },
+      {
+        calls,
+        tmuxWindowHeight: getState().terminal.tmuxWindowHeight,
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      {
+        calls: [windowHeightCall("%4")],
+        tmuxWindowHeight: 40,
+        editorPaneId: "%4",
+      },
     );
   });
 
   it("issues no tmux call when no pane is held", async () => {
     setInsideTmux();
-    actions.config.setEditorPaneHeight(20);
+    actions.config.setEditorPaneHeight(4);
     const calls = mockTmuxCalls([]);
 
     await resizeEditorPaneOnTerminalResize();
@@ -450,7 +507,7 @@ describe("resizeEditorPaneOnTerminalResize", () => {
   });
 
   it("issues no tmux call when headless", async () => {
-    setHeldEditorPane(20, "%4");
+    setHeldEditorPane(4, "%4");
     actions.terminal.setIsHeadless(true);
     const calls = mockTmuxCalls([]);
 
@@ -462,10 +519,33 @@ describe("resizeEditorPaneOnTerminalResize", () => {
     );
   });
 
+  it("resizes when the window height cannot be read", async () => {
+    setHeldEditorPane(4, "%4");
+    const calls = mockTmuxCalls([{ error: new Error("no server") }, {}]);
+
+    await resizeEditorPaneOnTerminalResize();
+
+    assert.deepStrictEqual(
+      {
+        calls,
+        tmuxWindowHeight: getState().terminal.tmuxWindowHeight,
+        editorPaneId: getState().terminal.editorPaneId,
+      },
+      {
+        calls: [windowHeightCall("%4"), ["resize-pane", "-t", "%4", "-y", "4"]],
+        tmuxWindowHeight: null,
+        editorPaneId: "%4",
+      },
+    );
+  });
+
   it("swallows a failing resize, keeps the pane id and prints nothing", async () => {
-    setHeldEditorPane(20, "%4");
+    setHeldEditorPane(4, "%4");
     const getWrites = mockStdoutWrites();
-    const calls = mockTmuxCalls([{ error: new Error("can't resize") }]);
+    const calls = mockTmuxCalls([
+      { stdout: "40\\n" },
+      { error: new Error("can't resize") },
+    ]);
 
     await resizeEditorPaneOnTerminalResize();
 
@@ -476,7 +556,7 @@ describe("resizeEditorPaneOnTerminalResize", () => {
         editorPaneId: getState().terminal.editorPaneId,
       },
       {
-        calls: [["resize-pane", "-t", "%4", "-y", "20"]],
+        calls: [windowHeightCall("%4"), ["resize-pane", "-t", "%4", "-y", "4"]],
         writes: [],
         editorPaneId: "%4",
       },

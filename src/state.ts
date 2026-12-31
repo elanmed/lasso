@@ -136,6 +136,7 @@ interface TerminalState {
   editorPaneId: string | null;
   editorPaneTick: number;
   isEditorOpen: boolean;
+  tmuxWindowHeight: number | null;
 }
 
 interface ConversationState {
@@ -220,6 +221,7 @@ const createInitialState = (): State => ({
     editorPaneId: null,
     editorPaneTick: 0,
     isEditorOpen: false,
+    tmuxWindowHeight: null,
     isNonBlockingProcessOngoing: false,
     isExecutingUserInput: false,
     isHeadless: false,
@@ -446,6 +448,9 @@ export const actions = {
     },
     setIsEditorOpen(isEditorOpen: boolean) {
       state.terminal.isEditorOpen = isEditorOpen;
+    },
+    setTmuxWindowHeight(tmuxWindowHeight: number | null) {
+      state.terminal.tmuxWindowHeight = tmuxWindowHeight;
     },
     setEditorInputValue(value: string | null) {
       assertAtRuntime(value !== "");

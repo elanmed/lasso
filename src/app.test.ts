@@ -2548,7 +2548,7 @@ describe("input", () => {
   describe("initStdout", () => {
     it("emits a muted resize and resizes the held editor pane on a terminal resize", async () => {
       setHeldEditorPane(20, "%4");
-      const calls = mockTmuxCalls([{}]);
+      const calls = mockTmuxCalls([{ stdout: "40\n" }, {}]);
       const { emitResize } = mockStdoutOn();
       let mutedResizeCount = 0;
       mutedStdout.once("resize", () => {
@@ -2562,7 +2562,10 @@ describe("input", () => {
       assert.deepStrictEqual(
         { calls, mutedResizeCount },
         {
-          calls: [["resize-pane", "-t", "%4", "-y", "20"]],
+          calls: [
+            ["display-message", "-p", "-t", "%4", "#{window_height}"],
+            ["resize-pane", "-t", "%4", "-y", "20"],
+          ],
           mutedResizeCount: 1,
         },
       );
