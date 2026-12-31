@@ -66,6 +66,10 @@ _Avoid_: Editor window, split, popup
 The number an **Editor** open is given, counting from one within a run, so each open waits on its own editor rather than on one that has already been and gone.
 _Avoid_: Generation, version, attempt
 
+**Terminal handoff**:
+The window in which lasso lends the terminal to the user's own program — the **Editor**, a pager, a shell command or a **Transcription** recording — so that the program's own input and output are the user's: keys typed during it are dropped, the loading state is stopped, and output lasso would print is held until it ends. The stdin gate stays shut one tick past the handoff's end, so keys typed while stdin was paused are dropped rather than read.
+_Avoid_: Non-blocking process, takeover, external command
+
 **Reload**:
 Re-reading configuration and **Context** into the running process without replacing the **Session**.
 _Avoid_: Restart, refresh
