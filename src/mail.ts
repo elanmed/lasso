@@ -83,11 +83,11 @@ function describeExit({
 }
 
 export function formatProcessExitBody(ended: EndedProcess) {
-  return `${bold(`Process ${String(ended.pid)}`)} "${ended.command}" ${describeExit(ended)}.`;
+  return `Process ${bold(String(ended.pid))} "${ended.command}" ${describeExit(ended)}.`;
 }
 
 export function formatSubagentExitBody(sessionId: string, ended: EndedProcess) {
-  const head = `Subagent ${sessionId} (pid ${String(ended.pid)})`;
+  const head = `Subagent ${bold(sessionId)} (pid ${String(ended.pid)})`;
   if (ended.exitCode === SUBAGENT_IDLE_EXIT_CODE) {
     return `${head} closed after 10 idle minutes with no mail.`;
   }

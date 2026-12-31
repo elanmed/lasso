@@ -11,6 +11,8 @@ import { listNewMail } from "./storage.ts";
 import { stopAllProcesses } from "./supervisor.ts";
 import {
   addSessionRow,
+  BOLD,
+  BOLD_RESET,
   mockBackgroundSpawn,
   mockSessionId,
   mockShortId,
@@ -243,7 +245,7 @@ describe("subagents", () => {
           id: 1,
           senderSessionId: "test-uuid",
           recipients: ["test-uuid"],
-          body: "Subagent test-uuid (pid 4242) exited with code 1.",
+          body: `Subagent ${BOLD}test-uuid${BOLD_RESET} (pid 4242) exited with code 1.`,
           createdAt: 0,
         },
       ]);

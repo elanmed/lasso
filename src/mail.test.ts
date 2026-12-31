@@ -188,7 +188,7 @@ describe("readSessionMail", () => {
         id: 1,
         direction: "sent",
         recipients: ["test-uuid"],
-        body: `${BOLD}Process 12345${BOLD_RESET} "pnpm test" exited with code 0.`,
+        body: `Process ${BOLD}12345${BOLD_RESET} "pnpm test" exited with code 0.`,
         createdAt: 1_000,
         delivered: false,
       },
@@ -274,7 +274,7 @@ describe("formatProcessExitBody", () => {
         stdout: "1 failing",
         stderr: "",
       }),
-      `${BOLD}Process 12345${BOLD_RESET} "pnpm test" exited with code 1.`,
+      `Process ${BOLD}12345${BOLD_RESET} "pnpm test" exited with code 1.`,
     );
   });
 
@@ -289,12 +289,20 @@ describe("formatProcessExitBody", () => {
         stdout: "",
         stderr: "",
       }),
-      `${BOLD}Process 12345${BOLD_RESET} "pnpm test" was killed by signal SIGKILL.`,
+      `Process ${BOLD}12345${BOLD_RESET} "pnpm test" was killed by signal SIGKILL.`,
     );
   });
 });
 
 describe("formatSubagentExitBody", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  afterEach(() => {
+    mock.restoreAll();
+  });
+
   it("names the idle close when the child waited ten idle minutes", () => {
     assert.strictEqual(
       formatSubagentExitBody("ab12cd", {
@@ -306,7 +314,7 @@ describe("formatSubagentExitBody", () => {
         stdout: "",
         stderr: "",
       }),
-      "Subagent ab12cd (pid 12345) closed after 10 idle minutes with no mail.",
+      `Subagent ${BOLD}ab12cd${BOLD_RESET} (pid 12345) closed after 10 idle minutes with no mail.`,
     );
   });
 
@@ -321,7 +329,7 @@ describe("formatSubagentExitBody", () => {
         stdout: "",
         stderr: "",
       }),
-      "Subagent ab12cd (pid 12345) exited with code 0.",
+      `Subagent ${BOLD}ab12cd${BOLD_RESET} (pid 12345) exited with code 0.`,
     );
   });
 
@@ -336,7 +344,7 @@ describe("formatSubagentExitBody", () => {
         stdout: "",
         stderr: "",
       }),
-      "Subagent ab12cd (pid 12345) exited with code 1.",
+      `Subagent ${BOLD}ab12cd${BOLD_RESET} (pid 12345) exited with code 1.`,
     );
   });
 
@@ -351,7 +359,7 @@ describe("formatSubagentExitBody", () => {
         stdout: "",
         stderr: "",
       }),
-      "Subagent ab12cd (pid 12345) was killed by signal SIGKILL.",
+      `Subagent ${BOLD}ab12cd${BOLD_RESET} (pid 12345) was killed by signal SIGKILL.`,
     );
   });
 });
