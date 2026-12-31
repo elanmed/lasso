@@ -12,7 +12,6 @@ import {
   bashToolInputSchema,
   executeBashTool,
   getBaseAgentTools,
-  getDeclaredFilePaths,
   isBuiltinToolName,
   executeMcpListResourcesTool,
   executeMcpReadResourceTool,
@@ -1533,59 +1532,6 @@ three`,
           '[{"pid":4242,"command":"npm run dev","kind":"command","startedAt":0,"isRunning":true,"exitCode":null}]',
         isError: false,
       });
-    });
-  });
-
-  describe("getDeclaredFilePaths", () => {
-    it("reads the paths of a writing bash call", () => {
-      assert.deepStrictEqual(
-        getDeclaredFilePaths({
-          toolCallId: "call-1",
-          toolName: "bash",
-          input: {
-            fileSystemAccessType: "create-update-delete",
-            filePaths: ["a.ts", "b.ts"],
-            command: "write",
-          },
-        }),
-        ["a.ts", "b.ts"],
-      );
-    });
-
-    it("returns nothing for a read-only bash call", () => {
-      assert.deepStrictEqual(
-        getDeclaredFilePaths({
-          toolCallId: "call-1",
-          toolName: "bash",
-          input: { fileSystemAccessType: "read", command: "ls" },
-        }),
-        [],
-      );
-    });
-
-    it("returns nothing for another tool", () => {
-      assert.deepStrictEqual(
-        getDeclaredFilePaths({
-          toolCallId: "call-1",
-          toolName: "read_image",
-          input: { filePath: "a.png" },
-        }),
-        [],
-      );
-    });
-
-    it("returns nothing for input the schema rejects", () => {
-      assert.deepStrictEqual(
-        getDeclaredFilePaths({
-          toolCallId: "call-1",
-          toolName: "bash",
-          input: {
-            fileSystemAccessType: "create-update-delete",
-            command: "write",
-          },
-        }),
-        [],
-      );
     });
   });
 

@@ -94,12 +94,6 @@ export function formatSubagentExitBody(sessionId: string, ended: EndedProcess) {
   return `${head} ${describeExit(ended)}.`;
 }
 
-export function reportChangedFiles(filePaths: string[]) {
-  if (filePaths.length === 0) return false;
-
-  return reportToParent(`Changed ${filePaths.join(", ")}.`);
-}
-
 export function reportFinished(text: string) {
   return reportToParent(text === "" ? "Finished." : `Finished: ${text}`);
 }

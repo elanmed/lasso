@@ -33,7 +33,7 @@ describe("prompts", () => {
       "- Mail arrives automatically as a user message before the next step of your turn. Never poll for mail with the `bash` tool.",
       "",
       "- The `run_in_background` tool sends Mail automatically when it exits.",
-      "- The `launch_subagent` tool sends Mail automatically after each step that changes files and when it finishes or fails.",
+      "- The `launch_subagent` tool sends Mail automatically when it finishes or fails.",
       "- Never ask a subagent to send Mail that its harness will send automatically. Instead, Mail a subagent to steer it: a new instruction, a correction, or an answer it is waiting on.",
       "- Never poll for the subagent or background process to finish e.g. sleeping with the `bash` tool. Instead, end your turn and wait to receive Mail notifying you that background process or subagent finished. This keeps the main conversation interactive.",
       "- When you receive Mail that a non-blocking process exits, use the `read_process_output` tool to view its output. When a subagent finishes, it will automatically include its final message in the Mail.",
@@ -246,7 +246,7 @@ describe("getSubagentPrompt", () => {
       "- Mail is a message one session sends another. Mail is addressed by session id and sent with the `send_mail` tool.",
       "- Mail arrives automatically as a user message before the next step of your turn. Never poll for mail with the `bash` tool.",
       "- Your parent session id is parent-session: it is also in `LASSO_PARENT_SESSION_ID` and in the row the `list_sessions` tool shows as your parent.",
-      "- Your harness mails your parent after each step that changes files, and when you finish or fail.",
+      "- Your harness mails your parent when you finish or fail.",
       "- Never send Mail to the parent that your harness will send automatically. Instead, Mail your parent to ask a question you cannot answer yourself, or to say you are blocked.",
     ]);
     assert.deepStrictEqual(lines.slice(-2), ["", "port the parser"]);

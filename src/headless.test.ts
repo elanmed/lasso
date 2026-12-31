@@ -180,7 +180,7 @@ describe("runHeadlessAndExit", () => {
     assert.deepStrictEqual(calls, []);
   });
 
-  it("reports its changes and its finish to the parent", async () => {
+  it("reports only its finish when a step changed files", async () => {
     setupReportingChildRun();
     mock.method(
       aiDeps,
@@ -203,7 +203,6 @@ describe("runHeadlessAndExit", () => {
     );
 
     assert.deepStrictEqual(getParentMailBodies("parent-session"), [
-      "Changed /test/a.txt.",
       "Finished: the answer",
     ]);
   });

@@ -118,18 +118,6 @@ export const bashToolInputSchema = z
     },
   );
 
-export function getDeclaredFilePaths(toolCall: ToolCall) {
-  if (toolCall.toolName !== "bash") return [];
-
-  const parsedInput = bashToolInputSchema.safeParse(toolCall.input);
-  if (!parsedInput.success) return [];
-  if (parsedInput.data.fileSystemAccessType !== "create-update-delete") {
-    return [];
-  }
-
-  return parsedInput.data.filePaths;
-}
-
 export async function executeBashTool(
   { command: bashCommand }: BashToolInput,
   signal?: AbortSignal,

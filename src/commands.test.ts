@@ -2362,9 +2362,9 @@ second
       assert.deepStrictEqual(getState().conversation.summaries, []);
       assert.deepStrictEqual(getState().conversation.messages, []);
       assert.deepStrictEqual(getState().usage.requestInputTokens, {
-        value: 7090,
+        value: 7077,
         stale: true,
-        charLength: 21273,
+        charLength: 21234,
       });
       assert.deepStrictEqual(getState().usage.modelUsageForSession, {});
       assert.deepStrictEqual(getWrites(), [
@@ -2442,13 +2442,13 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 7,097 (5.55% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,084 (5.54% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
   - AGENTS.md (cwd): 3
 - Harness and MCP tools: 5,651
   - Harness: 5,651
-- Base system prompt: 1,431
+- Base system prompt: 1,418
 - Skill descriptions: 1
   - Skills (local): 1
 `,
@@ -2465,12 +2465,12 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 1,497 (1.172% of context window)${RESET}\n`,
+        `${BLUE}Token count: 1,496 (1.172% of context window)${RESET}\n`,
         `- Chat messages: 2
 - Context files: 0
-- Harness and MCP tools: 1,193
-  - Harness: 1,193
-- Base system prompt: 302
+- Harness and MCP tools: 1,195
+  - Harness: 1,195
+- Base system prompt: 299
 - Skill descriptions: 0
 `,
         "\n",
@@ -2494,7 +2494,7 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 7,100 (5.55% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,087 (5.54% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 6
   - AGENTS.md (cwd): 2
@@ -2502,7 +2502,7 @@ second
   - Context globs: 3
 - Harness and MCP tools: 5,651
   - Harness: 5,651
-- Base system prompt: 1,431
+- Base system prompt: 1,418
 - Skill descriptions: 1
   - Skills (local): 1
 `,
@@ -2515,13 +2515,13 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 7,100 (5.55% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,087 (5.54% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
   - AGENTS.md (cwd): 3
 - Harness and MCP tools: 5,651
   - Harness: 5,651
-- Base system prompt: 1,431
+- Base system prompt: 1,418
 - Skill descriptions: 4
   - Skills (local): 1
   - Skills (global): 2
@@ -2536,7 +2536,7 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 7,115 (5.566% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,102 (5.555% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
   - AGENTS.md (cwd): 3
@@ -2544,7 +2544,7 @@ second
   - Harness: 5,651
   - MCP second: 11
   - MCP first: 10
-- Base system prompt: 1,428
+- Base system prompt: 1,415
 - Skill descriptions: 1
   - Skills (local): 1
 `,
@@ -2557,13 +2557,13 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 7,097 (5.55% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,084 (5.54% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
   - AGENTS.md (cwd): 3
 - Harness and MCP tools: 5,651
   - Harness: 5,651
-- Base system prompt: 1,431
+- Base system prompt: 1,418
 - Skill descriptions: 1
   - Skills (local): 1
 `,
@@ -2576,13 +2576,13 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 2,369 (1.855% of context window)${RESET}\n`,
+        `${BLUE}Token count: 2,356 (1.845% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
   - AGENTS.md (cwd): 3
 - Harness and MCP tools: 923
   - Harness: 923
-- Base system prompt: 1,431
+- Base system prompt: 1,418
 - Skill descriptions: 1
   - Skills (local): 1
 `,
@@ -2596,13 +2596,13 @@ second
       printTokens();
       assert.deepStrictEqual(getWrites(), [
         "\n",
-        `${BLUE}Token count: 7,097 (71.04% of context window)${RESET}\n`,
+        `${BLUE}Token count: 7,084 (70.91% of context window)${RESET}\n`,
         `- Chat messages: 11
 - Context files: 3
   - AGENTS.md (cwd): 3
 - Harness and MCP tools: 5,651
   - Harness: 5,651
-- Base system prompt: 1,431
+- Base system prompt: 1,418
 - Skill descriptions: 1
   - Skills (local): 1
 `,
@@ -6778,12 +6778,12 @@ reasoning: high`,
         assert.strictEqual(result, null);
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 7,082 (70.89% of context window)${RESET}\n`,
+          `${BLUE}Token count: 7,069 (70.76% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 0
 - Harness and MCP tools: 5,651
   - Harness: 5,651
-- Base system prompt: 1,431
+- Base system prompt: 1,418
 - Skill descriptions: 0
 `,
           "\n",
@@ -7024,13 +7024,13 @@ description: Kept
         printTokens();
         assert.deepStrictEqual(getWrites(), [
           "\n",
-          `${BLUE}Token count: 7,088 (7.119% of context window)${RESET}\n`,
+          `${BLUE}Token count: 7,075 (7.106% of context window)${RESET}\n`,
           `- Chat messages: 0
 - Context files: 4
   - Context globs: 4
 - Harness and MCP tools: 5,651
   - Harness: 5,651
-- Base system prompt: 1,433
+- Base system prompt: 1,420
 - Skill descriptions: 0
 `,
           "\n",
@@ -7127,7 +7127,7 @@ description: Kept
         );
         assert(noDiffIndex !== -1);
         const warningWrite = writes[noDiffIndex + 1];
-        assert.strictEqual(warningWrite, getContextOverheadWarning("77.12%"));
+        assert.strictEqual(warningWrite, getContextOverheadWarning("77.11%"));
       });
 
       it("warns when a reloaded config leaves little room for input overhead", async () => {
@@ -7181,7 +7181,7 @@ commands diff
 `,
         );
         assert.notStrictEqual(
-          getWrites().indexOf(getContextOverheadWarning("77.12%")),
+          getWrites().indexOf(getContextOverheadWarning("77.11%")),
           -1,
         );
       });

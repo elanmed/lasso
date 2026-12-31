@@ -578,7 +578,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 49,
           stale: false,
-          charLength: 21386,
+          charLength: 21347,
         });
       });
 
@@ -644,7 +644,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 21378,
+          charLength: 21339,
         });
       });
 
@@ -679,7 +679,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 55,
           stale: false,
-          charLength: 21380,
+          charLength: 21341,
         });
       });
 
@@ -704,7 +704,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 17,
           stale: false,
-          charLength: 21343,
+          charLength: 21304,
         });
       });
 
@@ -728,7 +728,7 @@ describe("turn", () => {
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 54,
           stale: false,
-          charLength: 21343,
+          charLength: 21304,
         });
       });
     });
@@ -1001,24 +1001,14 @@ describe("turn", () => {
         mock.method(Date, "now", () => 1_000);
       });
 
-      it("reports the files a step changed, once per step", async () => {
+      it("reports only the finish when a step changed files", async () => {
         mockExecaCalls([{ stdout: "delta 0.18.2" }, { stdout: "" }]);
         mock.method(
           aiDeps,
           "generateText",
           async (options: Record<string, unknown>) => {
-            const onChange = getToolExecutionEndCallback(options);
-            await onChange({
-              toolCall: makeBashWriteCall([
-                "/test/a.txt",
-                "/test/b.txt",
-                "/test/c.txt",
-                "/test/d.txt",
-              ]),
-              toolOutput: { type: "tool-result" },
-            });
-            await onChange({
-              toolCall: makeBashWriteCall(["/test/d.txt"]),
+            await getToolExecutionEndCallback(options)({
+              toolCall: makeBashWriteCall(["/test/a.txt"]),
               toolOutput: { type: "tool-result" },
             });
             return completeGenerateTextStep(
@@ -1029,57 +1019,6 @@ describe("turn", () => {
         );
 
         await runTurn("edit files");
-
-        assert.deepStrictEqual(getParentMailBodies("parent-session"), [
-          "Changed /test/a.txt, /test/b.txt, /test/c.txt, /test/d.txt.",
-          "Finished: response text",
-        ]);
-      });
-
-      it("reports the files of a failed tool call", async () => {
-        mock.method(
-          aiDeps,
-          "generateText",
-          async (options: Record<string, unknown>) => {
-            const onChange = getToolExecutionEndCallback(options);
-            await onChange({
-              toolCall: makeBashWriteCall(["/test/a.txt"]),
-              toolOutput: { type: "tool-error" },
-            });
-            return completeGenerateTextStep(options, makeGenerateTextResult());
-          },
-        );
-
-        await runTurn("edit file");
-
-        assert.deepStrictEqual(getParentMailBodies("parent-session"), [
-          "Changed /test/a.txt.",
-          "Finished: response text",
-        ]);
-      });
-
-      it("reports nothing for a step that changed no files", async () => {
-        mock.method(
-          aiDeps,
-          "generateText",
-          async (options: Record<string, unknown>) => {
-            const onChange = getToolExecutionEndCallback(options);
-            await onChange({
-              toolCall: {
-                toolName: "bash",
-                toolCallId: "call-1",
-                input: {
-                  fileSystemAccessType: "read",
-                  command: "ls",
-                },
-              },
-              toolOutput: { type: "tool-result" },
-            });
-            return completeGenerateTextStep(options, makeGenerateTextResult());
-          },
-        );
-
-        await runTurn("list files");
 
         assert.deepStrictEqual(getParentMailBodies("parent-session"), [
           "Finished: response text",
@@ -1103,16 +1042,11 @@ describe("turn", () => {
         mock.method(
           aiDeps,
           "generateText",
-          async (options: Record<string, unknown>) => {
-            await getToolExecutionEndCallback(options)({
-              toolCall: makeBashWriteCall(["/test/a.txt"]),
-              toolOutput: { type: "tool-result" },
-            });
-            return completeGenerateTextStep(
+          async (options: Record<string, unknown>) =>
+            completeGenerateTextStep(
               options,
               makeGenerateTextResult({ text: "response text" }),
-            );
-          },
+            ),
         );
 
         assert.strictEqual(await runTurn("hello"), "response text");
