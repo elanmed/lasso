@@ -103,6 +103,10 @@ Focused agent guidance the agent can load when relevant. Some directory-scoped *
 **Tool**:
 A capability the model can invoke during a response to perform an action or retrieve information.
 
+**Spill**:
+The full text of a **Tool** result too large for the **Conversation**, written to a file under the harness's state directory so that only a bounded window of it and a pointer line naming its path enter the **Conversation**. A spilled file is deleted a day after it was written.
+_Avoid_: Dump, overflow file, log file
+
 **Background process**:
 A command a **Tool** starts that outlives the turn, identified by its `pid`; the harness keeps its most recent output, reports whether it is still running, sends the **Session** that started it a **Mail** letter when it ends on its own, and kills it when that **Session** ends, whether the process exits or switches to another **Session**.
 _Avoid_: Job, task, session
