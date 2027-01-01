@@ -1305,56 +1305,54 @@ describe("startup editor", () => {
     setupTestContext();
   });
 
-  it("clears typed readline input after saving editor content", async () => {
+  it("clears typed readline input after saving editor content", async (t) => {
     const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
     actions.terminal.setIsInitializing(true);
     const harness = setupKeypressTests();
+    t.after(() => {
+      harness.cleanup();
+    });
     actions.abortControllers.setQuestion(null);
 
-    try {
-      mockEditorSpawn(() => {
-        testFs.writeFile("/tmp/lasso-test-uuid.txt", "saved draft");
-      });
+    mockEditorSpawn(() => {
+      testFs.writeFile("/tmp/lasso-test-uuid.txt", "saved draft");
+    });
 
-      harness.emitKey({ name: "h", ctrl: false });
-      await harness.flush();
+    harness.emitKey({ name: "h", ctrl: false });
+    await harness.flush();
 
-      assert.deepStrictEqual(
-        {
-          editorInputValue: getState().terminal.editorInputValue,
-          readlineWrites: harness.writes,
-          stdout: getWrites().map(String),
-        },
-        {
-          editorInputValue: "saved draft",
-          readlineWrites: [{ chunk: null, key: { ctrl: true, name: "u" } }],
-          stdout: ["\r| Initializing… (type to queue a message)"],
-        },
-      );
-    } finally {
-      harness.cleanup();
-    }
+    assert.deepStrictEqual(
+      {
+        editorInputValue: getState().terminal.editorInputValue,
+        readlineWrites: harness.writes,
+        stdout: getWrites().map(String),
+      },
+      {
+        editorInputValue: "saved draft",
+        readlineWrites: [{ chunk: null, key: { ctrl: true, name: "u" } }],
+        stdout: ["\r| Initializing… (type to queue a message)"],
+      },
+    );
   });
 
-  it("drops a char typed while the editor is open", async () => {
+  it("drops a char typed while the editor is open", async (t) => {
     actions.terminal.setIsInitializing(true);
     actions.abortControllers.setQuestion(null);
     const harness = setupKeypressTests();
+    t.after(() => {
+      harness.cleanup();
+    });
     const typeChar = mockTtyInput();
     const { spawned } = mockEditorSpawn(() => {
       testFs.writeFile("/tmp/lasso-test-uuid.txt", "saved draft");
     });
 
-    try {
-      typeChar("a");
-      typeChar("b");
-      await harness.flush();
-      await harness.flush();
+    typeChar("a");
+    typeChar("b");
+    await harness.flush();
+    await harness.flush();
 
-      assert.deepStrictEqual(spawned, ["vi '/tmp/lasso-test-uuid.txt'"]);
-    } finally {
-      harness.cleanup();
-    }
+    assert.deepStrictEqual(spawned, ["vi '/tmp/lasso-test-uuid.txt'"]);
   });
 });
 

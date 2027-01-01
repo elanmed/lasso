@@ -2879,35 +2879,34 @@ describe("input", () => {
         );
       });
 
-      it("consumes an editor draft typed during API loading on the next input", async () => {
+      it("consumes an editor draft typed during API loading on the next input", async (t) => {
         const harness = setupKeypressTests();
-        try {
-          actions.abortControllers.setQuestion(null);
-          actions.abortControllers.setApiStream(new AbortController());
-          Object.defineProperty(harness.rl, "line", { value: "t" });
-          mockEditorSpawn(() => {
-            testFs.writeFile("/tmp/lasso-test-uuid.txt", "saved draft");
-          });
-
-          harness.emitKey({ name: "t" });
-          await harness.flush();
-          actions.abortControllers.setApiStream(null);
-
-          const result = await resolveNextInput({ isFirstInput: false });
-
-          assert.deepStrictEqual(
-            {
-              result,
-              editorInputValue: getState().terminal.editorInputValue,
-            },
-            {
-              result: { type: "input", value: "saved draft" },
-              editorInputValue: null,
-            },
-          );
-        } finally {
+        t.after(() => {
           harness.cleanup();
-        }
+        });
+        actions.abortControllers.setQuestion(null);
+        actions.abortControllers.setApiStream(new AbortController());
+        Object.defineProperty(harness.rl, "line", { value: "t" });
+        mockEditorSpawn(() => {
+          testFs.writeFile("/tmp/lasso-test-uuid.txt", "saved draft");
+        });
+
+        harness.emitKey({ name: "t" });
+        await harness.flush();
+        actions.abortControllers.setApiStream(null);
+
+        const result = await resolveNextInput({ isFirstInput: false });
+
+        assert.deepStrictEqual(
+          {
+            result,
+            editorInputValue: getState().terminal.editorInputValue,
+          },
+          {
+            result: { type: "input", value: "saved draft" },
+            editorInputValue: null,
+          },
+        );
       });
 
       it("returns editor input value when set and clears it", async () => {

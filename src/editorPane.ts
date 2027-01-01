@@ -139,26 +139,34 @@ export async function openEditorInPane(
   const tick = actions.terminal.incrementEditorPaneTick();
   const channel = getEditorChannel({ editorPaneId, tick });
 
-  actions.terminal.setIsEditorOpen(true);
-  try {
-    const respawnResult = await runTmux([
-      "respawn-pane",
-      "-k",
-      "-t",
-      editorPaneId,
-      `trap 'tmux wait-for -S ${channel}' HUP; ${editCommand}; tmux wait-for -S ${channel}; ${editorPanePlaceholderCommand}`,
-    ]);
-    if (!respawnResult.ok) return getMessageFromError(respawnResult.error);
-
-    await runTmux(["select-pane", "-t", editorPaneId]);
-
-    const waitResult = await runTmux(["wait-for", channel]);
-    if (!waitResult.ok) return getMessageFromError(waitResult.error);
-
-    return await restoreEditorPane(editorPaneId);
-  } finally {
+  function cleanup() {
     actions.terminal.setIsEditorOpen(false);
   }
+
+  actions.terminal.setIsEditorOpen(true);
+  const respawnResult = await runTmux([
+    "respawn-pane",
+    "-k",
+    "-t",
+    editorPaneId,
+    `trap 'tmux wait-for -S ${channel}' HUP; ${editCommand}; tmux wait-for -S ${channel}; ${editorPanePlaceholderCommand}`,
+  ]);
+  if (!respawnResult.ok) {
+    cleanup();
+    return getMessageFromError(respawnResult.error);
+  }
+
+  await runTmux(["select-pane", "-t", editorPaneId]);
+
+  const waitResult = await runTmux(["wait-for", channel]);
+  if (!waitResult.ok) {
+    cleanup();
+    return getMessageFromError(waitResult.error);
+  }
+
+  const editorPaneMessage = await restoreEditorPane(editorPaneId);
+  cleanup();
+  return editorPaneMessage;
 }
 
 async function restoreEditorPane(editorPaneId: string) {

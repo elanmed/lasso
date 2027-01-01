@@ -19,6 +19,14 @@ export default defineConfig([
     },
     rules: {
       "import-x/no-cycle": "error",
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "TryStatement[finalizer]",
+          message:
+            "No try/finally — call a local cleanup() at each exit instead",
+        },
+      ],
       "import-x/order": ["error", { "newlines-between": "never" }],
       "padding-line-between-statements": [
         "error",

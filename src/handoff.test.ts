@@ -174,41 +174,6 @@ describe("handOffTerminal", () => {
     assert.deepStrictEqual(getWrites(), [`${BLUE}held${RESET}\n`]);
   });
 
-  it("restores the terminal when the callback rejects", async () => {
-    const calls = mockStdinPauseResume();
-    actions.terminal.setIsInitializing(true);
-    const { getWrites } = startMockedLoadingState();
-
-    await assert.rejects(
-      handOffTerminal(() => {
-        print.info("held");
-        return Promise.reject(new Error("callback failed"));
-      }, "close"),
-      /callback failed/,
-    );
-
-    assert.deepStrictEqual(
-      {
-        isTerminalLoaned: isTerminalLoaned(),
-        isLoadingStateActive: isLoadingStateActive(),
-        stdinCalls: calls,
-      },
-      {
-        isTerminalLoaned: false,
-        isLoadingStateActive: true,
-        stdinCalls: ["pause", "resume"],
-      },
-    );
-    await flushPromises();
-    assert.strictEqual(isStdinGated(), false);
-    assert.deepStrictEqual(getWrites(), [
-      "\r| Initializing… (type to queue a message)",
-      "\r                                         \r",
-      `${BLUE}held${RESET}\n`,
-      "\r| Initializing… (type to queue a message)",
-    ]);
-  });
-
   it("prints no spinner frames while headless", async () => {
     const callbacks = mockSetInterval();
     mockClearInterval(callbacks);

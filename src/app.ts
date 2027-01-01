@@ -770,20 +770,19 @@ export async function executeUserInput(rawInput: string) {
   print.plain(
     `${wrapInColor(bold("$"), "blue")}${wrapInColor(` ${userInput}`, "grey")}`,
   );
-  try {
-    const userInputError = await runUserInput(
-      userInput,
-      abortController.signal,
-    );
-    if (userInputError !== null) {
-      print.error(
-        `Error while executing the user input. Error: ${userInputError}`,
-      );
-    }
-  } finally {
+
+  function cleanup() {
     actions.abortControllers.setExecuteUserInput(null);
     actions.terminal.setIsExecutingUserInput(false);
   }
+
+  const userInputError = await runUserInput(userInput, abortController.signal);
+  if (userInputError !== null) {
+    print.error(
+      `Error while executing the user input. Error: ${userInputError}`,
+    );
+  }
+  cleanup();
 }
 
 async function runUserInput(userInput: string, signal: AbortSignal) {

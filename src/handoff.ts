@@ -55,9 +55,7 @@ export async function handOffTerminal<T>(
     actions.terminal.closeStdinGate();
     processDeps.stdin.pause();
   }
-  try {
-    return await cb();
-  } finally {
+  function cleanup() {
     if (stdinGate === "close") {
       processDeps.stdin.resume();
       // keys typed while stdin was paused sit in the tty queue and arrive as
@@ -76,6 +74,10 @@ export async function handOffTerminal<T>(
       startLoadingState();
     }
   }
+
+  const result = await cb();
+  cleanup();
+  return result;
 }
 
 export function startLoadingState() {
