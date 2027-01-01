@@ -230,9 +230,9 @@ describe("turn", () => {
           { role: "user", content: "previous question" },
           { role: "assistant", content: "previous answer" },
         ]);
-        actions.usage.setRequestInputTokens(94_950);
+        actions.usage.setRequestInputTokens(80_001);
         actions.usage.setRequestInputTokensStale(false);
-        const userInput = "x".repeat(300);
+        const userInput = "x".repeat(45_000);
         let preparedMessages: ModelMessage[] | undefined;
         mock.method(
           aiDeps,
@@ -304,17 +304,17 @@ describe("turn", () => {
           },
         );
 
-        await runTurn("current question");
+        await runTurn("q".repeat(45_000));
 
         assert.strictEqual(compactionCalls, 1);
         assert.deepStrictEqual(preparedMessages, [
           [
             { role: "assistant", content: "previous turn summary" },
-            { role: "user", content: "current question" },
+            { role: "user", content: "q".repeat(45_000) },
           ],
           [
             { role: "assistant", content: "previous turn summary" },
-            { role: "user", content: "current question" },
+            { role: "user", content: "q".repeat(45_000) },
             { role: "assistant", content: "tool call" },
             { role: "tool", content: "tool result" },
           ],
@@ -349,11 +349,11 @@ describe("turn", () => {
           },
         );
 
-        await runTurn("current question");
+        await runTurn("q".repeat(45_000));
 
         assert.deepStrictEqual(preparedMessages, [
           { role: "assistant", content: "previous turn summary" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
       });
 
@@ -871,7 +871,7 @@ describe("turn", () => {
           },
         );
         const getWrites = mockStdoutWrites();
-        const text = await runTurn("hello");
+        const text = await runTurn("q".repeat(45_000));
         assert.strictEqual(text, null);
         assert.strictEqual(
           getState().terminal.editorInputValue,

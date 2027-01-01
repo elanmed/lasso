@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~12,100 lines of source code, ~29,100 lines of tests
+- **Minimal**: ~12,100 lines of source code, ~29,400 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -423,6 +423,8 @@ Mail is a lightweight method for all active Lasso sessions - main agents and sub
 ## Conversation compaction
 
 Before each API call, lasso estimates the next prompt size from the conversation so far, the new user input, and prompt overhead such as context and tools. Compaction runs when this estimate exceeds 95% of the active model's context window. If no per-model context window is configured, lasso assumes 128,000 tokens.
+
+Compaction keeps the most recent turns raw, up to 15% of the context window, and summarises only what is older. The boundary lands on a user message so no turn is split, and the newest turn stays raw whatever its size.
 
 The new conversation summary targets 5,000 tokens and Lasso reserves up to 25% for summary history. When the max number of summaries is reached, it first merges the adjacent pair which was updated (added or merged) longest ago to create room.
 

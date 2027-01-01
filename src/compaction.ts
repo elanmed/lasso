@@ -35,6 +35,7 @@ import {
   getRequestInputOverheadTokensApprox,
   maxCharCountPerSummary,
   orApproxTokens,
+  rawTailRatio,
   resolveRequestInputTokens,
   strToApproxTokens,
 } from "./tokens.ts";
@@ -187,12 +188,9 @@ export async function summarizeConversation({
 }): Promise<CompactionResult | null> {
   const unsummarizedMessages = unsummarizedOf(messages, summaries);
 
-  const lastUserMessageIndex = unsummarizedMessages.findLastIndex(
-    (message) => message.role === "user",
-  );
   const messagesToCompact = unsummarizedMessages.slice(
     0,
-    Math.max(0, lastUserMessageIndex),
+    getRawTailStartIndex(unsummarizedMessages),
   );
 
   const chunks = splitMessagesToCompact(messagesToCompact);
@@ -276,6 +274,25 @@ export async function maybeCompact({
     abortSignal,
   });
   if (compacted !== null) applyCompaction(compacted);
+}
+
+function getRawTailStartIndex(messages: ModelMessage[]): number {
+  const tailTokenTarget = rawTailRatio * getDefaultedContextWindow();
+  let startIndex = 0;
+  let tailTokens = 0;
+
+  for (let idx = messages.length - 1; idx >= 0; idx--) {
+    const message = messages[idx];
+    assertAtBuildtime(message !== undefined);
+
+    tailTokens += strToApproxTokens(stringifyMessage(message));
+    if (message.role !== "user") continue;
+
+    startIndex = idx;
+    if (tailTokens >= tailTokenTarget) break;
+  }
+
+  return startIndex;
 }
 
 function stringifyMessage(message: ModelMessage) {

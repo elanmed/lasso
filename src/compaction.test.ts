@@ -7,7 +7,10 @@ import { strToApproxTokens } from "./tokens.ts";
 import { actions, getState } from "./state.ts";
 import { getUnsummarizedMessages } from "./conversation.ts";
 import { markdownFence, stringify } from "./utils.ts";
-import { getMergeSummariesPrompt } from "./prompts.ts";
+import {
+  getConversationSummaryPrompt,
+  getMergeSummariesPrompt,
+} from "./prompts.ts";
 import {
   setupTestContext,
   mockStdoutWrites,
@@ -139,7 +142,7 @@ describe("compaction", () => {
             role: "user",
             content: longUserContent,
           },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         actions.usage.setRequestInputTokens(0);
         actions.usage.setRequestInputTokensStale(true);
@@ -164,12 +167,12 @@ describe("compaction", () => {
         ]);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "assistant", content: "compacted summary" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 32_091,
+          value: 47_086,
           stale: false,
-          charLength: 21292,
+          charLength: 66276,
         });
       });
 
@@ -210,12 +213,13 @@ describe("compaction", () => {
         const systemContent = "s".repeat(100_000);
         actions.content.setContextStr(systemContent);
         const longUserContent = "a".repeat(190_000);
+        const rawTailContent = "q".repeat(45_000);
         actions.conversation.setMessages([
           {
             role: "user",
             content: longUserContent,
           },
-          { role: "user", content: "current question" },
+          { role: "user", content: rawTailContent },
         ]);
         actions.usage.setRequestInputTokens(0);
         actions.usage.setRequestInputTokensStale(true);
@@ -233,7 +237,15 @@ describe("compaction", () => {
         const systemContentTokensApprox = strToApproxTokens(systemContent);
         assert.strictEqual(strToApproxTokens(longUserContent) < 95_000, true);
         assert.strictEqual(
-          strToApproxTokens(longUserContent) + systemContentTokensApprox >=
+          strToApproxTokens(longUserContent) +
+            strToApproxTokens(rawTailContent) <
+            95_000,
+          true,
+        );
+        assert.strictEqual(
+          strToApproxTokens(longUserContent) +
+            strToApproxTokens(rawTailContent) +
+            systemContentTokensApprox >=
             95_000,
           true,
         );
@@ -241,13 +253,14 @@ describe("compaction", () => {
       });
 
       it("includes the tools in the stale approximation when deciding compaction", async () => {
-        const longUserContent = "a".repeat(282_000);
+        const longUserContent = "a".repeat(237_000);
+        const rawTailContent = "q".repeat(45_000);
         actions.conversation.setMessages([
           {
             role: "user",
             content: longUserContent,
           },
-          { role: "user", content: "current question" },
+          { role: "user", content: rawTailContent },
         ]);
         actions.usage.setRequestInputTokens(0);
         actions.usage.setRequestInputTokensStale(true);
@@ -267,7 +280,16 @@ describe("compaction", () => {
         );
         assert.strictEqual(strToApproxTokens(longUserContent) < 95_000, true);
         assert.strictEqual(
-          strToApproxTokens(longUserContent) + toolsTokensApprox >= 95_000,
+          strToApproxTokens(longUserContent) +
+            strToApproxTokens(rawTailContent) <
+            95_000,
+          true,
+        );
+        assert.strictEqual(
+          strToApproxTokens(longUserContent) +
+            strToApproxTokens(rawTailContent) +
+            toolsTokensApprox >=
+            95_000,
           true,
         );
         assert.strictEqual(called, true);
@@ -310,7 +332,7 @@ describe("compaction", () => {
         const messages = [
           { role: "user", content: "first: " + "a".repeat(60_000) },
           { role: "assistant", content: "second: " + "b".repeat(60_000) },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(18_000) },
         ];
         actions.conversation.setMessages(messages);
         const messagesDuringCalls = [messages, messages, messages];
@@ -357,7 +379,7 @@ describe("compaction", () => {
         ]);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "assistant", content: "merged chunk summary" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(18_000) },
         ]);
         const mergeCall = calls[2];
         assert(mergeCall !== undefined);
@@ -382,7 +404,7 @@ describe("compaction", () => {
         );
         actions.conversation.setMessages([
           { role: "user", content: "hi" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         actions.usage.setRequestInputTokens(96_000);
         actions.usage.setRequestInputTokensStale(false);
@@ -412,12 +434,12 @@ describe("compaction", () => {
         ]);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "assistant", content: "compacted summary" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 32_118,
+          value: 47_113,
           stale: false,
-          charLength: 21372,
+          charLength: 66356,
         });
         assert.strictEqual(withMcpTools > withoutMcpTools, true);
       });
@@ -426,7 +448,7 @@ describe("compaction", () => {
         const messages = [
           { role: "user", content: "previous question" },
           { role: "assistant", content: "previous answer" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ];
         actions.conversation.setMessages(messages);
         actions.usage.setRequestInputTokens(96_000);
@@ -456,7 +478,7 @@ describe("compaction", () => {
         assert.strictEqual(intervalCallbacks.length, 0);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "assistant", content: "previous turn summary" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         const compactMessage = getCapturedMessages(capturedOptions)[0];
         assert(compactMessage !== undefined);
@@ -502,7 +524,7 @@ describe("compaction", () => {
         assert.strictEqual(text, "answer text");
         actions.conversation.setMessages([
           ...getState().conversation.messages,
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         await maybeCompact({
           userInput: "",
@@ -514,14 +536,14 @@ describe("compaction", () => {
         ]);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "assistant", content: "compacted summary" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
       });
 
       it("compacts the conversation when above the threshold", async () => {
         actions.conversation.setMessages([
           { role: "user", content: "hi" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         actions.usage.setRequestInputTokens(96_000);
         actions.usage.setRequestInputTokensStale(false);
@@ -564,12 +586,12 @@ describe("compaction", () => {
         ]);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "assistant", content: "compacted summary" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 32_091,
+          value: 47_086,
           stale: false,
-          charLength: 21292,
+          charLength: 66276,
         });
         assert.deepStrictEqual(getState().usage.modelUsageForSession, {
           "claude-sonnet-4-20250514": [
@@ -587,7 +609,7 @@ describe("compaction", () => {
       it("compacts when the user input pushes tokens over the threshold", async () => {
         actions.conversation.setMessages([
           { role: "user", content: "hi" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         actions.usage.setRequestInputTokens(95_000);
         actions.usage.setRequestInputTokensStale(false);
@@ -615,12 +637,12 @@ describe("compaction", () => {
         ]);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "assistant", content: "compacted summary" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
-          value: 32_091,
+          value: 47_086,
           stale: false,
-          charLength: 21292,
+          charLength: 66276,
         });
       });
 
@@ -628,7 +650,7 @@ describe("compaction", () => {
         actions.config.setContextWindowPerModel({});
         actions.conversation.setMessages([
           { role: "user", content: "hi" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(60_000) },
         ]);
         actions.usage.setRequestInputTokens(122_000);
         actions.usage.setRequestInputTokensStale(false);
@@ -649,14 +671,14 @@ describe("compaction", () => {
         ]);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "assistant", content: "compacted summary" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(60_000) },
         ]);
       });
 
       it("resets messages before the turn so the summary and new user input are both sent", async () => {
         actions.conversation.setMessages([
           { role: "user", content: "old" },
-          { role: "user", content: "queued current turn" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         actions.usage.setRequestInputTokens(96_000);
         actions.usage.setRequestInputTokensStale(false);
@@ -687,14 +709,14 @@ describe("compaction", () => {
         ]);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "assistant", content: "compacted summary" },
-          { role: "user", content: "queued current turn" },
+          { role: "user", content: "q".repeat(45_000) },
           { role: "user", content: "new input" },
           { role: "assistant", content: "answer text" },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 25,
           stale: false,
-          charLength: 21412,
+          charLength: 66393,
         });
         const compactionCall = calls[0];
         assert(compactionCall !== undefined);
@@ -720,8 +742,261 @@ describe("compaction", () => {
         assert(apiCall !== undefined);
         assert.deepStrictEqual(apiCall, [
           { role: "assistant", content: "compacted summary" },
-          { role: "user", content: "queued current turn" },
+          { role: "user", content: "q".repeat(45_000) },
           { role: "user", content: "new input" },
+        ]);
+      });
+    });
+
+    describe("keeps a raw tail", () => {
+      const sevenMessageConversation: ModelMessage[] = [
+        { role: "user", content: "first question" },
+        { role: "assistant", content: "first answer" },
+        { role: "user", content: "second question" },
+        { role: "assistant", content: "second answer" },
+        { role: "user", content: "a".repeat(30_000) },
+        { role: "assistant", content: "third answer" },
+        { role: "user", content: "b".repeat(20_000) },
+      ];
+
+      it("keeps the turns whose total reaches the raw tail share raw", async () => {
+        actions.conversation.setMessages(sevenMessageConversation);
+        actions.usage.setRequestInputTokens(96_000);
+        actions.usage.setRequestInputTokensStale(false);
+        mockGenerateTextResults([
+          { text: "compacted summary", usage: makeMockUsage() },
+        ]);
+        await maybeCompact({
+          userInput: "",
+          abortSignal: new AbortController().signal,
+        });
+        assert.deepStrictEqual(getState().conversation.summaries, [
+          { compacted: "compacted summary", compactedAt: 0, tokens: 25_000 },
+        ]);
+        assert.deepStrictEqual(getState().conversation.messages, [
+          { role: "assistant", content: "compacted summary" },
+          { role: "user", content: "a".repeat(30_000) },
+          { role: "assistant", content: "third answer" },
+          { role: "user", content: "b".repeat(20_000) },
+        ]);
+      });
+
+      it("summarises only the messages before the boundary", async () => {
+        actions.conversation.setMessages(sevenMessageConversation);
+        actions.usage.setRequestInputTokens(96_000);
+        actions.usage.setRequestInputTokensStale(false);
+        let capturedOpts: Record<string, unknown> | undefined;
+        mockGenerateTextResults(
+          [{ text: "compacted summary", usage: makeMockUsage() }],
+          (opts) => {
+            capturedOpts = opts;
+          },
+        );
+        await maybeCompact({
+          userInput: "",
+          abortSignal: new AbortController().signal,
+        });
+        assert.deepStrictEqual(getCapturedMessages(capturedOpts), [
+          {
+            role: "user",
+            content: getConversationSummaryPrompt({
+              targetCharLen: 15_000,
+              conversation: markdownFence(
+                "json",
+                [
+                  '{"role":"user","content":"first question"}',
+                  '{"role":"assistant","content":"first answer"}',
+                  '{"role":"user","content":"second question"}',
+                  '{"role":"assistant","content":"second answer"}',
+                ].join("\n"),
+              ),
+            }),
+          },
+        ]);
+      });
+
+      it("keeps a turn that straddles the share whole and summarises its predecessor", async () => {
+        actions.conversation.setMessages([
+          { role: "user", content: "first question" },
+          { role: "assistant", content: "first answer" },
+          { role: "user", content: "b".repeat(26_000) },
+          { role: "assistant", content: "second answer" },
+          { role: "user", content: "c".repeat(20_000) },
+        ]);
+        actions.usage.setRequestInputTokens(96_000);
+        actions.usage.setRequestInputTokensStale(false);
+        mockGenerateTextResults([
+          { text: "compacted summary", usage: makeMockUsage() },
+        ]);
+        await maybeCompact({
+          userInput: "",
+          abortSignal: new AbortController().signal,
+        });
+        assert.deepStrictEqual(getState().conversation.messages, [
+          { role: "assistant", content: "compacted summary" },
+          { role: "user", content: "b".repeat(26_000) },
+          { role: "assistant", content: "second answer" },
+          { role: "user", content: "c".repeat(20_000) },
+        ]);
+      });
+
+      it("keeps a newest turn larger than the share raw whole", async () => {
+        actions.conversation.setMessages([
+          { role: "user", content: "first question" },
+          { role: "assistant", content: "first answer" },
+          { role: "user", content: "q".repeat(60_000) },
+        ]);
+        actions.usage.setRequestInputTokens(96_000);
+        actions.usage.setRequestInputTokensStale(false);
+        mockGenerateTextResults([
+          { text: "compacted summary", usage: makeMockUsage() },
+        ]);
+        await maybeCompact({
+          userInput: "",
+          abortSignal: new AbortController().signal,
+        });
+        assert.deepStrictEqual(getState().conversation.summaries, [
+          { compacted: "compacted summary", compactedAt: 0, tokens: 25_000 },
+        ]);
+        assert.deepStrictEqual(getState().conversation.messages, [
+          { role: "assistant", content: "compacted summary" },
+          { role: "user", content: "q".repeat(60_000) },
+        ]);
+      });
+
+      it("counts the raw tail in the tokens recorded after compaction", async () => {
+        actions.conversation.setMessages([
+          { role: "user", content: "first question" },
+          { role: "assistant", content: "first answer" },
+          { role: "user", content: "a".repeat(30_000) },
+          { role: "assistant", content: "third answer" },
+          { role: "user", content: "b".repeat(20_000) },
+        ]);
+        actions.usage.setRequestInputTokens(96_000);
+        actions.usage.setRequestInputTokensStale(false);
+        mockGenerateTextResults([
+          { text: "compacted summary", usage: makeMockUsage() },
+        ]);
+        await maybeCompact({
+          userInput: "",
+          abortSignal: new AbortController().signal,
+        });
+        assert.deepStrictEqual(getState().usage.requestInputTokens, {
+          value: 48_777,
+          stale: false,
+          charLength: 71_351,
+        });
+      });
+
+      it("summarises a formerly raw tail at a later compaction", async () => {
+        actions.config.setContextWindowPerModel({
+          "claude-sonnet-4-20250514": 100_000,
+        });
+        const messages = [
+          { role: "user", content: "first question" },
+          { role: "assistant", content: "first answer" },
+          { role: "user", content: "a".repeat(30_000) },
+          { role: "assistant", content: "second answer" },
+          { role: "user", content: "b".repeat(20_000) },
+        ];
+        mockGenerateTextResults([
+          { text: "first summary", usage: makeMockUsage({ outputTokens: 11 }) },
+          {
+            text: "second summary",
+            usage: makeMockUsage({ outputTokens: 12 }),
+          },
+        ]);
+        const firstCompaction = await summarizeConversation({
+          messages,
+          summaries: [],
+          abortSignal: new AbortController().signal,
+        });
+        assert.deepStrictEqual(firstCompaction, {
+          summaries: [
+            { compacted: "first summary", compactedAt: 0, tokens: 11 },
+          ],
+          messages: [
+            { role: "assistant", content: "first summary" },
+            { role: "user", content: "a".repeat(30_000) },
+            { role: "assistant", content: "second answer" },
+            { role: "user", content: "b".repeat(20_000) },
+          ],
+        });
+        const secondCompaction = await summarizeConversation({
+          messages: [
+            { role: "assistant", content: "first summary" },
+            { role: "user", content: "a".repeat(30_000) },
+            { role: "assistant", content: "second answer" },
+            { role: "user", content: "b".repeat(20_000) },
+            { role: "user", content: "c".repeat(46_000) },
+          ],
+          summaries: [
+            { compacted: "first summary", compactedAt: 0, tokens: 11 },
+          ],
+          abortSignal: new AbortController().signal,
+        });
+        assert.deepStrictEqual(secondCompaction, {
+          summaries: [
+            { compacted: "first summary", compactedAt: 0, tokens: 11 },
+            { compacted: "second summary", compactedAt: 0, tokens: 12 },
+          ],
+          messages: [
+            { role: "assistant", content: "first summary" },
+            { role: "assistant", content: "second summary" },
+            { role: "user", content: "c".repeat(46_000) },
+          ],
+        });
+      });
+
+      it("keeps a longer raw tail on a larger context window", async () => {
+        const messages = [
+          { role: "user", content: "first question" },
+          { role: "assistant", content: "first answer" },
+          { role: "user", content: "a".repeat(30_000) },
+          { role: "assistant", content: "second answer" },
+          { role: "user", content: "b".repeat(30_000) },
+          { role: "assistant", content: "third answer" },
+          { role: "user", content: "c".repeat(30_000) },
+        ];
+        mockGenerateTextResults([
+          { text: "small window summary", usage: makeMockUsage() },
+          { text: "large window summary", usage: makeMockUsage() },
+        ]);
+        actions.config.setContextWindowPerModel({
+          "claude-sonnet-4-20250514": 100_000,
+        });
+        actions.conversation.setMessages(messages);
+        actions.usage.setRequestInputTokens(96_000);
+        actions.usage.setRequestInputTokensStale(false);
+        await maybeCompact({
+          userInput: "",
+          abortSignal: new AbortController().signal,
+        });
+        assert.deepStrictEqual(getState().conversation.messages, [
+          { role: "assistant", content: "small window summary" },
+          { role: "user", content: "b".repeat(30_000) },
+          { role: "assistant", content: "third answer" },
+          { role: "user", content: "c".repeat(30_000) },
+        ]);
+        actions.config.setContextWindowPerModel({
+          "claude-sonnet-4-20250514": 200_000,
+        });
+        actions.conversation.setMessages(messages);
+        actions.conversation.setSummaries([]);
+        actions.usage.setRequestInputTokens(192_000);
+        actions.usage.setRequestInputTokensCharLength(0);
+        actions.usage.setRequestInputTokensStale(false);
+        await maybeCompact({
+          userInput: "",
+          abortSignal: new AbortController().signal,
+        });
+        assert.deepStrictEqual(getState().conversation.messages, [
+          { role: "assistant", content: "large window summary" },
+          { role: "user", content: "a".repeat(30_000) },
+          { role: "assistant", content: "second answer" },
+          { role: "user", content: "b".repeat(30_000) },
+          { role: "assistant", content: "third answer" },
+          { role: "user", content: "c".repeat(30_000) },
         ]);
       });
     });
@@ -789,7 +1064,7 @@ describe("compaction", () => {
         const getWrites = mockStdoutWrites();
         actions.conversation.setMessages([
           { role: "user", content: "hi" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         actions.usage.setRequestInputTokens(96_000);
         actions.usage.setRequestInputTokensStale(false);
@@ -820,7 +1095,7 @@ describe("compaction", () => {
         const getWrites = mockStdoutWrites();
         actions.conversation.setMessages([
           { role: "user", content: "hi" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         actions.usage.setRequestInputTokens(96_000);
         actions.usage.setRequestInputTokensStale(false);
@@ -838,7 +1113,7 @@ describe("compaction", () => {
         assert.deepStrictEqual(getState().conversation.summaries, []);
         assert.deepStrictEqual(getState().conversation.messages, [
           { role: "user", content: "hi" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(45_000) },
         ]);
         assert.deepStrictEqual(getState().usage.requestInputTokens, {
           value: 96_000,
@@ -1048,7 +1323,7 @@ describe("compaction", () => {
           },
         ]),
         { role: "assistant", content: "done" },
-        { role: "user", content: "current question" },
+        { role: "user", content: "q".repeat(27_000) },
       ];
       const calls: Record<string, unknown>[] = [];
       mockGenerateTextResults(
@@ -1079,7 +1354,7 @@ describe("compaction", () => {
         messages: [
           { role: "assistant", content: "chunk summary one" },
           { role: "assistant", content: "chunk summary two" },
-          { role: "user", content: "current question" },
+          { role: "user", content: "q".repeat(27_000) },
         ],
       });
       assert.strictEqual(calls.length, 2);

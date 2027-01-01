@@ -87,6 +87,8 @@ export function getToolsContentStr() {
 
 export const compactTriggerRatio = 0.95;
 
+export const rawTailRatio = 0.15;
+
 export const dedicatedRequestInputOverheadRatio =
   compactTriggerRatio - dedicatedSummaryRatio;
 
