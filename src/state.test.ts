@@ -57,22 +57,14 @@ describe("state", () => {
       assert.deepStrictEqual(getState().content.slashCommands, []);
       assert.deepStrictEqual(getState().content.configWarningMessages, []);
       assert.strictEqual(getState().content.batAvailable, false);
-      assert.strictEqual(getState().terminal.bufferedStdoutWhileEditorOpen, "");
       assert.strictEqual(getState().terminal.editorInputValue, null);
       assert.strictEqual(getState().terminal.isInitializing, false);
-      assert.strictEqual(
-        getState().terminal.isNonBlockingProcessOngoing,
-        false,
-      );
       assert.strictEqual(getState().terminal.isExecutingUserInput, false);
       assert.strictEqual(getState().terminal.isHeadless, false);
       assert.strictEqual(getState().terminal.isReadOnly, false);
       assert.strictEqual(getState().terminal.isRecording, false);
-      assert.strictEqual(getState().terminal.isStdinGateClosed, false);
       assert.strictEqual(getState().terminal.stdoutTail, "");
       assert.strictEqual(getState().terminal.rl, null);
-      assert.strictEqual(getState().terminal.loadingStateTimeout, null);
-      assert.strictEqual(getState().terminal.loadingStateFrameIdx, 0);
       assert.deepStrictEqual(getState().config, {
         model: MISSING,
         baseURL: undefined,
@@ -179,8 +171,6 @@ describe("state", () => {
       actions.usage.setModelUsageForSession({ "gpt-4": [] });
       const rl = makeFakeRl({ question: () => Promise.resolve("") });
       actions.terminal.setRl(rl);
-      const timeout = setTimeout(() => undefined, 1_000);
-      actions.terminal.setLoadingStateTimeout(timeout);
       actions.abortControllers.setQuestion(new AbortController());
       actions.abortControllers.setApiStream(new AbortController());
       actions.abortControllers.setInterruptWithEditorContent(
@@ -189,7 +179,6 @@ describe("state", () => {
       actions.abortControllers.setRecordProcess(new AbortController());
       actions.abortControllers.setTranscription(new AbortController());
       actions.resetState();
-      clearTimeout(timeout);
 
       assertInitialState();
     });
@@ -325,16 +314,6 @@ describe("state", () => {
     });
   });
 
-  describe("stdin gate state", () => {
-    it("close-and-open", () => {
-      assert.equal(getState().terminal.isStdinGateClosed, false);
-      actions.terminal.closeStdinGate();
-      assert.equal(getState().terminal.isStdinGateClosed, true);
-      actions.terminal.openStdinGate();
-      assert.equal(getState().terminal.isStdinGateClosed, false);
-    });
-  });
-
   describe("initializing state", () => {
     it("set-is-initializing", () => {
       assert.equal(getState().terminal.isInitializing, false);
@@ -350,27 +329,6 @@ describe("state", () => {
       assert.equal(getState().terminal.isExecutingUserInput, true);
       actions.terminal.setIsExecutingUserInput(false);
       assert.equal(getState().terminal.isExecutingUserInput, false);
-    });
-
-    it("set-is-non-blocking-process-ongoing", () => {
-      assert.equal(getState().terminal.isNonBlockingProcessOngoing, false);
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
-      assert.equal(getState().terminal.isNonBlockingProcessOngoing, true);
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
-      assert.equal(getState().terminal.isNonBlockingProcessOngoing, false);
-    });
-
-    it("append-buffered-stdout-while-editor-open accumulates lines", () => {
-      assert.equal(getState().terminal.bufferedStdoutWhileEditorOpen, "");
-      actions.terminal.appendBufferedStdoutWhileEditorOpen("he");
-      actions.terminal.appendBufferedStdoutWhileEditorOpen("llo");
-      assert.equal(getState().terminal.bufferedStdoutWhileEditorOpen, "hello");
-    });
-
-    it("reset-buffered-stdout-while-editor-open", () => {
-      actions.terminal.appendBufferedStdoutWhileEditorOpen("abc");
-      actions.terminal.resetBufferedStdoutWhileEditorOpen();
-      assert.equal(getState().terminal.bufferedStdoutWhileEditorOpen, "");
     });
   });
 
@@ -1094,26 +1052,6 @@ hello`,
         "gpt-4": [first],
         claude: [second],
       });
-    });
-  });
-
-  describe("loading state reset and timeout", () => {
-    it("reset-loading-state-frame-idx", () => {
-      actions.terminal.incrementLoadingStateFrameIdx();
-      actions.terminal.incrementLoadingStateFrameIdx();
-      assert.strictEqual(getState().terminal.loadingStateFrameIdx, 2);
-      actions.terminal.resetLoadingStateFrameIdx();
-      assert.strictEqual(getState().terminal.loadingStateFrameIdx, 0);
-    });
-
-    it("set-loading-state-timeout", () => {
-      assert.equal(getState().terminal.loadingStateTimeout, null);
-      const timeout = setTimeout(() => undefined, 1_000);
-      actions.terminal.setLoadingStateTimeout(timeout);
-      assert.equal(getState().terminal.loadingStateTimeout, timeout);
-      clearTimeout(timeout);
-      actions.terminal.setLoadingStateTimeout(null);
-      assert.equal(getState().terminal.loadingStateTimeout, null);
     });
   });
 });

@@ -6,14 +6,11 @@ import {
   isAbortError,
   stringify,
   tryCatchAsync,
+  getUnicodeChar,
 } from "./utils.ts";
 import { assertAtBuildtime } from "./asserts.ts";
-import {
-  getUnicodeChar,
-  print,
-  startLoadingState,
-  stopLoadingState,
-} from "./printing.ts";
+import { print } from "./printing.ts";
+import { startLoadingState, stopLoadingState } from "./handoff.ts";
 import { appendConversation } from "./conversation.ts";
 import { interruptContent } from "./schemas.ts";
 import { getLanguageModel, getTurnProviderOptions } from "./config.ts";
@@ -140,7 +137,9 @@ export async function runTurn(
 
     if (isAbortError(generateTextResult.error)) {
       if (isApiStreamCancelledForSteering(abortController)) {
-        print.doing("Steering" + getUnicodeChar("…"));
+        print.doing(
+          "Steering" + getUnicodeChar("…", getState().config.asciiOnly),
+        );
         return null;
       }
 

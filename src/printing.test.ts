@@ -1,11 +1,14 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
-import assert, { AssertionError } from "node:assert/strict";
+import assert from "node:assert/strict";
 import {
+  handOffTerminal,
+  isLoadingStateActive,
   startLoadingState,
+  stopLoadingState,
+} from "./handoff.ts";
+import {
   startInitializingLoadingState,
   finishInitializingLoadingState,
-  stopLoadingState,
-  wrapToOpenNonBlockingProcess,
   colorPrint,
   buildColorPrint,
   print,
@@ -15,7 +18,6 @@ import {
   errorWithSpacing,
   truncateExactLine,
   truncateLines,
-  getUnicodeChar,
   mailPrint,
   createTempFile,
   executeBat,
@@ -30,10 +32,9 @@ import { actions, getState } from "./state.ts";
 import {
   setupTestContext,
   testFs,
+  handOffWithWritesSnapshot,
   mockStdoutWrites,
   mockStderrWrites,
-  mockStdinPauseResume,
-  flushPromises,
   BLUE,
   RESET,
   YELLOW,
@@ -268,77 +269,8 @@ second process${RESET}
       ]);
     });
   });
-  describe("startLoadingState", () => {
-    it("writes loadingStateFrames cyclically", () => {
-      actions.resetState();
-      const callbacks = mockSetInterval();
-      mockClearInterval(callbacks);
-      actions.config.setLoadingStateFrames(["a", "b", "c"]);
-
-      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-
-      startLoadingState();
-      callbacks.forEach((cb) => cb());
-      callbacks.forEach((cb) => cb());
-      callbacks.forEach((cb) => cb());
-      callbacks.forEach((cb) => cb());
-      stopLoadingState();
-
-      assert.deepStrictEqual(getWrites(), [
-        "\ra",
-        "\rb",
-        "\rc",
-        "\ra",
-        "\rb",
-        "\r \r",
-      ]);
-    });
-
-    it("uses default loadingStateFrames when none set", () => {
-      actions.resetState();
-      const callbacks = mockSetInterval();
-      mockClearInterval(callbacks);
-
-      const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-
-      startLoadingState();
-      callbacks.forEach((cb) => cb());
-      callbacks.forEach((cb) => cb());
-      stopLoadingState();
-
-      assert.deepStrictEqual(getWrites(), ["\r|", "\r/", "\r-", "\r \r"]);
-    });
-
-    it("does not start a second loading interval while one is active", () => {
-      actions.resetState();
-      const callbacks = mockSetInterval();
-      mockClearInterval(callbacks);
-      mockStdoutWrites({ includeSpinnerFrames: true });
-
-      startLoadingState();
-      startLoadingState();
-
-      assert.strictEqual(callbacks.length, 1);
-      stopLoadingState();
-    });
-
-    it("stopLoadingState gracefully handles multiple calls", () => {
-      actions.resetState();
-      const callbacks = mockSetInterval();
-      mockClearInterval(callbacks);
-      mockStdoutWrites();
-      actions.config.setLoadingStateFrames(["a", "b", "c"]);
-
-      startLoadingState();
-      callbacks.forEach((cb) => cb());
-
-      const stop1 = stopLoadingState();
-      const stop2 = stopLoadingState();
-      assert.strictEqual(stop1, stop2);
-    });
-
+  describe("colorPrint while a loading state is active", () => {
     it("serializes concurrent colorPrint calls", async () => {
-      actions.resetState();
       const callbacks = mockSetInterval();
       mockClearInterval(callbacks);
       const getWrites = mockStdoutWrites();
@@ -354,6 +286,7 @@ second process${RESET}
       await Promise.resolve();
 
       assert.deepStrictEqual(getWrites(), ["X\n", "Y\n", "Z\n"]);
+      stopLoadingState();
     });
   });
 
@@ -398,21 +331,24 @@ second process${RESET}
   });
 
   describe("whileBuffering", () => {
-    it("writes to stdout directly while a non-blocking process is ongoing", () => {
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
+    it("writes to stdout directly while a terminal handoff is live", async () => {
       const getWrites = mockStdoutWrites();
-      colorPrint("hello", "blue", { whileBuffering: true });
-      assert.deepStrictEqual(getWrites(), [`${BLUE}hello${RESET}\n`]);
-      assert.deepStrictEqual(
-        getState().terminal.bufferedStdoutWhileEditorOpen,
-        "",
+      const { writesDuringCallback } = await handOffWithWritesSnapshot(
+        getWrites,
+        () => {
+          colorPrint("hello", "blue", { whileBuffering: true });
+          return Promise.resolve(null);
+        },
+        "close",
       );
+      assert.deepStrictEqual(writesDuringCallback, [`${BLUE}hello${RESET}\n`]);
     });
 
     it("writes to stdout directly while a loading state is active", () => {
-      actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
       const getWrites = mockStdoutWrites();
+      startLoadingState();
       colorPrint("hello", "blue", { whileBuffering: true });
+      stopLoadingState();
       assert.deepStrictEqual(getWrites(), [`${BLUE}hello${RESET}\n`]);
     });
   });
@@ -635,31 +571,6 @@ four`,
   it("falls back to 80 columns when stdout columns are undefined", () => {
     mock.method(processDeps.stdout, "getColumns", () => undefined);
     assert.equal(truncateExactLine("a".repeat(100)), `${"a".repeat(79)}…`);
-  });
-
-  describe("getUnicodeChar", () => {
-    it("returns the char unchanged by default", () => {
-      assert.equal(getUnicodeChar("…"), "…");
-      assert.equal(getUnicodeChar("┊"), "┊");
-      assert.equal(getUnicodeChar("▲"), "▲");
-      assert.equal(getUnicodeChar("‼"), "‼");
-      assert.equal(getUnicodeChar("⚗"), "⚗");
-    });
-
-    it("returns the ascii replacement when asciiOnly is on", () => {
-      actions.config.setAsciiOnly(true);
-      assert.equal(getUnicodeChar("…"), "~");
-      assert.equal(getUnicodeChar("┊"), "|");
-      assert.equal(getUnicodeChar("━"), "=");
-      assert.equal(getUnicodeChar("▲"), "!");
-      assert.equal(getUnicodeChar("‼"), "!");
-      assert.equal(getUnicodeChar("⚗"), ">");
-      assert.equal(getUnicodeChar("⚙"), "*");
-    });
-
-    it("throws for a char outside the map", () => {
-      assert.throws(() => getUnicodeChar("x"), AssertionError);
-    });
   });
 });
 
@@ -1514,7 +1425,7 @@ describe("headless output", () => {
   it("does not start a loading state", () => {
     startLoadingState();
 
-    assert.strictEqual(getState().terminal.loadingStateTimeout, null);
+    assert.strictEqual(isLoadingStateActive(), false);
   });
 });
 
@@ -1525,36 +1436,6 @@ describe("initializing loading state", () => {
 
   beforeEach(() => {
     setupTestContext();
-  });
-
-  it("writes the label after every frame while initializing", () => {
-    const callbacks = mockSetInterval();
-    mockClearInterval(callbacks);
-    actions.terminal.setIsInitializing(true);
-    actions.config.setLoadingStateFrames(["a", "b"]);
-
-    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-
-    startLoadingState();
-    callbacks.forEach((cb) => cb());
-    stopLoadingState();
-
-    assert.deepStrictEqual(getWrites(), [
-      "\ra Initializing… (type to queue a message)",
-      "\rb Initializing… (type to queue a message)",
-      "\r                                         \r",
-    ]);
-  });
-
-  it("writes no label outside initialization", () => {
-    const callbacks = mockSetInterval();
-    mockClearInterval(callbacks);
-
-    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-
-    startLoadingState();
-
-    assert.deepStrictEqual(getWrites(), ["\r|"]);
   });
 
   it("writes the initializing line from startInitializingLoadingState", () => {
@@ -1568,21 +1449,6 @@ describe("initializing loading state", () => {
 
     assert.deepStrictEqual(getWrites(), [
       "\r| Initializing… (type to queue a message)",
-    ]);
-  });
-
-  it("degrades the ellipsis of the initializing line in ascii mode", () => {
-    const callbacks = mockSetInterval();
-    mockClearInterval(callbacks);
-    actions.terminal.setIsInitializing(true);
-    actions.config.setAsciiOnly(true);
-
-    const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
-
-    startInitializingLoadingState();
-
-    assert.deepStrictEqual(getWrites(), [
-      "\r| Initializing~ (type to queue a message)",
     ]);
   });
 
@@ -1637,16 +1503,14 @@ describe("initializing loading state", () => {
     ]);
   });
 
-  it("restores the initializing line after a non-blocking process ends", async () => {
+  it("restores the initializing line after a terminal handoff ends", async () => {
     const callbacks = mockSetInterval();
     mockClearInterval(callbacks);
     actions.terminal.setIsInitializing(true);
     const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
     startInitializingLoadingState();
 
-    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
-      closeStdinGate: true,
-    });
+    await handOffTerminal(() => Promise.resolve(null), "close");
 
     assert.deepStrictEqual(getWrites(), [
       "\r| Initializing… (type to queue a message)",
@@ -1655,143 +1519,35 @@ describe("initializing loading state", () => {
     ]);
   });
 
-  it("starts no loading state when initialization ends while the editor is open", async () => {
+  it("starts no loading state when initialization ends during a handoff", async () => {
     const callbacks = mockSetInterval();
     mockClearInterval(callbacks);
     actions.terminal.setIsInitializing(true);
     const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
     const startTime = startInitializingLoadingState();
 
-    await wrapToOpenNonBlockingProcess(
-      () => {
-        actions.terminal.setIsInitializing(false);
-        finishInitializingLoadingState(startTime);
-        return Promise.resolve(null);
-      },
-      { closeStdinGate: true },
-    );
+    await handOffTerminal(() => {
+      actions.terminal.setIsInitializing(false);
+      finishInitializingLoadingState(startTime);
+      return Promise.resolve(null);
+    }, "close");
 
     assert.deepStrictEqual(getWrites(), [
       "\r| Initializing… (type to queue a message)",
       "\r                                         \r",
       `${GREEN}Initialized in 0.0ms${RESET}\n`,
     ]);
-    assert.strictEqual(getState().terminal.loadingStateTimeout, null);
+    assert.strictEqual(isLoadingStateActive(), false);
   });
 
-  it("starts no loading state after a non-blocking process when none was active", async () => {
+  it("starts no loading state after a handoff when none was active", async () => {
     const callbacks = mockSetInterval();
     mockClearInterval(callbacks);
     const getWrites = mockStdoutWrites({ includeSpinnerFrames: true });
 
-    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
-      closeStdinGate: true,
-    });
+    await handOffTerminal(() => Promise.resolve(null), "close");
 
     assert.deepStrictEqual(getWrites(), []);
-    assert.strictEqual(getState().terminal.loadingStateTimeout, null);
-  });
-});
-
-describe("wrapToOpenNonBlockingProcess", () => {
-  beforeEach(() => {
-    setupTestContext();
-  });
-
-  afterEach(() => {
-    mock.restoreAll();
-  });
-
-  it("closes the stdin gate for the callback and opens it afterwards", async () => {
-    const gatesDuringCallback: boolean[] = [];
-
-    await wrapToOpenNonBlockingProcess(
-      () => {
-        gatesDuringCallback.push(getState().terminal.isStdinGateClosed);
-        return Promise.resolve(null);
-      },
-      { closeStdinGate: true },
-    );
-
-    assert.deepStrictEqual(gatesDuringCallback, [true]);
-    await flushPromises();
-    assert.strictEqual(getState().terminal.isStdinGateClosed, false);
-  });
-
-  it("reopens the stdin gate a tick after resuming stdin", async () => {
-    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
-      closeStdinGate: true,
-    });
-
-    assert.strictEqual(getState().terminal.isStdinGateClosed, true);
-
-    await flushPromises();
-
-    assert.strictEqual(getState().terminal.isStdinGateClosed, false);
-  });
-
-  it("pauses stdin while the callback runs when it closes the gate", async () => {
-    const calls = mockStdinPauseResume();
-    const callsDuringCallback: ("pause" | "resume")[][] = [];
-
-    await wrapToOpenNonBlockingProcess(
-      () => {
-        callsDuringCallback.push([...calls]);
-        return Promise.resolve(null);
-      },
-      { closeStdinGate: true },
-    );
-
-    assert.deepStrictEqual(callsDuringCallback, [["pause"]]);
-    assert.deepStrictEqual(calls, ["pause", "resume"]);
-  });
-
-  it("leaves stdin flowing when the caller keeps the gate open", async () => {
-    const calls = mockStdinPauseResume();
-
-    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
-      closeStdinGate: false,
-    });
-
-    assert.deepStrictEqual(calls, []);
-  });
-
-  it("leaves the stdin gate open when the caller keeps it open", async () => {
-    const gatesDuringCallback: boolean[] = [];
-
-    await wrapToOpenNonBlockingProcess(
-      () => {
-        gatesDuringCallback.push(getState().terminal.isStdinGateClosed);
-        return Promise.resolve(null);
-      },
-      { closeStdinGate: false },
-    );
-
-    assert.deepStrictEqual(gatesDuringCallback, [false]);
-    assert.strictEqual(getState().terminal.isStdinGateClosed, false);
-  });
-
-  it("keeps the prompt fence when it closes the gate", async () => {
-    printPromptFence();
-    const getWrites = mockStdoutWrites();
-
-    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
-      closeStdinGate: true,
-    });
-
-    assert.deepStrictEqual(getWrites(), []);
-    assert.strictEqual(getState().terminal.canErasePromptFence, true);
-  });
-
-  it("keeps the prompt fence when it leaves the gate open", async () => {
-    printPromptFence();
-    const getWrites = mockStdoutWrites();
-
-    await wrapToOpenNonBlockingProcess(() => Promise.resolve(null), {
-      closeStdinGate: false,
-    });
-
-    assert.deepStrictEqual(getWrites(), []);
-    assert.strictEqual(getState().terminal.canErasePromptFence, true);
+    assert.strictEqual(isLoadingStateActive(), false);
   });
 });

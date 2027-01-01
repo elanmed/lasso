@@ -1,5 +1,5 @@
 import { describe, it, afterEach, mock, beforeEach } from "node:test";
-import assert from "node:assert/strict";
+import assert, { AssertionError } from "node:assert/strict";
 import {
   isAbortError,
   isNullish,
@@ -23,6 +23,7 @@ import {
   gitGlobWithFallback,
   formatCount,
   stringifyFencedBlocks,
+  getUnicodeChar,
 } from "./utils.ts";
 import {
   testProcessEnv,
@@ -838,5 +839,29 @@ describe("stringifyFencedBlocks", () => {
 
   it("returns an empty string for an empty record", () => {
     assert.strictEqual(stringifyFencedBlocks({}, 4), "");
+  });
+});
+
+describe("getUnicodeChar", () => {
+  it("returns the mapped replacement when asciiOnly is true", () => {
+    assert.deepStrictEqual(
+      ["⚙", "┊", "…", "━", "▲", "‼", "⚗", "⚑", "→", "←"].map((char) =>
+        getUnicodeChar(char, true),
+      ),
+      ["*", "|", "~", "=", "!", "!", ">", "@", ">", "<"],
+    );
+  });
+
+  it("returns the char itself when asciiOnly is false", () => {
+    assert.deepStrictEqual(
+      ["⚙", "┊", "…", "━", "▲", "‼", "⚗", "⚑", "→", "←"].map((char) =>
+        getUnicodeChar(char, false),
+      ),
+      ["⚙", "┊", "…", "━", "▲", "‼", "⚗", "⚑", "→", "←"],
+    );
+  });
+
+  it("throws for a char outside the map", () => {
+    assert.throws(() => getUnicodeChar("x", false), AssertionError);
   });
 });

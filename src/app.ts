@@ -55,6 +55,12 @@ import {
   printPromptFence,
   erasePromptFence,
 } from "./printing.ts";
+import {
+  handOffTerminal,
+  isStdinGated,
+  isTerminalLoaned,
+  mutedStdout,
+} from "./handoff.ts";
 import { exit } from "./exit.ts";
 import { deleteExpiredSessionHistory, listSavedSessions } from "./storage.ts";
 import { appendConversation } from "./conversation.ts";
@@ -71,7 +77,6 @@ import {
   contextFileSkillNamePrefix,
   shouldResolveSlashCommand,
   getAvailableSlashCommands,
-  mutedStdout,
   initSigInt,
   initSigTstp,
   createCommands,
@@ -471,7 +476,7 @@ Object.defineProperties(mutedStdout, {
 export function createGatedStdinInput(source: NodeJS.ReadableStream) {
   const gatedStdin = new PassThrough();
   source.on("data", (chunk: Buffer) => {
-    if (getState().terminal.isStdinGateClosed) return;
+    if (isStdinGated()) return;
     gatedStdin.write(chunk);
   });
   return gatedStdin;
@@ -576,8 +581,8 @@ export function parseInputFromEditor() {
   return firstMessage;
 }
 
-export async function pollUntilNonBlockingProcessClosed() {
-  while (getState().terminal.isNonBlockingProcessOngoing) {
+export async function pollUntilHandoffEnds() {
+  while (isTerminalLoaned()) {
     await sleep(100);
   }
 }
@@ -677,8 +682,8 @@ async function resolveReadlineAnswerOrMail({
     if (winner.type === "input") return winner;
     if (winner.outcome === "storageFailed") return await answerWinner;
 
-    const { rl, isNonBlockingProcessOngoing } = getState().terminal;
-    if (isNonBlockingProcessOngoing) continue;
+    const { rl } = getState().terminal;
+    if (isTerminalLoaned()) continue;
     if (rl !== null && rl.line.length > 0) continue;
 
     // mail won the race; releasing the pending question first ends the prompt
@@ -782,16 +787,12 @@ export async function executeUserInput(rawInput: string) {
 }
 
 async function runUserInput(userInput: string, signal: AbortSignal) {
-  // Close the gate so keys typed while the inherited shell owns the terminal are discarded.
-  actions.terminal.closeStdinGate();
-  processDeps.stdin.pause();
-
-  try {
-    const userShell = processDeps.env.get("SHELL") ?? "/bin/sh";
-    // Disable zsh job control; otherwise it can background the parent, which suspends on its next terminal read.
-    const userShellArgs = userShell.endsWith("zsh")
-      ? ["-i", "+m", "-c", userInput]
-      : ["-i", "-c", userInput];
+  const userShell = processDeps.env.get("SHELL") ?? "/bin/sh";
+  // Disable zsh job control; otherwise it can background the parent, which suspends on its next terminal read.
+  const userShellArgs = userShell.endsWith("zsh")
+    ? ["-i", "+m", "-c", userInput]
+    : ["-i", "-c", userInput];
+  return await handOffTerminal(async () => {
     const shellResult = await execaDeps.execa(userShell, userShellArgs, {
       stdio: "inherit",
       cancelSignal: signal,
@@ -802,10 +803,7 @@ async function runUserInput(userInput: string, signal: AbortSignal) {
       return getMessageFromError(shellResult);
     }
     return null;
-  } finally {
-    actions.terminal.openStdinGate();
-    processDeps.stdin.resume();
-  }
+  }, "close");
 }
 
 export function shouldExecuteUserInput(rawInput: string | null): boolean {

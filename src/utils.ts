@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { dirname, isAbsolute } from "node:path";
 import * as YAML from "yaml";
 import { processDeps, fsDeps, execaDeps } from "./deps.ts";
+import { assertAtRuntime } from "./asserts.ts";
 
 interface OptionSuccess<T> {
   ok: true;
@@ -381,4 +382,24 @@ export async function gitGlobWithFallback(regex: string) {
     return await tryCatchAsync(fsDeps.glob(regex));
   }
   return await tryCatchAsync(fsDeps.gitLsFiles(regex));
+}
+
+const asciiReplacements: Record<string, string> = {
+  "⚙": "*",
+  "┊": "|",
+  "…": "~",
+  "━": "=",
+  "▲": "!",
+  "‼": "!",
+  "⚗": ">",
+  "⚑": "@",
+  "→": ">",
+  "←": "<",
+};
+
+export function getUnicodeChar(char: string, asciiOnly: boolean) {
+  const replacement = asciiReplacements[char];
+  assertAtRuntime(replacement !== undefined);
+  if (asciiOnly) return replacement;
+  return char;
 }

@@ -22,6 +22,7 @@ import {
 } from "./deps.ts";
 import { closeDatabase, insertSession, listNewMail } from "./storage.ts";
 import { initKeypress } from "./app.ts";
+import { handOffTerminal, type StdinGate } from "./handoff.ts";
 import type { ToolCall } from "./tools.ts";
 import {
   runInBackground,
@@ -212,6 +213,20 @@ export function mockStdoutWrites(
   return () => writes;
 }
 
+export async function handOffWithWritesSnapshot<T>(
+  getWrites: () => string[],
+  callback: () => Promise<T>,
+  stdinGate: StdinGate,
+) {
+  let writesDuringCallback: string[] = [];
+  const result = await handOffTerminal(async () => {
+    const value = await callback();
+    writesDuringCallback = [...getWrites()];
+    return value;
+  }, stdinGate);
+  return { result, writesDuringCallback };
+}
+
 export function mockStderrWrites() {
   const writes: string[] = [];
   mock.method(processDeps.stderr, "write", (out: string) => {
@@ -220,8 +235,10 @@ export function mockStderrWrites() {
   return () => writes;
 }
 
+export type StdinCall = "pause" | "resume";
+
 export function mockStdinPauseResume() {
-  const calls: ("pause" | "resume")[] = [];
+  const calls: StdinCall[] = [];
   mock.method(processDeps.stdin, "pause", () => {
     calls.push("pause");
   });

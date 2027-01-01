@@ -5,13 +5,18 @@ import { PassThrough } from "node:stream";
 import assert from "node:assert/strict";
 import { stringifyTools } from "./tools.ts";
 import { getToolsContentStr } from "./tokens.ts";
-import { startLoadingState } from "./printing.ts";
+import {
+  handOffTerminal,
+  isLoadingStateActive,
+  isStdinGated,
+  mutedStdout,
+  startLoadingState,
+} from "./handoff.ts";
 import {
   cancelPendingQuestionForEditor,
   cancelPendingQuestionForMail,
   initSigInt,
   initStdout,
-  mutedStdout,
   newCommand,
   spawnAndReadEditorContent,
 } from "./commands.ts";
@@ -37,6 +42,7 @@ import {
   executeUserInput,
   createGatedStdinInput,
   createReadline,
+  pollUntilHandoffEnds,
   type NextInput,
 } from "./app.ts";
 import {
@@ -235,6 +241,18 @@ function setupSigIntPrompt(answersAfterFirstCall: (string | Error)[] = []) {
   mockAbortableQuestion(answersAfterFirstCall);
   initSigInt(rl);
   return rl;
+}
+
+function startDeferredHandoff() {
+  let resolveHandoff: () => void = () => undefined;
+  const handoff = handOffTerminal(
+    () =>
+      new Promise<void>((resolve) => {
+        resolveHandoff = resolve;
+      }),
+    "keep-open",
+  );
+  return { handoff, endHandoff: () => resolveHandoff() };
 }
 
 function withDeadline<T>(promise: Promise<T>, fallback: T, ms: number) {
@@ -2582,7 +2600,7 @@ describe("input", () => {
   });
 
   describe("createGatedStdinInput", () => {
-    it("discards keys typed while the gate is closed", async () => {
+    it("discards keys typed while a handoff closes the gate", async () => {
       const source = new PassThrough();
       const rl = makeGatedTerminalRl(source);
       let answer = "";
@@ -2591,14 +2609,15 @@ describe("input", () => {
         return value;
       });
 
-      actions.terminal.closeStdinGate();
-      source.write("abc\r");
+      await handOffTerminal(async () => {
+        source.write("abc\r");
+        await flushPromises();
+      }, "close");
       await flushPromises();
 
       assert.strictEqual(rl.line, "");
       assert.strictEqual(answer, "");
 
-      actions.terminal.openStdinGate();
       source.write("yes\r");
       await questionPromise;
 
@@ -2662,12 +2681,15 @@ describe("input", () => {
       const { settle } = mockUserInputSpawn({ autoExit: false });
 
       const execution = executeUserInput("! echo hello");
-      assert.strictEqual(getState().terminal.isStdinGateClosed, true);
+      assert.strictEqual(isStdinGated(), true);
 
       settle({ failed: false });
       await execution;
+      assert.strictEqual(isStdinGated(), true);
 
-      assert.strictEqual(getState().terminal.isStdinGateClosed, false);
+      await flushPromises();
+
+      assert.strictEqual(isStdinGated(), false);
     });
 
     it("pauses stdin while the shell runs and resumes it afterward", async () => {
@@ -2689,9 +2711,10 @@ describe("input", () => {
       mockStdoutWrites();
 
       await executeUserInput("! echo hello");
+      await flushPromises();
 
       assert.deepStrictEqual(calls, ["pause", "resume"]);
-      assert.strictEqual(getState().terminal.isStdinGateClosed, false);
+      assert.strictEqual(isStdinGated(), false);
     });
 
     it("falls back to /bin/sh when SHELL is unset", async () => {
@@ -2752,10 +2775,11 @@ describe("input", () => {
         fakeExecaError({ message: "Command was killed", isCanceled: true }),
       );
       await execution;
+      await flushPromises();
 
       assert.strictEqual(getState().abortControllers.executeUserInput, null);
       assert.strictEqual(getState().terminal.isExecutingUserInput, false);
-      assert.strictEqual(getState().terminal.isStdinGateClosed, false);
+      assert.strictEqual(isStdinGated(), false);
     });
   });
 
@@ -3112,14 +3136,13 @@ second
         const intervalCallbacks = mockSetInterval();
         mockClearInterval(intervalCallbacks);
         startLoadingState();
-        assert.notStrictEqual(getState().terminal.loadingStateTimeout, null);
+        assert.strictEqual(isLoadingStateActive(), true);
         const rl = setupSigIntPrompt(["yes"]);
         actions.terminal.resetStdout();
         const inputPromise = resolveNextInput({ isFirstInput: false });
         rl.emit("SIGINT");
         await assert.rejects(inputPromise, /process.exit called/);
-        assert.strictEqual(getState().terminal.loadingStateTimeout, null);
-        assert.strictEqual(getState().terminal.loadingStateFrameIdx, 0);
+        assert.strictEqual(isLoadingStateActive(), false);
         assert.deepStrictEqual(getWrites(), [
           "\n",
           `${YELLOW}━━ ${BOLD}Input${BOLD_RESET} ━━${RESET}\n`,
@@ -3305,9 +3328,9 @@ second
       rl.close();
     });
 
-    it("leaves the wake waiting while the editor is open", async () => {
+    it("leaves the wake waiting while the terminal is loaned", async () => {
       const { rl, callbacks } = setupMailWait();
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
+      const { handoff, endHandoff } = startDeferredHandoff();
 
       const wakePromise = resolveNextInput({ isFirstInput: false });
       await flushPromises();
@@ -3319,7 +3342,8 @@ second
         stillWaiting,
       );
 
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
+      endHandoff();
+      await handoff;
       pollNow(callbacks);
 
       assert.deepStrictEqual(
@@ -3681,5 +3705,45 @@ second
         assert.strictEqual(getState().terminal.editorInputValue, null);
       });
     });
+  });
+});
+
+describe("pollUntilHandoffEnds", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  it("resolves at once when no handoff is live", async () => {
+    const timeouts = mockSetTimeout();
+
+    const result = await pollUntilHandoffEnds();
+
+    assert.deepStrictEqual(
+      { result, delays: timeouts.map((timeout) => timeout.delay) },
+      { result: undefined, delays: [] },
+    );
+  });
+
+  it("waits until a live handoff ends", async () => {
+    const timeouts = mockSetTimeout();
+    const { handoff, endHandoff } = startDeferredHandoff();
+    let isPolled = false;
+    const polled = pollUntilHandoffEnds().then(() => {
+      isPolled = true;
+    });
+
+    await flushPromises();
+
+    assert.deepStrictEqual(
+      { isPolled, delays: timeouts.map((timeout) => timeout.delay) },
+      { isPolled: false, delays: [100] },
+    );
+
+    endHandoff();
+    await handoff;
+    await fireTimeout(timeouts[0]);
+    await polled;
+
+    assert.strictEqual(isPolled, true);
   });
 });

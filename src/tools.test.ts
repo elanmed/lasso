@@ -26,12 +26,8 @@ import {
 import { registerSession } from "./sessions.ts";
 import { listNewMail, listSessionMail } from "./storage.ts";
 import { stopAllProcesses } from "./supervisor.ts";
-import {
-  print,
-  startLoadingState,
-  stopLoadingState,
-  toolPrint,
-} from "./printing.ts";
+import { print, toolPrint } from "./printing.ts";
+import { startLoadingState, stopLoadingState } from "./handoff.ts";
 import { actions, getState } from "./state.ts";
 import { getWebpagesDir } from "./paths.ts";
 import { stringify } from "./utils.ts";

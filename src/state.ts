@@ -118,25 +118,25 @@ interface TempFilePaths {
 interface TerminalState {
   tempFilePaths: TempFilePaths;
   rl: readline.Interface | null;
-  loadingStateTimeout: NodeJS.Timeout | null;
-  loadingStateFrameIdx: number;
-  isNonBlockingProcessOngoing: boolean;
   isExecutingUserInput: boolean;
   isHeadless: boolean;
   isInitializing: boolean;
   isReadOnly: boolean;
   isRecording: boolean;
   isSilent: boolean;
-  isStdinGateClosed: boolean;
   isAwaitingMessage: boolean;
   canErasePromptFence: boolean;
-  bufferedStdoutWhileEditorOpen: string;
   stdoutTail: string;
   editorInputValue: string | null;
   editorPaneId: string | null;
   editorPaneTick: number;
   isEditorOpen: boolean;
   tmuxWindowHeight: number | null;
+  isTerminalLoaned: boolean;
+  isStdinGateClosed: boolean;
+  bufferedStdout: string;
+  loadingStateTimeout: NodeJS.Timeout | null;
+  loadingStateFrameIdx: number;
 }
 
 interface ConversationState {
@@ -216,26 +216,26 @@ const createInitialState = (): State => ({
   },
   terminal: {
     tempFilePaths: { editor: "", recorder: "", pager: "" },
-    bufferedStdoutWhileEditorOpen: "",
     editorInputValue: null,
     editorPaneId: null,
     editorPaneTick: 0,
     isEditorOpen: false,
     tmuxWindowHeight: null,
-    isNonBlockingProcessOngoing: false,
+    isTerminalLoaned: false,
+    isStdinGateClosed: false,
+    bufferedStdout: "",
+    loadingStateTimeout: null,
+    loadingStateFrameIdx: 0,
     isExecutingUserInput: false,
     isHeadless: false,
     isInitializing: false,
     isReadOnly: false,
     isRecording: false,
     isSilent: false,
-    isStdinGateClosed: false,
     isAwaitingMessage: false,
     canErasePromptFence: false,
     stdoutTail: "",
     rl: null,
-    loadingStateTimeout: null,
-    loadingStateFrameIdx: 0,
   },
   config: {
     model: MISSING,
@@ -452,6 +452,30 @@ export const actions = {
     setTmuxWindowHeight(tmuxWindowHeight: number | null) {
       state.terminal.tmuxWindowHeight = tmuxWindowHeight;
     },
+    setIsTerminalLoaned(isTerminalLoaned: boolean) {
+      state.terminal.isTerminalLoaned = isTerminalLoaned;
+    },
+    closeStdinGate() {
+      state.terminal.isStdinGateClosed = true;
+    },
+    openStdinGate() {
+      state.terminal.isStdinGateClosed = false;
+    },
+    appendBufferedStdout(line: string) {
+      state.terminal.bufferedStdout += line;
+    },
+    clearBufferedStdout() {
+      state.terminal.bufferedStdout = "";
+    },
+    setLoadingStateTimeout(timeout: NodeJS.Timeout | null) {
+      state.terminal.loadingStateTimeout = timeout;
+    },
+    incrementLoadingStateFrameIdx() {
+      state.terminal.loadingStateFrameIdx++;
+    },
+    resetLoadingStateFrameIdx() {
+      state.terminal.loadingStateFrameIdx = 0;
+    },
     setEditorInputValue(value: string | null) {
       assertAtRuntime(value !== "");
       state.terminal.editorInputValue = value;
@@ -461,9 +485,6 @@ export const actions = {
       const before = state.terminal.editorInputValue;
       const appended = before === null ? value : `${before}${value}`;
       state.terminal.editorInputValue = appended;
-    },
-    setIsNonBlockingProcessOngoing(isNonBlockingProcessOngoing: boolean) {
-      state.terminal.isNonBlockingProcessOngoing = isNonBlockingProcessOngoing;
     },
     setIsExecutingUserInput(isExecutingUserInput: boolean) {
       state.terminal.isExecutingUserInput = isExecutingUserInput;
@@ -486,20 +507,8 @@ export const actions = {
     setIsAwaitingMessage(isAwaitingMessage: boolean) {
       state.terminal.isAwaitingMessage = isAwaitingMessage;
     },
-    closeStdinGate() {
-      state.terminal.isStdinGateClosed = true;
-    },
-    openStdinGate() {
-      state.terminal.isStdinGateClosed = false;
-    },
     setCanErasePromptFence(canErasePromptFence: boolean) {
       state.terminal.canErasePromptFence = canErasePromptFence;
-    },
-    appendBufferedStdoutWhileEditorOpen(line: string) {
-      state.terminal.bufferedStdoutWhileEditorOpen += line;
-    },
-    resetBufferedStdoutWhileEditorOpen() {
-      state.terminal.bufferedStdoutWhileEditorOpen = "";
     },
     resetStdout() {
       state.terminal.stdoutTail = "";
@@ -510,15 +519,6 @@ export const actions = {
     },
     setRl(rl: readline.Interface | null) {
       state.terminal.rl = rl;
-    },
-    setLoadingStateTimeout(timeout: NodeJS.Timeout | null) {
-      state.terminal.loadingStateTimeout = timeout;
-    },
-    incrementLoadingStateFrameIdx() {
-      state.terminal.loadingStateFrameIdx++;
-    },
-    resetLoadingStateFrameIdx() {
-      state.terminal.loadingStateFrameIdx = 0;
     },
   },
   config: {

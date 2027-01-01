@@ -7,6 +7,7 @@ import {
   removeMediaReplacer,
   stringify,
   tryCatchAsync,
+  getUnicodeChar,
 } from "./utils.ts";
 import { assertAtBuildtime } from "./asserts.ts";
 import {
@@ -18,7 +19,7 @@ import {
   type ModelMessage,
   type ModelSummary,
 } from "./schemas.ts";
-import { getUnicodeChar, print } from "./printing.ts";
+import { print } from "./printing.ts";
 import { getLanguageModel, getBaseProviderOptions } from "./config.ts";
 import { appendModelUsage } from "./usage.ts";
 import {
@@ -197,7 +198,7 @@ export async function summarizeConversation({
   const chunks = splitMessagesToCompact(messagesToCompact);
   if (chunks.length === 0) return null;
 
-  print.info("Compacting" + getUnicodeChar("…"));
+  print.info("Compacting" + getUnicodeChar("…", getState().config.asciiOnly));
 
   let workingSummaries = summaries;
   let summarizedMessageCount = 0;

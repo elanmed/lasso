@@ -4,7 +4,6 @@ import readline from "node:readline/promises";
 import { once } from "node:events";
 import { emitKeypressEvents } from "node:readline";
 import { stdin } from "node:process";
-import { Writable } from "node:stream";
 import { type AssistantContent, type Tool } from "ai";
 import {
   isAbortError,
@@ -22,6 +21,7 @@ import {
   getTimeAgo,
   type Option,
   bold,
+  getUnicodeChar,
 } from "./utils.ts";
 import { assertAtBuildtime } from "./asserts.ts";
 import { listSubagents } from "./subagents.ts";
@@ -63,14 +63,19 @@ import {
   errorWithSpacing,
   wrapInFence,
   streamingSupportedWithSpacing,
-  wrapToOpenNonBlockingProcess,
   createTempFile,
   markdownBatFlags,
   baseBatFlags,
   execGitDiff,
-  getUnicodeChar,
 } from "./printing.ts";
 import type { SpacingOpts } from "./printing.ts";
+import {
+  handOffTerminal,
+  isLoadingStateActive,
+  isStdinGated,
+  isTerminalLoaned,
+  mutedStdout,
+} from "./handoff.ts";
 import { appendConversation } from "./conversation.ts";
 import { forkSession, listSessions, startNewSession } from "./sessions.ts";
 import { exit } from "./exit.ts";
@@ -127,9 +132,9 @@ export interface SlashCommandDescriptor {
 export const slashCommandDescriptors = {
   edit: {
     onTyped: async () => {
-      const content = await wrapToOpenNonBlockingProcess(
+      const content = await handOffTerminal(
         () => spawnAndReadEditorContent(),
-        { closeStdinGate: true },
+        "close",
       );
 
       if (content !== null) {
@@ -188,9 +193,9 @@ export const slashCommandDescriptors = {
   },
   paste: {
     onTyped: async () => {
-      const content = await wrapToOpenNonBlockingProcess(
+      const content = await handOffTerminal(
         () => spawnAndReadEditorContent({ includeClipboardSuffix: true }),
-        { closeStdinGate: true },
+        "close",
       );
 
       if (content !== null) {
@@ -204,9 +209,9 @@ export const slashCommandDescriptors = {
       return content;
     },
     onKeypress: async ({ rl }) => {
-      const editorContent = await wrapToOpenNonBlockingProcess(
+      const editorContent = await handOffTerminal(
         () => spawnAndReadEditorContent({ includeClipboardSuffix: true }),
-        { closeStdinGate: true },
+        "close",
       );
 
       if (editorContent === null) {
@@ -433,9 +438,9 @@ export const slashCommandDescriptors = {
       }
 
       actions.terminal.setIsRecording(true);
-      const transcriptionInput = await wrapToOpenNonBlockingProcess(
+      const transcriptionInput = await handOffTerminal(
         recordAndTranscribeInput,
-        { closeStdinGate: false }, // rl.question needs the gate open to receive Enter and stop recording.
+        "keep-open",
       );
       actions.terminal.setIsRecording(false);
 
@@ -608,22 +613,19 @@ export async function openWithPager({
 
   cancelDing();
 
-  await wrapToOpenNonBlockingProcess(
-    async () => {
-      const pagerResult = await execaDeps.execa(pagerCommand, {
-        shell: true,
-        stdio: "inherit",
-        reject: false,
-      });
-      if (pagerResult.failed && pagerResult.exitCode === undefined) {
-        print.error(
-          `Error while spawning the pager: ${getMessageFromError(pagerResult)}`,
-        );
-      }
-      await tryCatchAsync(fsDeps.unlink(tempFile));
-    },
-    { closeStdinGate: true },
-  );
+  await handOffTerminal(async () => {
+    const pagerResult = await execaDeps.execa(pagerCommand, {
+      shell: true,
+      stdio: "inherit",
+      reject: false,
+    });
+    if (pagerResult.failed && pagerResult.exitCode === undefined) {
+      print.error(
+        `Error while spawning the pager: ${getMessageFromError(pagerResult)}`,
+      );
+    }
+    await tryCatchAsync(fsDeps.unlink(tempFile));
+  }, "close");
 }
 
 function getDefaultPasteCmd() {
@@ -1085,12 +1087,12 @@ export async function pageMail({ isTyped = false }: SpacingOpts = {}) {
           entry.recipients.length === 1 &&
           entry.recipients[0] === sessionId
         ) {
-          return `**${getUnicodeChar("→")} background process** · _${getPrettyDate(entry.createdAt)}_${deliveredSuffix}\n${body}`;
+          return `**${getUnicodeChar("→", getState().config.asciiOnly)} background process** · _${getPrettyDate(entry.createdAt)}_${deliveredSuffix}\n${body}`;
         }
-        return `**${getUnicodeChar("→")} sent to ${entry.recipients.join(", ")}** · _${getPrettyDate(entry.createdAt)}_\n${body}`;
+        return `**${getUnicodeChar("→", getState().config.asciiOnly)} sent to ${entry.recipients.join(", ")}** · _${getPrettyDate(entry.createdAt)}_\n${body}`;
       }
 
-      return `**${getUnicodeChar("←")} received from ${entry.senderSessionId}** · _${getPrettyDate(entry.createdAt)}_${deliveredSuffix}\n${body}`;
+      return `**${getUnicodeChar("←", getState().config.asciiOnly)} received from ${entry.senderSessionId}** · _${getPrettyDate(entry.createdAt)}_${deliveredSuffix}\n${body}`;
     })
     .join("\n\n");
 
@@ -1444,9 +1446,12 @@ export async function recordAndTranscribeInput({
 
   const transcriptionAbortController = new AbortController();
   actions.abortControllers.setTranscription(transcriptionAbortController);
-  print.doing("Transcribing" + getUnicodeChar("…"), {
-    whileBuffering: !isTyped,
-  });
+  print.doing(
+    "Transcribing" + getUnicodeChar("…", getState().config.asciiOnly),
+    {
+      whileBuffering: !isTyped,
+    },
+  );
   const transcribeResult = await transcribeInput(readResult.value);
   actions.abortControllers.setTranscription(null);
 
@@ -1904,28 +1909,6 @@ ${normalizeNewline(commandContext, { count: 0 })}
 ${normalizeNewline(matchedSkill.content, { count: 0 })}`;
 }
 
-// https://stackoverflow.com/a/33500118
-export const mutedStdout = new Writable({
-  write(
-    out: Buffer,
-    _encoding: BufferEncoding,
-    callback: (error?: Error | null) => void,
-  ) {
-    // The main purpose of this is to prevent keypresses from appearing to stdout
-    // TODO: is there a cleaner way?
-    if (shouldMuteStdout()) return callback();
-
-    processDeps.stdout.write(out);
-    callback();
-  },
-});
-
-export function shouldMuteStdout() {
-  const { loadingStateTimeout, isNonBlockingProcessOngoing } =
-    getState().terminal;
-  return loadingStateTimeout !== null || isNonBlockingProcessOngoing;
-}
-
 let isSuspendPending = false;
 
 function suspendProcess() {
@@ -2300,9 +2283,9 @@ async function openEditor(
     typedChar,
   }: { clearReadlineLine: boolean; typedChar: string },
 ) {
-  const editorContentPromise = wrapToOpenNonBlockingProcess(
+  const editorContentPromise = handOffTerminal(
     () => spawnAndReadEditorContent({ typedChar }),
-    { closeStdinGate: true },
+    "close",
   );
   if (clearReadlineLine) {
     rl.write(null, { ctrl: true, name: "u" });
@@ -2334,8 +2317,8 @@ function initKeypress(
         return;
       }
 
-      if (getState().terminal.isNonBlockingProcessOngoing) return;
-      if (getState().terminal.isStdinGateClosed) return;
+      if (isTerminalLoaned()) return;
+      if (isStdinGated()) return;
       if (getState().terminal.isRecording) return;
       if (getState().terminal.isExecutingUserInput) return;
 
@@ -2385,7 +2368,7 @@ function initKeypress(
       }
 
       // mutedStdout prevents echoing, but readline's internal state still needs to be cleared
-      if (getState().terminal.loadingStateTimeout !== null) {
+      if (isLoadingStateActive()) {
         rl.write(null, { ctrl: true, name: "u" });
       }
     })();

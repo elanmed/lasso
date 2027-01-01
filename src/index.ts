@@ -14,7 +14,7 @@ import {
   initState,
   resolveNextInput,
   initReadline,
-  pollUntilNonBlockingProcessClosed,
+  pollUntilHandoffEnds,
 } from "./app.ts";
 import { runTurn } from "./turn.ts";
 import { getCliOptionsOrExit } from "./cli.ts";
@@ -39,7 +39,7 @@ async function runInteractive() {
   let isFirstInput = true;
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-condition
   while (true) {
-    await pollUntilNonBlockingProcessClosed();
+    await pollUntilHandoffEnds();
     const nextInput = await resolveNextInput({ isFirstInput });
     isFirstInput = false;
 

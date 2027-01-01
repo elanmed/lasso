@@ -7,8 +7,6 @@ import {
   getAvailableSlashCommands,
   getCustomSlashCommandsStr,
   openWithPager,
-  shouldMuteStdout,
-  mutedStdout,
   recordAndTranscribeInput,
   shouldResolveSlashCommand,
   newCommand,
@@ -51,6 +49,7 @@ import {
   setupTestContext,
   resetTestState,
   testFs,
+  handOffWithWritesSnapshot,
   mockStdoutWrites,
   BLUE,
   RESET,
@@ -112,6 +111,12 @@ import {
 } from "./storage.ts";
 import { fsDeps, aiDeps, execaDeps, processDeps } from "./deps.ts";
 import { baseBatFlags, markdownBatFlags, print } from "./printing.ts";
+import {
+  handOffTerminal,
+  isStdinGated,
+  isTerminalLoaned,
+  startLoadingState,
+} from "./handoff.ts";
 import { shellQuote, sleep } from "./utils.ts";
 import { getGlobalContextDir, getGlobalConfigPath } from "./paths.ts";
 import { defaultConfig, interruptContent, type Key } from "./schemas.ts";
@@ -931,8 +936,7 @@ describe("openWithPager", () => {
       it("closes the stdin gate while the pager owns the terminal", async () => {
         const gatesDuringPager: boolean[] = [];
         mockPagerSpawn({
-          onSpawn: () =>
-            gatesDuringPager.push(getState().terminal.isStdinGateClosed),
+          onSpawn: () => gatesDuringPager.push(isStdinGated()),
         });
 
         await openWithPager({
@@ -945,7 +949,7 @@ describe("openWithPager", () => {
         assert.deepStrictEqual(
           {
             gatesDuringPager,
-            gateClosedAfter: getState().terminal.isStdinGateClosed,
+            gateClosedAfter: isStdinGated(),
           },
           { gatesDuringPager: [true], gateClosedAfter: false },
         );
@@ -5011,7 +5015,7 @@ editor input
         actions.abortControllers.setQuestion(null);
         let gateClosedDuringEditor: boolean | undefined;
         const { spawned } = mockEditorSpawn(() => {
-          gateClosedDuringEditor = getState().terminal.isStdinGateClosed;
+          gateClosedDuringEditor = isStdinGated();
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "draft");
         });
 
@@ -5022,7 +5026,7 @@ editor input
           {
             spawned,
             gateClosedDuringEditor,
-            gateClosedAfter: getState().terminal.isStdinGateClosed,
+            gateClosedAfter: isStdinGated(),
           },
           {
             spawned: ["vi '/tmp/lasso-test-uuid.txt'"],
@@ -5135,7 +5139,7 @@ editor input
         let gateClosedDuringEditor: boolean | undefined;
         let editorContentDuringEditor: string | undefined;
         mockEditorSpawn(() => {
-          gateClosedDuringEditor = getState().terminal.isStdinGateClosed;
+          gateClosedDuringEditor = isStdinGated();
           editorContentDuringEditor = testFs._files.get(
             "/tmp/lasso-test-uuid.txt",
           );
@@ -5149,7 +5153,7 @@ editor input
           {
             gateClosedDuringEditor,
             editorContentDuringEditor,
-            gateClosedAfter: getState().terminal.isStdinGateClosed,
+            gateClosedAfter: isStdinGated(),
           },
           {
             gateClosedDuringEditor: true,
@@ -5376,12 +5380,26 @@ editor input
         );
       });
 
-      it("ignores keymaps while the stop-recording question is pending", async () => {
+      it("ignores keymaps while the terminal is loaned", async () => {
         actions.config.setKeymaps({
           ...defaultConfig.keymaps,
           new: { name: "k", ctrl: true },
         });
-        actions.terminal.setIsNonBlockingProcessOngoing(true);
+        await handOffTerminal(async () => {
+          harness.emitKey({ name: "k", ctrl: true });
+          await harness.flush();
+          return null;
+        }, "keep-open");
+        assert.deepStrictEqual(harness.writes, []);
+        assert.strictEqual(getState().terminal.editorInputValue, null);
+      });
+
+      it("ignores keymaps in the tick after a handoff closes the stdin gate", async () => {
+        actions.config.setKeymaps({
+          ...defaultConfig.keymaps,
+          new: { name: "k", ctrl: true },
+        });
+        await handOffTerminal(() => Promise.resolve(null), "close");
         harness.emitKey({ name: "k", ctrl: true });
         await harness.flush();
         assert.deepStrictEqual(harness.writes, []);
@@ -5495,10 +5513,7 @@ editor input
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "  edited  ");
         });
         harness.emitKey({ name: "g", ctrl: true });
-        assert.strictEqual(
-          getState().terminal.isNonBlockingProcessOngoing,
-          true,
-        );
+        assert.strictEqual(isTerminalLoaned(), true);
         await harness.flush();
         assert.deepStrictEqual(prompts, []);
         assert.deepStrictEqual(harness.writes, [
@@ -5507,10 +5522,7 @@ editor input
           { chunk: "edited", key: undefined },
         ]);
         assert.strictEqual(getState().terminal.editorInputValue, "  edited  ");
-        assert.strictEqual(
-          getState().terminal.isNonBlockingProcessOngoing,
-          false,
-        );
+        assert.strictEqual(isTerminalLoaned(), false);
       });
 
       it("runs paste command with clipboard when its keymap matches", async () => {
@@ -5533,7 +5545,7 @@ editor input
         );
       });
 
-      it("replays stdout printed while the editor was open and clears the buffer", async () => {
+      it("replays stdout printed while the editor was open", async () => {
         const getWrites = mockStdoutWrites();
         mockEditorSpawn(() => {
           print.doing("during editor");
@@ -5542,10 +5554,6 @@ editor input
         harness.emitKey({ name: "g", ctrl: true });
         await harness.flush();
 
-        assert.strictEqual(
-          getState().terminal.bufferedStdoutWhileEditorOpen,
-          "",
-        );
         assert.deepStrictEqual(getWrites(), [
           `${PURPLE}⚗ during editor${RESET}\n`,
         ]);
@@ -5891,7 +5899,7 @@ editor input
       });
 
       it("clears the line on unmatched keys during loading", () => {
-        actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
+        startLoadingState();
         harness.emitKey({ name: "z", ctrl: true });
         assert.deepStrictEqual(harness.writes, [
           { chunk: null, key: { ctrl: true, name: "u" } },
@@ -5904,7 +5912,7 @@ editor input
           ...defaultConfig.keymaps,
           new: { name: "k", ctrl: true },
         });
-        actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
+        startLoadingState();
         harness.emitKey({ name: "k", ctrl: true });
         assert.deepStrictEqual(harness.writes, [
           { chunk: null, key: { ctrl: true, name: "u" } },
@@ -5918,7 +5926,7 @@ editor input
           new: { name: "k", ctrl: true },
         });
         actions.abortControllers.setQuestion(null);
-        actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
+        startLoadingState();
         harness.emitKey({ name: "k", ctrl: true });
         assert.deepStrictEqual(getWrites(), []);
         assert.deepStrictEqual(harness.writes, []);
@@ -6063,7 +6071,7 @@ editor input
       it("handles /edit command and logs editor content to the transcript", async () => {
         let gateClosedDuringEditor: boolean | undefined;
         mockEditorSpawn(() => {
-          gateClosedDuringEditor = getState().terminal.isStdinGateClosed;
+          gateClosedDuringEditor = isStdinGated();
           testFs.writeFile("/tmp/lasso-test-uuid.txt", "from editor");
         });
         const result = await resolveSlashCommand("/edit");
@@ -6072,13 +6080,13 @@ editor input
         assert.deepStrictEqual(
           {
             gateClosedDuringEditor,
-            gateClosedAfter: getState().terminal.isStdinGateClosed,
-            nonBlockingAfter: getState().terminal.isNonBlockingProcessOngoing,
+            gateClosedAfter: isStdinGated(),
+            loanedAfter: isTerminalLoaned(),
           },
           {
             gateClosedDuringEditor: true,
             gateClosedAfter: false,
-            nonBlockingAfter: false,
+            loanedAfter: false,
           },
         );
         assert.deepStrictEqual(getState().conversation.transcript, [
@@ -6091,7 +6099,7 @@ editor input
         let gateClosedDuringEditor: boolean | undefined;
         let editorContentDuringEditor: string | undefined;
         mockEditorSpawn(() => {
-          gateClosedDuringEditor = getState().terminal.isStdinGateClosed;
+          gateClosedDuringEditor = isStdinGated();
           editorContentDuringEditor = testFs._files.get(
             "/tmp/lasso-test-uuid.txt",
           );
@@ -6104,14 +6112,14 @@ editor input
           {
             gateClosedDuringEditor,
             editorContentDuringEditor,
-            gateClosedAfter: getState().terminal.isStdinGateClosed,
-            nonBlockingAfter: getState().terminal.isNonBlockingProcessOngoing,
+            gateClosedAfter: isStdinGated(),
+            loanedAfter: isTerminalLoaned(),
           },
           {
             gateClosedDuringEditor: true,
             editorContentDuringEditor: "clip",
             gateClosedAfter: false,
-            nonBlockingAfter: false,
+            loanedAfter: false,
           },
         );
         assert.deepStrictEqual(getState().conversation.transcript, [
@@ -6283,7 +6291,7 @@ editor input
           makeFakeRlWithWrites({
             question: () => {
               recordingDuringQuestion = getState().terminal.isRecording;
-              gateClosedDuringQuestion = getState().terminal.isStdinGateClosed;
+              gateClosedDuringQuestion = isStdinGated();
               return Promise.resolve("");
             },
           }).rl,
@@ -7712,14 +7720,15 @@ Analyze carefully.`,
 
     it("prints the configuration warning while stdout is muted", async () => {
       actions.terminal.resetStdout();
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
-      const result = await recordAndTranscribeInput();
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
-      assert.strictEqual(result, null);
-      assert.deepStrictEqual(
-        getState().terminal.bufferedStdoutWhileEditorOpen,
-        "",
+      const { result, writesDuringCallback } = await handOffWithWritesSnapshot(
+        getWrites,
+        () => recordAndTranscribeInput(),
+        "keep-open",
       );
+      assert.strictEqual(result, null);
+      assert.deepStrictEqual(writesDuringCallback, [
+        `${YELLOW}▲ Warning! You're missing required configuration options for /record.\n- Set the \`LASSO_TRANSCRIPTION_API_KEY\` environment variable, e.g. \`export LASSO_TRANSCRIPTION_API_KEY=...\`\n- Set \`transcriptionSdkProvider\` in your config file (\`openai\` or \`google\`)\n- Set \`transcriptionModel\` in your config file${RESET}\n`,
+      ]);
       assert.strictEqual(testFs._files.has("/tmp/lasso-test-uuid.wav"), false);
     });
 
@@ -7820,23 +7829,25 @@ Analyze carefully.`,
       actions.config.setTranscriptionModel("gpt-4o-transcribe");
       testProcessEnv._set("LASSO_TRANSCRIPTION_API_KEY", "key");
       mockRecording();
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
       actions.terminal.setRl(
         makeFakeRl({
           question: () => Promise.reject(makeAbortError("aborted")),
         }),
       );
       actions.terminal.resetStdout();
-      const result = await recordAndTranscribeInput();
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
+      const { result, writesDuringCallback } = await handOffWithWritesSnapshot(
+        getWrites,
+        () => recordAndTranscribeInput(),
+        "keep-open",
+      );
       assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), [
+      assert.deepStrictEqual(writesDuringCallback, [
         `${RED}⏺${RESET} Press enter to stop recording \n`,
       ]);
-      assert.strictEqual(
-        getState().terminal.bufferedStdoutWhileEditorOpen,
+      assert.deepStrictEqual(getWrites(), [
+        `${RED}⏺${RESET} Press enter to stop recording \n`,
         `${YELLOW}▲ Cancelled${RESET}\n`,
-      );
+      ]);
       assert.strictEqual(testFs._files.has("/tmp/lasso-test-uuid.wav"), false);
     });
 
@@ -7924,20 +7935,18 @@ Analyze carefully.`,
       mock.method(aiDeps, "transcribe", () =>
         Promise.reject(new Error("bad audio")),
       );
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
       actions.terminal.resetStdout();
-      const result = await recordAndTranscribeInput();
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
+      const { result, writesDuringCallback } = await handOffWithWritesSnapshot(
+        getWrites,
+        () => recordAndTranscribeInput(),
+        "keep-open",
+      );
       assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), [
+      assert.deepStrictEqual(writesDuringCallback, [
         `${RED}⏺${RESET} Press enter to stop recording \n`,
         `${PURPLE}⚗ Transcribing…${RESET}\n`,
         `${RED}‼ Error while transcribing: bad audio${RESET}\n`,
       ]);
-      assert.deepStrictEqual(
-        getState().terminal.bufferedStdoutWhileEditorOpen,
-        "",
-      );
       assert.strictEqual(testFs._files.has("/tmp/lasso-test-uuid.wav"), false);
     });
 
@@ -7950,70 +7959,18 @@ Analyze carefully.`,
       mock.method(aiDeps, "transcribe", () =>
         Promise.reject(new Error("bad audio")),
       );
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
       actions.terminal.resetStdout();
-      const result = await recordAndTranscribeInput({ isTyped: true });
-      actions.terminal.setIsNonBlockingProcessOngoing(false);
-      assert.strictEqual(result, null);
-      assert.deepStrictEqual(getWrites(), []);
-      assert.deepStrictEqual(
-        getState().terminal.bufferedStdoutWhileEditorOpen,
-        `${PURPLE}⚗ Transcribing…${RESET}\n${RED}‼ Error while transcribing: bad audio${RESET}\n`,
+      const { result, writesDuringCallback } = await handOffWithWritesSnapshot(
+        getWrites,
+        () => recordAndTranscribeInput({ isTyped: true }),
+        "keep-open",
       );
+      assert.strictEqual(result, null);
+      assert.deepStrictEqual(writesDuringCallback, []);
+      assert.deepStrictEqual(getWrites(), [
+        `${PURPLE}⚗ Transcribing…${RESET}\n${RED}‼ Error while transcribing: bad audio${RESET}\n`,
+      ]);
       assert.strictEqual(testFs._files.has("/tmp/lasso-test-uuid.wav"), false);
-    });
-  });
-
-  describe("mutedStdout", () => {
-    it("passes output through normally", () => {
-      mutedStdout.write("echo chars");
-      assert.deepStrictEqual(getWrites(), [Buffer.from("echo chars")]);
-    });
-
-    it("drops output while a non-blocking process is ongoing", () => {
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
-      actions.terminal.resetStdout();
-      mutedStdout.write("echo chars");
-      assert.deepStrictEqual(getWrites(), []);
-    });
-  });
-
-  describe("shouldMuteStdout", () => {
-    it("is false initially", () => {
-      assert.strictEqual(shouldMuteStdout(), false);
-    });
-
-    it("is true while the loading state spinner is active", () => {
-      actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
-      assert.strictEqual(shouldMuteStdout(), true);
-    });
-    it("is true while the loading state spinner is active", () => {
-      actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
-      assert.strictEqual(shouldMuteStdout(), true);
-    });
-    it("is true while the loading state spinner is active", () => {
-      actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
-      assert.strictEqual(shouldMuteStdout(), true);
-    });
-    it("is true while the loading state spinner is active", () => {
-      actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
-      assert.strictEqual(shouldMuteStdout(), true);
-    });
-    it("is true while the loading state spinner is active", () => {
-      actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
-      assert.strictEqual(shouldMuteStdout(), true);
-    });
-    it("is true while the loading state spinner is active", () => {
-      actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
-      assert.strictEqual(shouldMuteStdout(), true);
-    });
-    it("is true while the loading state spinner is active", () => {
-      actions.terminal.setLoadingStateTimeout({} as NodeJS.Timeout);
-      assert.strictEqual(shouldMuteStdout(), true);
-    });
-    it("is true while a non-blocking process is ongoing", () => {
-      actions.terminal.setIsNonBlockingProcessOngoing(true);
-      assert.strictEqual(shouldMuteStdout(), true);
     });
   });
 

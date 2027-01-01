@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { exit } from "./exit.ts";
 import { actions, getState } from "./state.ts";
 import { listSessions, registerSession } from "./sessions.ts";
-import { startLoadingState } from "./printing.ts";
+import { isLoadingStateActive, startLoadingState } from "./handoff.ts";
 import {
   makeFakeMcpClient,
   makeFakeRl,
@@ -40,14 +40,14 @@ describe("exit", () => {
   it("stops the loading spinner before it exits", async () => {
     mockProcessExit();
     startLoadingState();
-    assert.notStrictEqual(getState().terminal.loadingStateTimeout, null);
+    assert.strictEqual(isLoadingStateActive(), true);
 
     await assert.rejects(
       exit({ code: 0, isTyped: false }),
       /process.exit called/,
     );
 
-    assert.strictEqual(getState().terminal.loadingStateTimeout, null);
+    assert.strictEqual(isLoadingStateActive(), false);
   });
 
   it("exits when no readline is open", async () => {

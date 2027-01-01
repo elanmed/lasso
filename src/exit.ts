@@ -1,5 +1,6 @@
 import { getState } from "./state.ts";
-import { print, stopLoadingState } from "./printing.ts";
+import { print } from "./printing.ts";
+import { stopLoadingState } from "./handoff.ts";
 import { endSession } from "./sessions.ts";
 import { getMessageFromError } from "./utils.ts";
 import { closeEditorPane } from "./editorPane.ts";

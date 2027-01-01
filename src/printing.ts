@@ -12,36 +12,23 @@ import {
   bold,
   wrapInColor,
   formatCount,
+  getUnicodeChar,
 } from "./utils.ts";
-import { assertAtRuntime } from "./asserts.ts";
 import { actions, getState, isApiStreamOngoing } from "./state.ts";
+import {
+  isLoadingStateActive,
+  startLoadingState,
+  stopLoadingState,
+  writeStdout,
+} from "./handoff.ts";
 import { getTempFilePath } from "./paths.ts";
 import { execaDeps, fsDeps, processDeps } from "./deps.ts";
-
-export function getUnicodeChar(char: string) {
-  const map = {
-    ["⚙"]: "*",
-    ["┊"]: "|",
-    ["…"]: "~",
-    ["━"]: "=",
-    ["▲"]: "!",
-    ["‼"]: "!",
-    ["⚗"]: ">",
-    ["⚑"]: "@",
-    ["→"]: ">",
-    ["←"]: "<",
-  };
-  assertAtRuntime(char in map);
-  const replacement = map[char as keyof typeof map];
-  if (getState().config.asciiOnly) return replacement;
-  return char;
-}
 
 export function truncateExactLine(str: string, padding = 0) {
   const maxLen = Math.max(1, getMaxColLength() - padding);
   const trimmedStr = str.trim();
   const newlineIdx = trimmedStr.indexOf("\n");
-  const ellipsis = getUnicodeChar("…");
+  const ellipsis = getUnicodeChar("…", getState().config.asciiOnly);
 
   const firstLine = (() => {
     if (newlineIdx === -1) return trimmedStr;
@@ -73,27 +60,35 @@ interface PrintOpts {
 
 export const print = {
   doing: (text: string, opts: PrintOpts = {}) =>
-    buildColorPrint(getUnicodeChar("⚗"))(text, "purple", opts),
-  error: (text: string, opts: PrintOpts = {}) =>
-    buildColorPrint(getUnicodeChar("‼"), { isDiagnostic: true })(
+    buildColorPrint(getUnicodeChar("⚗", getState().config.asciiOnly))(
       text,
-      "red",
+      "purple",
       opts,
     ),
+  error: (text: string, opts: PrintOpts = {}) =>
+    buildColorPrint(getUnicodeChar("‼", getState().config.asciiOnly), {
+      isDiagnostic: true,
+    })(text, "red", opts),
   info: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint()(text, "blue", opts),
   tool: (text: string, opts: PrintOpts = {}) =>
-    buildColorPrint(getUnicodeChar("⚙"))(text, "blue", opts),
+    buildColorPrint(getUnicodeChar("⚙", getState().config.asciiOnly))(
+      text,
+      "blue",
+      opts,
+    ),
   mail: (text: string, opts: PrintOpts = {}) =>
-    buildColorPrint(getUnicodeChar("⚑"))(text, "blue", opts),
+    buildColorPrint(getUnicodeChar("⚑", getState().config.asciiOnly))(
+      text,
+      "blue",
+      opts,
+    ),
   infoSubtle: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint()(text, "grey", opts),
   warning: (text: string, opts: PrintOpts = {}) =>
-    buildColorPrint(getUnicodeChar("▲"), { isDiagnostic: true })(
-      text,
-      "yellow",
-      opts,
-    ),
+    buildColorPrint(getUnicodeChar("▲", getState().config.asciiOnly), {
+      isDiagnostic: true,
+    })(text, "yellow", opts),
   plain: (text: string, opts: PrintOpts = {}) =>
     buildColorPrint()(text, "none", opts),
   headless: (text: string) => {
@@ -134,17 +129,10 @@ export function buildColorPrint(
       return;
     }
 
-    const { isNonBlockingProcessOngoing } = getState().terminal;
-    if (isNonBlockingProcessOngoing) {
-      actions.terminal.appendBufferedStdoutWhileEditorOpen(out);
-      actions.terminal.appendStdoutTail(out);
-      return;
-    }
-
-    const wasSpinnerActive = getState().terminal.loadingStateTimeout !== null;
+    const wasLoadingStateActive = isLoadingStateActive();
     stopLoadingState();
-    processDeps.stdout.write(out);
-    if (wasSpinnerActive) startLoadingState();
+    writeStdout(out);
+    if (wasLoadingStateActive) startLoadingState();
     actions.terminal.appendStdoutTail(out);
   };
 }
@@ -187,52 +175,6 @@ export function finishInitializingLoadingState(startTime: bigint) {
   );
 }
 
-export function startLoadingState() {
-  if (getState().terminal.isHeadless) return;
-  if (getState().terminal.isNonBlockingProcessOngoing) return;
-  if (getState().terminal.loadingStateTimeout !== null) return;
-
-  writeLoadingStateFrame();
-  const timeout = setInterval(() => {
-    writeLoadingStateFrame();
-  }, getState().config.loadingStateFrameDuration);
-  actions.terminal.setLoadingStateTimeout(timeout);
-}
-
-function getLoadingStateLabel() {
-  if (getState().terminal.isInitializing) {
-    return `Initializing${getUnicodeChar("…")} (type to queue a message)`;
-  }
-  return null;
-}
-
-function writeLoadingStateFrame() {
-  const { loadingStateFrames } = getState().config;
-  const frame = String(
-    loadingStateFrames[
-      getState().terminal.loadingStateFrameIdx % loadingStateFrames.length
-    ],
-  );
-  const label = getLoadingStateLabel();
-  processDeps.stdout.write(`\r${label === null ? frame : `${frame} ${label}`}`);
-  actions.terminal.incrementLoadingStateFrameIdx();
-}
-
-export function stopLoadingState() {
-  const { loadingStateTimeout } = getState().terminal;
-  if (loadingStateTimeout === null) return;
-
-  clearInterval(loadingStateTimeout);
-  actions.terminal.setLoadingStateTimeout(null);
-
-  const { loadingStateFrames } = getState().config;
-  const label = getLoadingStateLabel();
-  const labelWidth = label === null ? 0 : label.length + 1;
-  const lineLength = (loadingStateFrames[0]?.length ?? 0) + labelWidth;
-  processDeps.stdout.write(`\r${" ".repeat(lineLength)}\r`);
-  actions.terminal.resetLoadingStateFrameIdx();
-}
-
 export function printForkHint() {
   print.info(`Fork this session with /fork ${getState().session.sessionId}`);
 }
@@ -243,7 +185,7 @@ interface FencePrintOpts {
 }
 
 export function wrapInFence(text: string) {
-  const fence = getUnicodeChar("━").repeat(2);
+  const fence = getUnicodeChar("━", getState().config.asciiOnly).repeat(2);
   return `${fence} ${text} ${fence}`;
 }
 
@@ -432,7 +374,7 @@ export function truncateLines(
 ) {
   const lines = str.split("\n").filter((line) => line.length !== 0);
   const joined = lines.slice(0, maxLines).join("\n").trim();
-  const ellipsis = getUnicodeChar("…");
+  const ellipsis = getUnicodeChar("…", getState().config.asciiOnly);
 
   if (joined.length > maxChars) {
     return joined
@@ -458,8 +400,8 @@ export function toolPrint(
   const detailText = truncateLines(detail, { maxLines, maxChars });
   const labelText =
     detailText === ""
-      ? `${getUnicodeChar("⚙")} ${bold(label)}`
-      : `${getUnicodeChar("⚙")} ${bold(label)}: `;
+      ? `${getUnicodeChar("⚙", getState().config.asciiOnly)} ${bold(label)}`
+      : `${getUnicodeChar("⚙", getState().config.asciiOnly)} ${bold(label)}: `;
   const detailSuffix = detailText === "" ? "" : wrapInColor(detailText, "grey");
 
   print.plain(`${wrapInColor(labelText, "blue")}${detailSuffix}`);
@@ -525,39 +467,6 @@ export function mailPrint(request: MailPrintRequest) {
     .join("\n");
 
   print.plain(wrapInColor(text, "grey"));
-}
-
-export async function wrapToOpenNonBlockingProcess<T>(
-  cb: () => Promise<T>,
-  { closeStdinGate }: { closeStdinGate: boolean },
-) {
-  actions.terminal.setIsNonBlockingProcessOngoing(true);
-  stopLoadingState();
-  if (closeStdinGate) {
-    actions.terminal.closeStdinGate();
-    processDeps.stdin.pause();
-  }
-  const ret = await cb();
-  if (closeStdinGate) {
-    processDeps.stdin.resume();
-    // keys typed while stdin was paused sit in the tty queue and arrive as
-    // soon as it resumes, so keep the gate shut a tick to drop them
-    processDeps.setImmediate(() => {
-      actions.terminal.openStdinGate();
-    });
-  } else {
-    actions.terminal.openStdinGate();
-  }
-  actions.terminal.setIsNonBlockingProcessOngoing(false);
-  const bufferedStdout = getState().terminal.bufferedStdoutWhileEditorOpen;
-  if (bufferedStdout.length > 0) {
-    processDeps.stdout.write(bufferedStdout);
-    actions.terminal.resetBufferedStdoutWhileEditorOpen();
-  }
-  if (getState().terminal.isInitializing || isApiStreamOngoing()) {
-    startLoadingState();
-  }
-  return ret;
 }
 
 export interface SpacingOpts {
