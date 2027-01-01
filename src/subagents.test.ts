@@ -5,7 +5,6 @@ import {
   launchSubagent,
   listSubagents,
 } from "./subagents.ts";
-import { getSubagentPrompt } from "./prompts.ts";
 import { actions } from "./state.ts";
 import { listNewMail } from "./storage.ts";
 import { stopAllProcesses } from "./supervisor.ts";
@@ -389,14 +388,7 @@ describe("subagents", () => {
         },
       ]);
       assert.strictEqual(children[0].stdin.ended, true);
-      assert.deepStrictEqual(children[0].stdin.writes, [
-        getSubagentPrompt({
-          access: "read-only",
-          mcpClients: {},
-          parentSessionId: "test-uuid",
-          task: "port the parser",
-        }),
-      ]);
+      assert.deepStrictEqual(children[0].stdin.writes, ["port the parser"]);
     });
   });
 });

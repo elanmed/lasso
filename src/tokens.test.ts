@@ -29,10 +29,12 @@ import { getMainAgentPrompt } from "./prompts.ts";
 import {
   setupTestContext,
   mockStdoutWrites,
+  testProcessEnv,
   setTokenBreakdownMcps,
   setTokenBreakdownSkills,
   RESET,
   YELLOW,
+  subagentPromptExpectation,
 } from "./test-helpers.ts";
 
 describe("token utilities", () => {
@@ -125,6 +127,36 @@ describe("state", () => {
 ctx body
 
 skills body`,
+      );
+    });
+
+    it("getSystemContent gives a read-only session with a parent the read-only subagent prompt", () => {
+      testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+      actions.terminal.setIsReadOnly(true);
+      actions.content.setContextStr("ctx body");
+      actions.content.setAvailableSkillsStr("skills body");
+      assert.strictEqual(
+        getSystemContent(),
+        `${subagentPromptExpectation({
+          roleLi:
+            "- You are a read-only subagent. Although you have access to the `bash` tool, you must NOT use it to perform any modifications to the file system.",
+          mcpServersLis: "No available MCP servers",
+          includeWrite: false,
+        })}\n\nctx body\n\nskills body`,
+      );
+    });
+
+    it("getSystemContent gives a read-write session with a parent the read-write subagent prompt", () => {
+      testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+      actions.content.setContextStr("ctx body");
+      actions.content.setAvailableSkillsStr("skills body");
+      assert.strictEqual(
+        getSystemContent(),
+        `${subagentPromptExpectation({
+          roleLi: "- You are a subagent with read-write access.",
+          mcpServersLis: "No available MCP servers",
+          includeWrite: true,
+        })}\n\nctx body\n\nskills body`,
       );
     });
 

@@ -158,12 +158,10 @@ export const getSubagentPrompt = ({
   access,
   mcpClients,
   parentSessionId,
-  task,
 }: {
   access: "read-only" | "read-write";
   mcpClients: MCPClients;
   parentSessionId: string;
-  task: string;
 }) => `${headingOne}
 
 ${corePrinciplesHeading}
@@ -191,9 +189,7 @@ ${readInstructions}${
     : `
 
 ${writeInstructions}`
-}
-
-${task}`;
+}`;
 
 const sharedLis = `- Summarize into exactly two sections: "## Key facts" and "## Everything else".
 - Key facts are details that must survive all future compactions, such as decisions, file paths, task state, and user preferences.

@@ -261,6 +261,33 @@ describe("runHeadlessAndExit", () => {
     ]);
     assert.deepStrictEqual(listSessions(), []);
   });
+
+  it("sends the stdin task as the first user message, not in the subagent prompt", async () => {
+    mockProcessExit();
+    mockHeadlessTask();
+    testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+    let capturedMessages: unknown;
+    let capturedInstructions = "";
+    mockGenerateText((options: Record<string, unknown>) => {
+      capturedMessages = options["messages"];
+      capturedInstructions = options["instructions"] as string;
+      return Promise.resolve(makeGenerateTextResult({ text: "the answer" }));
+    });
+
+    await assert.rejects(
+      runHeadlessAndExit(makeCliOptions()),
+      /process.exit called/,
+    );
+
+    assert.deepStrictEqual(capturedMessages, [
+      { role: "user", content: "do it" },
+    ]);
+    assert.doesNotMatch(capturedInstructions, /do it/);
+    assert.match(
+      capturedInstructions,
+      /^- You are a subagent with read-write access\.$/m,
+    );
+  });
 });
 
 describe("runHeadlessAndExit in listen mode", () => {

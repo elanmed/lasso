@@ -58,6 +58,7 @@ import {
   mockSetTimeout,
   mockSetInterval,
   mockClearInterval,
+  testProcessEnv,
 } from "./test-helpers.ts";
 
 function makeFakeFetch(
@@ -1133,6 +1134,43 @@ three`,
       assert.strictEqual(isBuiltinToolName("list_sessions"), true);
       assert.strictEqual(isBuiltinToolName("mcp_tool"), false);
       assert.strictEqual(isBuiltinToolName("toString"), false);
+    });
+
+    it("drops the subagent tools from a read-write session with a parent", () => {
+      testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+
+      assert.deepStrictEqual(Object.keys(getBaseAgentTools()), [
+        "web_fetch_html",
+        "web_fetch_json",
+        "load_skill",
+        "bash",
+        "read_image",
+        "mcp_list_resources",
+        "mcp_read_resource",
+        "send_mail",
+        "list_sessions",
+        "run_in_background",
+        "read_process_output",
+        "stop_process",
+        "list_processes",
+      ]);
+    });
+
+    it("drops the subagent tools from a read-only session with a parent", () => {
+      testProcessEnv._set("LASSO_PARENT_SESSION_ID", "parent-session");
+      actions.terminal.setIsReadOnly(true);
+
+      assert.deepStrictEqual(Object.keys(getBaseAgentTools()), [
+        "web_fetch_html",
+        "web_fetch_json",
+        "load_skill",
+        "bash",
+        "read_image",
+        "mcp_list_resources",
+        "mcp_read_resource",
+        "send_mail",
+        "list_sessions",
+      ]);
     });
 
     it("drops the subagent launch and stop tools in read-only mode", () => {

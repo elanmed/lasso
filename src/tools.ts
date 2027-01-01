@@ -16,7 +16,7 @@ import {
   stringify,
   normalizeNewline,
 } from "./utils.ts";
-import { listSessions } from "./sessions.ts";
+import { getParentSessionId, listSessions } from "./sessions.ts";
 import { formatProcessExitBody, reportProcessExit, sendMail } from "./mail.ts";
 import { launchSubagent, listSubagents } from "./subagents.ts";
 import {
@@ -746,6 +746,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, webFetchToolSchema.parse(input).href);
       },
       availableInReadOnly: true,
+      availableInSubagent: true,
     },
     web_fetch_json: {
       description:
@@ -757,6 +758,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, webFetchToolSchema.parse(input).href);
       },
       availableInReadOnly: true,
+      availableInSubagent: true,
     },
     load_skill: {
       description: "Load a skill to get specialized instructions",
@@ -766,6 +768,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, loadSkillToolSchema.parse(input).name);
       },
       availableInReadOnly: true,
+      availableInSubagent: true,
     },
     bash: {
       description: "Execute a bash command and return its output.",
@@ -807,6 +810,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         await toolCallDiffer.diffAndCleanup(toolCallId, parsedInput.filePaths);
       },
       availableInReadOnly: true,
+      availableInSubagent: true,
     },
     read_image: {
       description: "Read an image file from disk so you can look at it",
@@ -833,6 +837,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, readImageSchema.parse(input).filePath);
       },
       availableInReadOnly: true,
+      availableInSubagent: true,
     },
     mcp_list_resources: {
       description: "List the resources of an mcp server",
@@ -843,6 +848,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, mcpListResourcesSchema.parse(input).server);
       },
       availableInReadOnly: true,
+      availableInSubagent: true,
     },
     mcp_read_resource: {
       description: "Read a resource from an mcp server",
@@ -853,6 +859,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, `${parsedInput.server} ${parsedInput.uri}`);
       },
       availableInReadOnly: true,
+      availableInSubagent: true,
     },
     send_mail: {
       description:
@@ -890,6 +897,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         });
       },
       availableInReadOnly: true,
+      availableInSubagent: true,
     },
     list_sessions: {
       description:
@@ -906,6 +914,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, "");
       },
       availableInReadOnly: true,
+      availableInSubagent: true,
     },
     run_in_background: {
       description:
@@ -932,6 +941,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, runInBackgroundToolSchema.parse(input).command);
       },
       availableInReadOnly: false,
+      availableInSubagent: true,
     },
     read_process_output: {
       description:
@@ -954,6 +964,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, String(processPidToolSchema.parse(input).pid));
       },
       availableInReadOnly: false,
+      availableInSubagent: true,
     },
     stop_process: {
       description:
@@ -964,6 +975,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, String(processPidToolSchema.parse(input).pid));
       },
       availableInReadOnly: false,
+      availableInSubagent: true,
     },
     list_processes: {
       description:
@@ -977,6 +989,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, "");
       },
       availableInReadOnly: false,
+      availableInSubagent: true,
     },
     list_subagents: {
       description:
@@ -993,6 +1006,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         toolPrint(toolName, "");
       },
       availableInReadOnly: false,
+      availableInSubagent: false,
     },
     launch_subagent: {
       description:
@@ -1020,6 +1034,7 @@ function createHarnessTools({ output }: HarnessToolsContext) {
         );
       },
       availableInReadOnly: false,
+      availableInSubagent: false,
     },
   };
 }
@@ -1101,18 +1116,28 @@ function getModelTools(
   return tools;
 }
 
+function buildModelTools(predicate: (entry: HarnessToolEntry) => boolean) {
+  return getModelTools(
+    Object.fromEntries(
+      Object.entries(harnessTools).filter(([, entry]) => predicate(entry)),
+    ),
+  );
+}
+
 const allModelTools = getModelTools(harnessTools);
 
-const readOnlyModelTools = getModelTools(
-  Object.fromEntries(
-    Object.entries(harnessTools).filter(
-      ([, entry]) => entry.availableInReadOnly,
-    ),
-  ),
+const readOnlyModelTools = buildModelTools(
+  (entry) => entry.availableInReadOnly,
+);
+
+const subagentModelTools = buildModelTools(
+  (entry) => entry.availableInSubagent,
 );
 
 export function getActiveHarnessTools() {
-  return getState().terminal.isReadOnly ? readOnlyModelTools : allModelTools;
+  if (getState().terminal.isReadOnly) return readOnlyModelTools;
+  if (getParentSessionId() !== null) return subagentModelTools;
+  return allModelTools;
 }
 
 export function getBaseAgentTools() {

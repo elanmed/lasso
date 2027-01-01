@@ -5,7 +5,8 @@ import {
   type ContextEntrySource,
   type SkillSource,
 } from "./state.ts";
-import { getMainAgentPrompt } from "./prompts.ts";
+import { getMainAgentPrompt, getSubagentPrompt } from "./prompts.ts";
+import { getParentSessionId } from "./sessions.ts";
 import {
   dedicatedSummaryRatio,
   maxTokenCountPerSummary,
@@ -57,15 +58,27 @@ export function stringifyMessages(messages: ModelMessage[]) {
   return stringify(messages, { replacer: removeMediaReplacer, space: 0 });
 }
 
+function getSystemPrompt() {
+  const { mcp, config, terminal } = getState();
+  const parentSessionId = getParentSessionId();
+  if (parentSessionId === null) {
+    return getMainAgentPrompt({
+      mcpClients: mcp.clients,
+      subagentModels: config.subagentModels,
+    });
+  }
+  return getSubagentPrompt({
+    access: terminal.isReadOnly ? "read-only" : "read-write",
+    mcpClients: mcp.clients,
+    parentSessionId,
+  });
+}
+
 export function getSystemContent() {
-  return [
-    getMainAgentPrompt({
-      mcpClients: getState().mcp.clients,
-      subagentModels: getState().config.subagentModels,
-    }),
-    getState().content.contextStr,
-    getState().content.skillsStr,
-  ].join("\n\n");
+  const { content } = getState();
+  return [getSystemPrompt(), content.contextStr, content.skillsStr].join(
+    "\n\n",
+  );
 }
 
 export function getToolsContentStr() {
@@ -288,14 +301,7 @@ export function getTokensByArea(): TokensByArea {
     ),
     context: getContextTokens(),
     tools: getToolsTokens(),
-    basePrompt: createValueAreaTokens(
-      strToApproxTokens(
-        getMainAgentPrompt({
-          mcpClients: getState().mcp.clients,
-          subagentModels: getState().config.subagentModels,
-        }),
-      ),
-    ),
+    basePrompt: createValueAreaTokens(strToApproxTokens(getSystemPrompt())),
     skills: getSkillTokens(),
   };
 }

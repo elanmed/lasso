@@ -1267,3 +1267,99 @@ export function mockMcpClients(...clients: (MCPClient | Error)[]) {
     return Promise.resolve(client);
   });
 }
+
+export const webSearchLis = [
+  "- When using the `web_fetch_html` tool or the `web_fetch_json` tool for web search, note that Google, Bing, and most other search engines block automated requests.",
+  "- Instead, use the following agent-friendly search engines via constructed urls.",
+  "  - `https://html.duckduckgo.com/html/?q=<url-encoded query>` (use with the `web_fetch_html` tool).",
+  "  - `https://search.marginalia.nu/search?query=<url-encoded query>` (use with the `web_fetch_html` tool).",
+  "  - `https://en.wikipedia.org/w/index.php?search=<url-encoded query>` (use with the `web_fetch_html` tool).",
+];
+
+export const bashInstructionsLis = (includeWrite: boolean) => [
+  "",
+  "## Filesystem actions via bash",
+  "",
+  "The following instructions show how to use plain bash to perform basic file operations. These instructions are suggestions - use them at your discretion. For example, you may prefer to write an inline Python or Node.js script, especially when editing multiple files at once.",
+  "",
+  "Note: ${START}, ${END}, ${LINE} are placeholders. Replace with actual line numbers.",
+  "",
+  "### Read a range of lines",
+  "```bash",
+  'sed -n "${START},${END}p" target.txt',
+  "```",
+  ...(includeWrite
+    ? [
+        "",
+        "### Write content to an empty file",
+        "```bash",
+        "cat > target.txt << 'EOF'",
+        "Your content here",
+        'with "quotes" and $variables left literal',
+        "EOF",
+        "```",
+        "",
+        "### Insert content starting after a line",
+        "```bash",
+        "INSERTFILE=$(mktemp)",
+        "cat > \"$INSERTFILE\" << 'EOF'",
+        "Content to insert",
+        "EOF",
+        "TMPFILE=$(mktemp)",
+        'sed -e "${LINE}r $INSERTFILE" target.txt > "$TMPFILE" && mv "$TMPFILE" target.txt',
+        'rm "$INSERTFILE"',
+        "```",
+        "",
+        "### Replace a range of lines",
+        "```bash",
+        "INSERTFILE=$(mktemp)",
+        "cat > \"$INSERTFILE\" << 'EOF'",
+        "Replacement content",
+        "EOF",
+        "TMPFILE=$(mktemp)",
+        'sed -e "${END}r $INSERTFILE" -e "${START},${END}d" target.txt > "$TMPFILE" && mv "$TMPFILE" target.txt',
+        'rm "$INSERTFILE"',
+        "```",
+        "",
+        "### Delete a range of lines",
+        "```bash",
+        "TMPFILE=$(mktemp)",
+        'sed -e "${START},${END}d" target.txt > "$TMPFILE" && mv "$TMPFILE" target.txt',
+        "```",
+      ]
+    : []),
+];
+
+export const subagentPromptExpectation = ({
+  roleLi,
+  mcpServersLis,
+  includeWrite,
+}: {
+  roleLi: string;
+  mcpServersLis: string;
+  includeWrite: boolean;
+}) =>
+  [
+    "# [lasso] Base system prompt",
+    "",
+    "## [lasso] Core principles",
+    "",
+    roleLi,
+    "",
+    "## [lasso] Mail",
+    "",
+    "- Mail is a message one session sends another. Mail is addressed by session id and sent with the `send_mail` tool.",
+    "- Mail arrives automatically as a user message before the next step of your turn. Never poll for mail with the `bash` tool.",
+    "- Your parent session id is parent-session: it is also in `LASSO_PARENT_SESSION_ID` and in the row the `list_sessions` tool shows as your parent.",
+    "- Your harness mails your parent when you finish or fail.",
+    "- Never send Mail to the parent that your harness will send automatically. Instead, Mail your parent to ask a question you cannot answer yourself, or to say you are blocked.",
+    "",
+    "## [lasso] Web search",
+    "",
+    ...webSearchLis,
+    "",
+    "## [lasso] MCP Servers",
+    "",
+    mcpServersLis,
+    ...bashInstructionsLis(includeWrite),
+  ].join("\n");
