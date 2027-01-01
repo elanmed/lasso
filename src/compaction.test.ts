@@ -2,7 +2,7 @@ import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import type { ModelMessage } from "ai";
 import type { ModelMessage as SchemasModelMessage } from "./schemas.ts";
-import { harnessTools } from "./tools.ts";
+import { getActiveHarnessTools } from "./tools.ts";
 import { strToApproxTokens } from "./tokens.ts";
 import { actions, getState } from "./state.ts";
 import { getUnsummarizedMessages } from "./conversation.ts";
@@ -263,7 +263,7 @@ describe("compaction", () => {
           abortSignal: new AbortController().signal,
         });
         const toolsTokensApprox = strToApproxTokens(
-          stringify(harnessTools, { space: 0 }),
+          stringify(getActiveHarnessTools(), { space: 0 }),
         );
         assert.strictEqual(strToApproxTokens(longUserContent) < 95_000, true);
         assert.strictEqual(
@@ -399,10 +399,13 @@ describe("compaction", () => {
           abortSignal: new AbortController().signal,
         });
         const withMcpTools = strToApproxTokens(
-          stringify({ ...harnessTools, mcp_tool: makeMcpTool() }, { space: 0 }),
+          stringify(
+            { ...getActiveHarnessTools(), mcp_tool: makeMcpTool() },
+            { space: 0 },
+          ),
         );
         const withoutMcpTools = strToApproxTokens(
-          stringify(harnessTools, { space: 0 }),
+          stringify(getActiveHarnessTools(), { space: 0 }),
         );
         assert.deepStrictEqual(getState().conversation.summaries, [
           { compacted: "compacted summary", compactedAt: 0, tokens: 25_000 },

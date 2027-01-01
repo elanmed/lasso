@@ -11,6 +11,7 @@ import {
   timeoutSettings,
   bashToolInputSchema,
   executeBashTool,
+  getActiveHarnessTools,
   getBaseAgentTools,
   isBuiltinToolName,
   executeMcpListResourcesTool,
@@ -22,6 +23,7 @@ import {
   createToolCallDiffer,
   deleteExpiredWebpageFiles,
   presentToolCall,
+  settleToolCall,
 } from "./tools.ts";
 import { registerSession } from "./sessions.ts";
 import { listNewMail, listSessionMail } from "./storage.ts";
@@ -1044,10 +1046,9 @@ three`,
       });
     });
 
-    it("passes the model output through in toModelOutput", async () => {
+    it("passes the model output through in toModelOutput", () => {
       const { toModelOutput } = harnessTools.read_image;
-      assert(toModelOutput !== undefined);
-      const result = await toModelOutput({
+      const result = toModelOutput({
         toolCallId: "tool-id",
         input: { filePath: "/test/cwd/image.png" },
         output: {
@@ -1068,10 +1069,9 @@ three`,
       });
     });
 
-    it("maps an error output to text in toModelOutput", async () => {
+    it("maps an error output to text in toModelOutput", () => {
       const { toModelOutput } = harnessTools.read_image;
-      assert(toModelOutput !== undefined);
-      const result = await toModelOutput({
+      const result = toModelOutput({
         toolCallId: "tool-id",
         input: { filePath: "/test/cwd/notes.txt" },
         output: {
@@ -1109,7 +1109,7 @@ three`,
 
   describe("TOOLS", () => {
     it("registers tools under the names referenced by the system prompt", () => {
-      assert.deepStrictEqual(Object.keys(harnessTools), [
+      assert.deepStrictEqual(Object.keys(getActiveHarnessTools()), [
         "web_fetch_html",
         "web_fetch_json",
         "load_skill",
@@ -1188,29 +1188,29 @@ three`,
   });
 
   describe("send_mail", () => {
-    it("returns the id of each sent message", async () => {
+    it("returns the id of each sent message", () => {
       registerSession("test-uuid");
 
-      const first = await harnessTools.send_mail.execute(
-        { recipients: ["other-session"], body: "hello" },
-        {} as never,
-      );
-      const second = await harnessTools.send_mail.execute(
-        { recipients: ["other-session"], body: "again" },
-        {} as never,
-      );
+      const first = harnessTools.send_mail.execute({
+        recipients: ["other-session"],
+        body: "hello",
+      });
+      const second = harnessTools.send_mail.execute({
+        recipients: ["other-session"],
+        body: "again",
+      });
 
       assert.deepStrictEqual(first, { content: "1", isError: false });
       assert.deepStrictEqual(second, { content: "2", isError: false });
     });
 
-    it("refuses to mail the calling session", async () => {
+    it("refuses to mail the calling session", () => {
       registerSession("test-uuid");
 
-      const result = await harnessTools.send_mail.execute(
-        { recipients: ["test-uuid"], body: "hello" },
-        {} as never,
-      );
+      const result = harnessTools.send_mail.execute({
+        recipients: ["test-uuid"],
+        body: "hello",
+      });
 
       assert.deepStrictEqual(result, {
         content: "Cannot send mail to your own session id test-uuid",
@@ -1219,13 +1219,13 @@ three`,
       assert.deepStrictEqual(listNewMail("test-uuid"), []);
     });
 
-    it("writes nothing when one of the recipients is the calling session", async () => {
+    it("writes nothing when one of the recipients is the calling session", () => {
       registerSession("test-uuid");
 
-      const result = await harnessTools.send_mail.execute(
-        { recipients: ["other-session", "test-uuid"], body: "hello" },
-        {} as never,
-      );
+      const result = harnessTools.send_mail.execute({
+        recipients: ["other-session", "test-uuid"],
+        body: "hello",
+      });
 
       assert.deepStrictEqual(result, {
         content: "Cannot send mail to your own session id test-uuid",
@@ -1234,13 +1234,13 @@ three`,
       assert.deepStrictEqual(listSessionMail("other-session"), []);
     });
 
-    it("writes one row per other session", async () => {
+    it("writes one row per other session", () => {
       registerSession("test-uuid");
 
-      const result = await harnessTools.send_mail.execute(
-        { recipients: ["first-session", "second-session"], body: "hello" },
-        {} as never,
-      );
+      const result = harnessTools.send_mail.execute({
+        recipients: ["first-session", "second-session"],
+        body: "hello",
+      });
 
       assert.deepStrictEqual(result, { content: "1", isError: false });
       assert.deepStrictEqual(listSessionMail("first-session"), [
@@ -1265,13 +1265,13 @@ three`,
       ]);
     });
 
-    it("returns an error result when the message cannot be sent", async () => {
+    it("returns an error result when the message cannot be sent", () => {
       mockFailingDatabase();
 
-      const result = await harnessTools.send_mail.execute(
-        { recipients: ["other-session"], body: "hello" },
-        {} as never,
-      );
+      const result = harnessTools.send_mail.execute({
+        recipients: ["other-session"],
+        body: "hello",
+      });
 
       assert.deepStrictEqual(result, {
         content: "Failed to send the mail",
@@ -1281,10 +1281,10 @@ three`,
   });
 
   describe("list_sessions", () => {
-    it("returns an error result when sessions cannot be listed", async () => {
+    it("returns an error result when sessions cannot be listed", () => {
       mockFailingDatabase();
 
-      const result = await harnessTools.list_sessions.execute({}, {} as never);
+      const result = harnessTools.list_sessions.execute();
 
       assert.deepStrictEqual(result, {
         content: "Failed to list sessions",
@@ -1292,7 +1292,7 @@ three`,
       });
     });
 
-    it("returns the listed sessions as compact json with the caller's row marked", async () => {
+    it("returns the listed sessions as compact json with the caller's row marked", () => {
       mock.method(Date, "now", () => 1_000);
       registerSession("test-uuid");
       addSessionRow({
@@ -1303,7 +1303,7 @@ three`,
         parentSessionId: null,
       });
 
-      const result = await harnessTools.list_sessions.execute({}, {} as never);
+      const result = harnessTools.list_sessions.execute();
 
       assert.deepStrictEqual(result, {
         content:
@@ -1319,13 +1319,12 @@ three`,
       stopAllProcesses();
     });
 
-    it("returns an error result when the command cannot be started", async () => {
+    it("returns an error result when the command cannot be started", () => {
       mockBackgroundSpawn({ withPid: false });
 
-      const result = await harnessTools.run_in_background.execute(
-        { command: "nope" },
-        {} as never,
-      );
+      const result = harnessTools.run_in_background.execute({
+        command: "nope",
+      });
 
       assert.deepStrictEqual(result, {
         content: "Failed to start the command",
@@ -1333,29 +1332,22 @@ three`,
       });
     });
 
-    it("starts a command in the background and returns its pid", async () => {
+    it("starts a command in the background and returns its pid", () => {
       mockBackgroundSpawn();
 
-      const result = await harnessTools.run_in_background.execute(
-        { command: "sleep 10" },
-        {} as never,
-      );
+      const result = harnessTools.run_in_background.execute({
+        command: "sleep 10",
+      });
 
       assert.deepStrictEqual(result, { content: "4242", isError: false });
     });
 
-    it("returns the captured output and state of a process", async () => {
+    it("returns the captured output and state of a process", () => {
       const { children } = mockBackgroundSpawn();
-      await harnessTools.run_in_background.execute(
-        { command: "printf hello" },
-        {} as never,
-      );
+      harnessTools.run_in_background.execute({ command: "printf hello" });
       children[0]?.stdout.emit("data", Buffer.from("hello"));
 
-      const result = await harnessTools.read_process_output.execute(
-        { pid: 4_242 },
-        {} as never,
-      );
+      const result = harnessTools.read_process_output.execute({ pid: 4_242 });
 
       assert.deepStrictEqual(result, {
         content:
@@ -1364,15 +1356,9 @@ three`,
       });
     });
 
-    it("returns an error result for a process it does not know", async () => {
-      const readResult = await harnessTools.read_process_output.execute(
-        { pid: 99 },
-        {} as never,
-      );
-      const stopResult = await harnessTools.stop_process.execute(
-        { pid: 99 },
-        {} as never,
-      );
+    it("returns an error result for a process it does not know", () => {
+      const readResult = harnessTools.read_process_output.execute({ pid: 99 });
+      const stopResult = harnessTools.stop_process.execute({ pid: 99 });
 
       assert.deepStrictEqual(readResult, {
         content: "No process with pid 99",
@@ -1384,18 +1370,12 @@ three`,
       });
     });
 
-    it("refuses to stop a process that already exited", async () => {
+    it("refuses to stop a process that already exited", () => {
       const { children } = mockBackgroundSpawn();
-      await harnessTools.run_in_background.execute(
-        { command: "echo done" },
-        {} as never,
-      );
+      harnessTools.run_in_background.execute({ command: "echo done" });
       children[0]?.emit("exit", 0, null);
 
-      const result = await harnessTools.stop_process.execute(
-        { pid: 4_242 },
-        {} as never,
-      );
+      const result = harnessTools.stop_process.execute({ pid: 4_242 });
 
       assert.deepStrictEqual(result, {
         content: "Process 4242 is not running",
@@ -1403,19 +1383,13 @@ three`,
       });
     });
 
-    it("stops a running command", async () => {
+    it("stops a running command", () => {
       mockBackgroundSpawn({ pid: 4_242 });
       mockProcessKill();
       mockSetTimeout();
-      await harnessTools.run_in_background.execute(
-        { command: "npm run dev" },
-        {} as never,
-      );
+      harnessTools.run_in_background.execute({ command: "npm run dev" });
 
-      const result = await harnessTools.stop_process.execute(
-        { pid: 4_242 },
-        {} as never,
-      );
+      const result = harnessTools.stop_process.execute({ pid: 4_242 });
 
       assert.deepStrictEqual(result, {
         content: "Stopped process 4242",
@@ -1423,12 +1397,9 @@ three`,
       });
     });
 
-    it("mails the owner when a command exits on its own", async () => {
+    it("mails the owner when a command exits on its own", () => {
       const { children } = mockBackgroundSpawn();
-      await harnessTools.run_in_background.execute(
-        { command: "sleep 0.1" },
-        {} as never,
-      );
+      harnessTools.run_in_background.execute({ command: "sleep 0.1" });
 
       children[0]?.emit("exit", 0, null);
 
@@ -1443,12 +1414,9 @@ three`,
       ]);
     });
 
-    it("mails the exit code of a command that fails", async () => {
+    it("mails the exit code of a command that fails", () => {
       const { children } = mockBackgroundSpawn();
-      await harnessTools.run_in_background.execute(
-        { command: "pnpm test" },
-        {} as never,
-      );
+      harnessTools.run_in_background.execute({ command: "pnpm test" });
 
       children[0]?.emit("exit", 1, null);
 
@@ -1463,12 +1431,9 @@ three`,
       ]);
     });
 
-    it("mails the signal that killed the command", async () => {
+    it("mails the signal that killed the command", () => {
       const { children } = mockBackgroundSpawn();
-      await harnessTools.run_in_background.execute(
-        { command: "pnpm test" },
-        {} as never,
-      );
+      harnessTools.run_in_background.execute({ command: "pnpm test" });
 
       children[0]?.emit("exit", null, "SIGKILL");
 
@@ -1483,27 +1448,21 @@ three`,
       ]);
     });
 
-    it("writes no letter for a command it stopped", async () => {
+    it("writes no letter for a command it stopped", () => {
       const { children } = mockBackgroundSpawn();
       mockProcessKill();
       mockSetTimeout();
-      await harnessTools.run_in_background.execute(
-        { command: "npm run dev" },
-        {} as never,
-      );
+      harnessTools.run_in_background.execute({ command: "npm run dev" });
 
-      await harnessTools.stop_process.execute({ pid: 4_242 }, {} as never);
+      harnessTools.stop_process.execute({ pid: 4_242 });
       children[0]?.emit("exit", null, "SIGTERM");
 
       assert.deepStrictEqual(listNewMail("test-uuid"), []);
     });
 
-    it("prints the error and writes no letter when the mail store fails", async () => {
+    it("prints the error and writes no letter when the mail store fails", () => {
       const { children } = mockBackgroundSpawn();
-      await harnessTools.run_in_background.execute(
-        { command: "pnpm test" },
-        {} as never,
-      );
+      harnessTools.run_in_background.execute({ command: "pnpm test" });
       const getWrites = mockStdoutWrites();
       mockFailingDatabase();
 
@@ -1514,14 +1473,11 @@ three`,
       ]);
     });
 
-    it("lists the supervised processes as compact json", async () => {
+    it("lists the supervised processes as compact json", () => {
       mockBackgroundSpawn();
-      await harnessTools.run_in_background.execute(
-        { command: "npm run dev" },
-        {} as never,
-      );
+      harnessTools.run_in_background.execute({ command: "npm run dev" });
 
-      const result = await harnessTools.list_processes.execute({}, {} as never);
+      const result = harnessTools.list_processes.execute();
 
       assert.deepStrictEqual(result, {
         content:
@@ -1537,12 +1493,11 @@ three`,
       mockSubagentPaths();
     });
 
-    it("starts a subagent and returns its process and session ids", async () => {
+    it("starts a subagent and returns its process and session ids", () => {
       const { spawnCalls } = mockBackgroundSpawn();
 
-      const result = await harnessTools.launch_subagent.execute(
+      const result = harnessTools.launch_subagent.execute(
         makeSubagentLaunchInput("port the parser", "subagent-model"),
-        {} as never,
       );
 
       assert.deepStrictEqual(result, {
@@ -1571,17 +1526,14 @@ three`,
       ]);
     });
 
-    it("passes --readOnly for a read-only task", async () => {
+    it("passes --readOnly for a read-only task", () => {
       const { spawnCalls } = mockBackgroundSpawn();
 
-      await harnessTools.launch_subagent.execute(
-        {
-          prompt: "read the parser",
-          config: { model: "subagent-model" },
-          readOnly: true,
-        },
-        {} as never,
-      );
+      harnessTools.launch_subagent.execute({
+        prompt: "read the parser",
+        config: { model: "subagent-model" },
+        readOnly: true,
+      });
 
       assert.deepStrictEqual(
         spawnCalls.map((call) => call.command),
@@ -1591,12 +1543,11 @@ three`,
       );
     });
 
-    it("returns an error result when the subagent cannot be started", async () => {
+    it("returns an error result when the subagent cannot be started", () => {
       mockBackgroundSpawn({ withPid: false });
 
-      const result = await harnessTools.launch_subagent.execute(
+      const result = harnessTools.launch_subagent.execute(
         makeSubagentLaunchInput("port the parser", "subagent-model"),
-        {} as never,
       );
 
       assert.deepStrictEqual(result, {
@@ -1611,30 +1562,32 @@ three`,
       const controller = new AbortController();
       controller.abort();
 
-      const result = await harnessTools.launch_subagent.execute(
-        makeSubagentLaunchInput("port the parser", "subagent-model"),
-        { abortSignal: controller.signal } as never,
+      assert.deepStrictEqual(
+        await getActiveHarnessTools()["launch_subagent"]?.execute?.(
+          makeSubagentLaunchInput("port the parser", "subagent-model"),
+          {
+            toolCallId: "call-1",
+            messages: [],
+            context: undefined,
+            abortSignal: controller.signal,
+          },
+        ),
+        {
+          content: '{"pid":4242,"sessionId":"test-uuid"}',
+          isError: false,
+        },
       );
-
-      assert.deepStrictEqual(result, {
-        content: '{"pid":4242,"sessionId":"test-uuid"}',
-        isError: false,
-      });
       assert.deepStrictEqual(signals, []);
     });
 
-    it("is stopped through stop_process", async () => {
+    it("is stopped through stop_process", () => {
       mockBackgroundSpawn();
       mockProcessKill();
-      await harnessTools.launch_subagent.execute(
+      harnessTools.launch_subagent.execute(
         makeSubagentLaunchInput("port the parser", "subagent-model"),
-        {} as never,
       );
 
-      const result = await harnessTools.stop_process.execute(
-        { pid: 4_242 },
-        {} as never,
-      );
+      const result = harnessTools.stop_process.execute({ pid: 4_242 });
 
       assert.deepStrictEqual(result, {
         content: "Stopped process 4242",
@@ -1644,10 +1597,10 @@ three`,
   });
 
   describe("list_subagents", () => {
-    it("returns an error result when the registry cannot be read", async () => {
+    it("returns an error result when the registry cannot be read", () => {
       mockFailingDatabase();
 
-      const result = await harnessTools.list_subagents.execute({}, {} as never);
+      const result = harnessTools.list_subagents.execute();
 
       assert.deepStrictEqual(result, {
         content: "Failed to list subagents",
@@ -1655,7 +1608,7 @@ three`,
       });
     });
 
-    it("returns this session's subagents as compact json", async () => {
+    it("returns this session's subagents as compact json", () => {
       mock.method(Date, "now", () => 1_000);
       addSessionRow({
         sessionId: "child-session",
@@ -1668,7 +1621,7 @@ three`,
         pid: 4_242,
       });
 
-      const result = await harnessTools.list_subagents.execute({}, {} as never);
+      const result = harnessTools.list_subagents.execute();
 
       assert.deepStrictEqual(result, {
         content:
@@ -1685,13 +1638,34 @@ three`,
         { first: { mcp_tool__first: makeMcpTool() } },
       );
 
-      assert.strictEqual(
-        stringifyTools(),
-        stringify(
-          { ...harnessTools, mcp_tool__first: makeMcpTool() },
-          { space: 0 },
-        ),
-      );
+      const stringifiedTools = stringifyTools();
+      const parsedTools = parseJson(stringifiedTools) as Record<
+        string,
+        unknown
+      >;
+
+      assert.deepStrictEqual(Object.keys(parsedTools), [
+        "web_fetch_html",
+        "web_fetch_json",
+        "load_skill",
+        "bash",
+        "read_image",
+        "mcp_list_resources",
+        "mcp_read_resource",
+        "send_mail",
+        "list_sessions",
+        "run_in_background",
+        "read_process_output",
+        "stop_process",
+        "list_processes",
+        "list_subagents",
+        "launch_subagent",
+        "mcp_tool__first",
+      ]);
+      assert.deepStrictEqual(parsedTools["mcp_tool__first"], {
+        inputSchema: { def: { type: "object", shape: {} }, type: "object" },
+      });
+      assert.equal(stringifiedTools, JSON.stringify(parsedTools));
     });
   });
 
@@ -2009,6 +1983,33 @@ describe("presentToolCall", () => {
     ]);
   });
 
+  it("prints bash and read_image details", async () => {
+    const getWrites = mockStdoutWrites();
+    const toolCallDiffer = createToolCallDiffer();
+
+    await presentToolCall(
+      {
+        toolCallId: "call-15",
+        toolName: "bash",
+        input: { command: "cat file.txt", fileSystemAccessType: "read" },
+      },
+      { toolCallDiffer },
+    );
+    await presentToolCall(
+      {
+        toolCallId: "call-16",
+        toolName: "read_image",
+        input: { filePath: "/test/cwd/image.png" },
+      },
+      { toolCallDiffer },
+    );
+
+    assert.deepStrictEqual(getWrites(), [
+      `${BLUE}⚙ ${BOLD}bash${BOLD_RESET}: ${RESET}${GREY}cat file.txt${RESET}\n`,
+      `${BLUE}⚙ ${BOLD}read_image${BOLD_RESET}: ${RESET}${GREY}/test/cwd/image.png${RESET}\n`,
+    ]);
+  });
+
   it("prints the model and prompt of a subagent", async () => {
     actions.config.setSubagentModels(["deepseek-v4.1-flash"]);
     const getWrites = mockStdoutWrites();
@@ -2029,6 +2030,144 @@ describe("presentToolCall", () => {
     assert.deepStrictEqual(getWrites(), [
       `${BLUE}⚙ ${BOLD}launch_subagent${BOLD_RESET}: ${RESET}${GREY}[deepseek-v4.1-flash] read the package file${RESET}\n`,
     ]);
+  });
+});
+
+function makeRecordingDiffer() {
+  const differ = createToolCallDiffer();
+  const differCalls: string[] = [];
+  mock.method(differ, "diffAndCleanup", () => {
+    differCalls.push("diffAndCleanup");
+  });
+  mock.method(differ, "cleanupToolCallIdTempFiles", () => {
+    differCalls.push("cleanupToolCallIdTempFiles");
+  });
+  return { differ, differCalls };
+}
+
+describe("settleToolCall", () => {
+  beforeEach(() => {
+    setupTestContext();
+  });
+
+  it("diffs and cleans up temp files for a successful bash write call", async () => {
+    const getWrites = mockStdoutWrites();
+    const differ = createToolCallDiffer();
+    mockExecaCalls([
+      { stdout: "delta 0.18.2" },
+      { stdout: "+created content\n" },
+    ]);
+
+    await differ.setTempFiles("call-1", ["/test/new-file.txt"]);
+    testFs._files.set("/test/new-file.txt", "created content");
+    await settleToolCall(
+      {
+        toolCallId: "call-1",
+        toolName: "bash",
+        input: {
+          fileSystemAccessType: "create-update-delete",
+          filePaths: ["/test/new-file.txt"],
+          command: "write",
+        },
+        succeeded: true,
+      },
+      { toolCallDiffer: differ },
+    );
+
+    assert.deepStrictEqual(getWrites(), [
+      "\n",
+      `${GREY}━━ ${BOLD}File change: /test/new-file.txt${BOLD_RESET} ━━${RESET}\n`,
+      "+created content\n\n",
+    ]);
+    assert.deepStrictEqual(getState().conversation.toolEditDiffs, [
+      { fileName: "/test/new-file.txt", diffStdout: "+created content\n" },
+    ]);
+    assert.equal(testFs._files.has("/tmp/lasso-test-uuid.txt"), false);
+    assert.equal(differ.toolCallIdsMap.has("call-1"), false);
+  });
+
+  it("cleans up temp files without diffing for a failed bash write call", async () => {
+    const getWrites = mockStdoutWrites();
+    const commands: string[] = [];
+    const differ = createToolCallDiffer();
+    mockExecaCalls([], commands);
+    testFs._files.set("/test/file.txt", "original content");
+
+    await differ.setTempFiles("call-1", ["/test/file.txt"]);
+    await settleToolCall(
+      {
+        toolCallId: "call-1",
+        toolName: "bash",
+        input: {
+          fileSystemAccessType: "create-update-delete",
+          filePaths: ["/test/file.txt"],
+          command: "write",
+        },
+        succeeded: false,
+      },
+      { toolCallDiffer: differ },
+    );
+
+    assert.equal(commands.length, 0);
+    assert.deepStrictEqual(getWrites(), []);
+    assert.deepStrictEqual(getState().conversation.toolEditDiffs, []);
+    assert.equal(testFs._files.has("/tmp/lasso-test-uuid.txt"), false);
+    assert.equal(differ.toolCallIdsMap.has("call-1"), false);
+  });
+
+  it("touches no temp files and no differ for a bash read call", async () => {
+    const getWrites = mockStdoutWrites();
+    const { differ, differCalls } = makeRecordingDiffer();
+
+    await settleToolCall(
+      {
+        toolCallId: "call-1",
+        toolName: "bash",
+        input: { fileSystemAccessType: "read", command: "cat file.txt" },
+        succeeded: true,
+      },
+      { toolCallDiffer: differ },
+    );
+
+    assert.deepStrictEqual(differCalls, []);
+    assert.equal(testFs._files.has("/tmp/lasso-test-uuid.txt"), false);
+    assert.deepStrictEqual(getWrites(), []);
+  });
+
+  it("is a no-op for an unknown tool name", async () => {
+    const getWrites = mockStdoutWrites();
+    const { differ, differCalls } = makeRecordingDiffer();
+
+    await settleToolCall(
+      {
+        toolCallId: "call-1",
+        toolName: "mcp_tool__context7",
+        input: { a: 1 },
+        succeeded: true,
+      },
+      { toolCallDiffer: differ },
+    );
+
+    assert.deepStrictEqual(differCalls, []);
+    assert.deepStrictEqual(getWrites(), []);
+  });
+
+  it("is a no-op for a tool with no settle step", async () => {
+    const getWrites = mockStdoutWrites();
+    const { differ, differCalls } = makeRecordingDiffer();
+
+    await settleToolCall(
+      {
+        toolCallId: "call-1",
+        toolName: "load_skill",
+        input: { name: "demo" },
+        succeeded: true,
+      },
+      { toolCallDiffer: differ },
+    );
+
+    assert.deepStrictEqual(differCalls, []);
+    assert.deepStrictEqual(getWrites(), []);
   });
 });
 

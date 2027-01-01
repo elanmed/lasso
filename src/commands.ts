@@ -88,7 +88,7 @@ import {
   initGlobalConfig,
   getAllPrettyConfig,
 } from "./config.ts";
-import { harnessTools } from "./tools.ts";
+import { getActiveHarnessTools } from "./tools.ts";
 import {
   openEditorInPane,
   resizeEditorPaneOnTerminalResize,
@@ -1229,8 +1229,8 @@ export async function pageTools() {
     return `- **${name}** ${formatTokenCountAside(stringify(tool, { space: 0 }))}: ${description}`;
   }
 
-  const formattedHarnessTools = Object.entries(harnessTools).map((entry) =>
-    formatTool(entry),
+  const formattedHarnessTools = Object.entries(getActiveHarnessTools()).map(
+    (entry) => formatTool(entry),
   );
 
   const formattedMCPTools = Object.values(getState().mcp.toolSets).flatMap(
