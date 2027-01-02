@@ -706,9 +706,10 @@ export function fakeExecaSubprocess({
   }) as unknown as ResultPromise;
 }
 
+const rejectFalseOptionsSchema = z.looseObject({ reject: z.literal(false) });
+
 function isRejectFalse(options: unknown) {
-  if (typeof options !== "object" || options === null) return false;
-  return "reject" in options && options.reject === false;
+  return rejectFalseOptionsSchema.safeParse(options).success;
 }
 
 function parseExecaCall(file: string, args: unknown, options: unknown) {
@@ -907,14 +908,13 @@ export function mockBackgroundSpawn({
   return { spawnCalls, children };
 }
 
+const interactiveExecaOptionsSchema = z.looseObject({
+  shell: z.literal(true),
+  stdio: z.literal("inherit"),
+});
+
 export function isInteractiveExecaCall(options: unknown) {
-  if (typeof options !== "object" || options === null) return false;
-  return (
-    "shell" in options &&
-    options.shell === true &&
-    "stdio" in options &&
-    options.stdio === "inherit"
-  );
+  return interactiveExecaOptionsSchema.safeParse(options).success;
 }
 
 export function delegateExeca() {

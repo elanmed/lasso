@@ -72,7 +72,7 @@ import {
   getPrettyTokenUsage,
 } from "./usage.ts";
 import { getPrettyContextWindowUsage } from "./tokens.ts";
-import { deleteExpiredWebpageFiles } from "./tools.ts";
+import { deleteExpiredSpillFiles } from "./spill.ts";
 import {
   contextFileSkillNamePrefix,
   shouldResolveSlashCommand,
@@ -453,7 +453,7 @@ export async function initState({
   await Promise.all([
     initMcpState(),
     initStateFromFs(),
-    deleteExpiredWebpageFiles(),
+    deleteExpiredSpillFiles(),
     initBatAvailable(),
   ]);
 

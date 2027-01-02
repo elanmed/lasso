@@ -20,7 +20,6 @@ import {
   strToApproxTokens,
   formatTokenCountAside,
   formatTokenRangeAside,
-  approxTokensToCharLen,
   orApproxTokens,
 } from "./tokens.ts";
 import { actions, getState } from "./state.ts";
@@ -54,17 +53,6 @@ describe("token utilities", () => {
     assert.deepStrictEqual(
       [formatTokenCountAside("abc"), formatTokenRangeAside("abc", "abcdef")],
       ["_(1 tokens)_", "_(1-2 tokens)_"],
-    );
-  });
-
-  it("converts approximate token counts to character lengths", () => {
-    assert.deepStrictEqual(
-      [
-        approxTokensToCharLen(0),
-        approxTokensToCharLen(1),
-        approxTokensToCharLen(250),
-      ],
-      [0, 3, 750],
     );
   });
 

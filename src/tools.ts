@@ -1,17 +1,16 @@
 import os from "node:os";
-import { basename, extname, join } from "node:path";
+import { extname } from "node:path";
 import TurndownService from "turndown";
 import { type FilePart, type Tool, type ToolExecutionOptions } from "ai";
 import { z } from "zod";
 import { ConfigSchema } from "./schemas.ts";
 import { execaDeps, fsDeps } from "./deps.ts";
 import { actions, getState, type MCPToolSet } from "./state.ts";
-import { getWebpagesDir } from "./paths.ts";
+import { boundToolResult, maxToolResultChars } from "./spill.ts";
 import {
   getMessageFromError,
   getTimeoutError,
   isAbortError,
-  tryCatch,
   tryCatchAsync,
   stringify,
   normalizeNewline,
@@ -172,16 +171,11 @@ export const timeoutSettings = {
   },
 };
 
-type WebFetchHtmlResult = ToolResult & {
-  filePath?: string;
-  type?: "inline-markdown" | "file-path";
-};
-
 export async function executeWebFetchHtmlTool(
   { href }: WebFetchTool,
   signal: AbortSignal | undefined,
   output: ToolOutput,
-): Promise<WebFetchHtmlResult> {
+): Promise<ToolResult> {
   if (!URL.canParse(href)) {
     return {
       isError: true,
@@ -264,47 +258,7 @@ export async function executeWebFetchHtmlTool(
   ]);
   const markdown = turndownService.turndown(htmlStr);
 
-  const maxTokensForInlineFetch = 10_000;
-  const markdownTokensApprox = Math.floor(markdown.length / 3);
-  if (markdownTokensApprox <= maxTokensForInlineFetch) {
-    return {
-      content: markdown,
-      isError: false,
-      type: "inline-markdown",
-    };
-  }
-
-  const url = new URL(href);
-  const slug = `${url.host}${url.pathname}`.replace(/[^a-zA-Z0-9]/g, "-");
-  const fileName = `${slug}-${String(Date.now())}.md`;
-  const filePath = join(getWebpagesDir(), fileName);
-  const mkdirResult = await tryCatchAsync(
-    fsDeps.mkdir(getWebpagesDir(), { recursive: true }),
-  );
-  if (!mkdirResult.ok) {
-    return {
-      isError: true,
-      content: `Error while creating the local webpages directory. Error: ${getMessageFromError(mkdirResult.error)}`,
-    };
-  }
-  const writeResult = await tryCatchAsync(fsDeps.writeFile(filePath, markdown));
-  if (!writeResult.ok) {
-    return {
-      isError: true,
-      content: `Error while writing the markdown to a local file. Error: ${getMessageFromError(writeResult.error)}`,
-    };
-  }
-
-  output.toolPrint(
-    "web_fetch_html",
-    `Webpage markdown written to ${filePath} because it exceeded ${maxTokensForInlineFetch.toLocaleString()} tokens`,
-  );
-  return {
-    content: `The page contains approximately ${markdownTokensApprox.toLocaleString()} tokens. Its Markdown has been saved to \`${filePath}\` rather than included in this response. Use the \`bash\` tool to search the file or read selected lines.`,
-    filePath,
-    isError: false,
-    type: "file-path",
-  };
+  return { content: markdown, isError: false };
 }
 
 export async function executeWebFetchJsonTool(
@@ -1080,29 +1034,58 @@ export async function settleToolCall(
   await entry.settleCall(toolCall, context);
 }
 
+type ModelToolExecute = NonNullable<Tool["execute"]>;
+
+function boundExecute(
+  toolName: string,
+  execute: ModelToolExecute,
+): ModelToolExecute {
+  return async (input, options) =>
+    boundToolResult({
+      toolName,
+      result: await execute(input, options),
+      budgetChars: maxToolResultChars,
+    });
+}
+
+function withBoundedExecute(
+  toolName: string,
+  tool: MCPToolSet[string],
+): MCPToolSet[string] {
+  const partial: Partial<MCPToolSet[string]> = tool;
+  if (partial.execute === undefined) return tool;
+  return {
+    ...tool,
+    execute: boundExecute(toolName, partial.execute),
+  } as MCPToolSet[string];
+}
+
 function getMcpTools() {
   const tools: MCPToolSet = {};
   for (const toolSet of Object.values(getState().mcp.toolSets)) {
-    Object.assign(tools, toolSet);
+    for (const [toolName, tool] of Object.entries(toolSet)) {
+      tools[toolName] = withBoundedExecute(toolName, tool);
+    }
   }
   return tools;
 }
 
 type HarnessToolEntry = (typeof harnessTools)[BuiltinToolName];
 
-function toModelTool(entry: HarnessToolEntry): Tool {
+function toModelTool(toolName: string, entry: HarnessToolEntry): Tool {
+  const execute = boundExecute(toolName, entry.execute);
   if ("toModelOutput" in entry) {
     return {
       description: entry.description,
       inputSchema: entry.inputSchema,
-      execute: entry.execute,
+      execute,
       toModelOutput: entry.toModelOutput,
     };
   }
   return {
     description: entry.description,
     inputSchema: entry.inputSchema,
-    execute: entry.execute,
+    execute,
   };
 }
 
@@ -1111,7 +1094,7 @@ function getModelTools(
 ): Record<string, Tool> {
   const tools: Record<string, Tool> = {};
   for (const [name, entry] of Object.entries(entries)) {
-    tools[name] = toModelTool(entry);
+    tools[name] = toModelTool(name, entry);
   }
   return tools;
 }
@@ -1146,60 +1129,4 @@ export function getBaseAgentTools() {
 
 export function stringifyTools() {
   return stringify(getBaseAgentTools(), { space: 0 });
-}
-
-export async function deleteExpiredWebpageFiles() {
-  const webpagesDir = getWebpagesDir();
-  const webpagesDirExistsResult = tryCatch(() =>
-    fsDeps.existsSync(webpagesDir),
-  );
-  if (!webpagesDirExistsResult.ok) {
-    print.error(
-      `Failed to check if ${webpagesDir} exists. Error: ${getMessageFromError(webpagesDirExistsResult.error)}`,
-    );
-    return;
-  }
-  if (!webpagesDirExistsResult.value) return;
-
-  interface WebpageFileInfo {
-    absolutePath: string;
-    timestampMs: number;
-  }
-
-  const webpageFiles: WebpageFileInfo[] = [];
-  const readdirResult = await tryCatchAsync(fsDeps.readdir(webpagesDir));
-  if (!readdirResult.ok) {
-    print.error(
-      `Failed to read ${webpagesDir}. Error: ${getMessageFromError(readdirResult.error)}`,
-    );
-    return;
-  }
-  for (const name of readdirResult.value) {
-    const fullPath = join(webpagesDir, name);
-    const statResult = await tryCatchAsync(fsDeps.stat(fullPath));
-    if (!statResult.ok) continue;
-    if (!statResult.value.isFile()) continue;
-
-    const fileName = basename(name, extname(name));
-    const parts = fileName.split("-");
-    const lastPart = parts.at(-1);
-    if (lastPart === undefined) continue;
-
-    const timestampMs = Number(lastPart);
-    if (Number.isNaN(timestampMs)) continue;
-
-    if (extname(name) !== ".md") continue;
-
-    webpageFiles.push({
-      absolutePath: fullPath,
-      timestampMs,
-    });
-  }
-
-  for (const { absolutePath, timestampMs } of webpageFiles) {
-    const oneDay = 1_000 * 60 * 60 * 24;
-    if (timestampMs + oneDay < Date.now()) {
-      await tryCatchAsync(fsDeps.unlink(absolutePath));
-    }
-  }
 }

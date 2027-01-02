@@ -1,8 +1,8 @@
 import { describe, it, beforeEach, afterEach, mock } from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
-import { join } from "node:path";
 import { z } from "zod";
+import { type ToolExecutionOptions } from "ai";
 import { execa } from "execa";
 import {
   launchSubagentToolSchema,
@@ -21,7 +21,6 @@ import {
   executeWebFetchJsonTool as executeWebFetchJsonToolImpl,
   loadSkillTool,
   createToolCallDiffer,
-  deleteExpiredWebpageFiles,
   presentToolCall,
   settleToolCall,
 } from "./tools.ts";
@@ -31,7 +30,6 @@ import { stopAllProcesses } from "./supervisor.ts";
 import { print, toolPrint } from "./printing.ts";
 import { startLoadingState, stopLoadingState } from "./handoff.ts";
 import { actions, getState } from "./state.ts";
-import { getWebpagesDir } from "./paths.ts";
 import { stringify } from "./utils.ts";
 import { execaDeps, fsDeps, processDeps } from "./deps.ts";
 import {
@@ -107,6 +105,21 @@ function executeWebFetchJsonTool(
   signal?: AbortSignal,
 ) {
   return executeWebFetchJsonToolImpl(input, signal, toolOutput);
+}
+
+function executeModelTool(name: string, input: unknown): Promise<unknown> {
+  const tool = getBaseAgentTools()[name];
+  assert.ok(tool?.execute !== undefined, `Expected tool ${name} to execute`);
+  const execute = tool.execute as (
+    toolInput: unknown,
+    options: ToolExecutionOptions<unknown>,
+  ) => Promise<unknown>;
+  return execute(input, {
+    toolCallId: "call-1",
+    messages: [],
+    context: undefined,
+    abortSignal: new AbortController().signal,
+  });
 }
 
 describe("tool timeout settings", () => {
@@ -783,7 +796,6 @@ three`,
         content: `Article content
 
 ---`,
-        type: "inline-markdown",
       });
     });
 
@@ -797,7 +809,7 @@ three`,
       assert.strictEqual(fetchMock.mock.callCount(), 0);
     });
 
-    it("writes oversized markdown after creating the webpages directory", async () => {
+    it("returns oversized markdown without writing or printing a file", async () => {
       const getWrites = mockStdoutWrites();
       mock.method(processDeps.stdout, "getColumns", () => 180);
       const html = `<p>${"x".repeat(30_004)}</p>`;
@@ -806,37 +818,12 @@ three`,
       const result = await executeWebFetchHtmlTool({
         href: "https://example.com/large",
       });
-      const filePath =
-        "/fake-home/.local/state/lasso/webpages/example-com-large-0.md";
       assert.deepStrictEqual(result, {
         isError: false,
-        content:
-          "The page contains approximately 10,001 tokens. Its Markdown has been saved to `/fake-home/.local/state/lasso/webpages/example-com-large-0.md` rather than included in this response. Use the `bash` tool to search the file or read selected lines.",
-        filePath,
-        type: "file-path",
+        content: "x".repeat(30_004),
       });
-      assert.strictEqual(testFs._dirs.has(getWebpagesDir()), true);
-      assert.strictEqual(testFs._files.get(filePath)?.length, 30_004);
-      assert.deepStrictEqual(getWrites(), [
-        `${BLUE}⚙ ${BOLD}web_fetch_html${BOLD_RESET}: ${RESET}${GREY}Webpage markdown written to ${filePath} because it exceeded 10,000 tokens${RESET}\n`,
-      ]);
-    });
-
-    it("returns an error when creating the webpages directory fails", async () => {
-      const html = `<p>${"x".repeat(30_004)}</p>`;
-      mock.method(globalThis, "fetch", makeFakeFetch({ text: html }));
-      mock.method(fsDeps, "mkdir", () =>
-        Promise.reject(new Error("mkdir failed")),
-      );
-
-      const result = await executeWebFetchHtmlTool({
-        href: "https://example.com/large",
-      });
-      assert.deepStrictEqual(result, {
-        isError: true,
-        content:
-          "Error while creating the local webpages directory. Error: mkdir failed",
-      });
+      assert.deepStrictEqual([...testFs._files.keys()], []);
+      assert.deepStrictEqual(getWrites(), []);
     });
 
     it("returns isError when fetch throws", async () => {
@@ -1129,6 +1116,22 @@ three`,
       ]);
     });
 
+    it("leaves an mcp tool with no execute unchanged", () => {
+      const inputSchema = z.object({});
+      setMcpClients({
+        clients: { first: makeFakeMcpClient() },
+        toolSets: {
+          first: {
+            mcp_tool__first: { inputSchema, description: "no execute" },
+          },
+        },
+      });
+
+      const tool = getBaseAgentTools()["mcp_tool__first"];
+
+      assert.deepStrictEqual(tool, { inputSchema, description: "no execute" });
+    });
+
     it("identifies builtin tool names and rejects mcp tool names", () => {
       assert.strictEqual(isBuiltinToolName("run_in_background"), true);
       assert.strictEqual(isBuiltinToolName("list_sessions"), true);
@@ -1187,6 +1190,305 @@ three`,
         "send_mail",
         "list_sessions",
       ]);
+    });
+  });
+
+  describe("bounded tool results", () => {
+    it("bounds bash's stdout and stderr separately from the tail", async () => {
+      mockExecaCalls([
+        {
+          stdout: `${"a".repeat(10_000)}
+${"b".repeat(10_000)}
+${"c".repeat(10_000)}
+${"d".repeat(10_000)}`,
+          stderr: "s".repeat(40_000),
+        },
+      ]);
+
+      const result = await executeModelTool("bash", {
+        command: "cat big.txt",
+        fileSystemAccessType: "read",
+      });
+
+      assert.deepStrictEqual(result, {
+        content: `{"stdout":"[Truncated: showing lines 3-4 of 4. Full output at /fake-home/.local/state/lasso/webpages/bash-stdout-0.txt — read it with bash.]\\n${"c".repeat(10_000)}\\n${"d".repeat(10_000)}","stderr":"[Truncated: showing the last 30000 of 40000 characters. Full output at /fake-home/.local/state/lasso/webpages/bash-stderr-0.txt — read it with bash.]\\n${"s".repeat(30_000)}"}`,
+        isError: false,
+      });
+      assert.deepStrictEqual([...testFs._files.keys()].sort(), [
+        "/fake-home/.local/state/lasso/webpages/bash-stderr-0.txt",
+        "/fake-home/.local/state/lasso/webpages/bash-stdout-0.txt",
+      ]);
+      assert.strictEqual(
+        testFs._files.get(
+          "/fake-home/.local/state/lasso/webpages/bash-stdout-0.txt",
+        ),
+        `${"a".repeat(10_000)}
+${"b".repeat(10_000)}
+${"c".repeat(10_000)}
+${"d".repeat(10_000)}`,
+      );
+    });
+
+    it("shows a partial last line when the last line alone exceeds the budget", async () => {
+      mockExecaCalls([
+        {
+          stdout: `first
+${"a".repeat(40_000)}`,
+        },
+      ]);
+
+      const result = await executeModelTool("bash", {
+        command: "cat big.txt",
+        fileSystemAccessType: "read",
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        content: `{"stdout":"[Truncated: showing the last 30000 of 40006 characters. Full output at /fake-home/.local/state/lasso/webpages/bash-stdout-0.txt — read it with bash.]\\n${"a".repeat(30_000)}","stderr":""}`,
+      });
+      assert.strictEqual(
+        testFs._files.get(
+          "/fake-home/.local/state/lasso/webpages/bash-stdout-0.txt",
+        ),
+        `first
+${"a".repeat(40_000)}`,
+      );
+    });
+
+    it("shows the last characters of a single long line ending with a newline", async () => {
+      mockExecaCalls([{ stdout: `${"a".repeat(40_000)}\n` }]);
+
+      const result = await executeModelTool("bash", {
+        command: "printf long-line",
+        fileSystemAccessType: "read",
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        content: `{"stdout":"[Truncated: showing the last 30000 of 40001 characters. Full output at /fake-home/.local/state/lasso/webpages/bash-stdout-0.txt — read it with bash.]\\n${"a".repeat(30_000)}","stderr":""}`,
+      });
+    });
+
+    it("returns a bash result under budget as it was", async () => {
+      mockExecaCalls([{ stdout: "ok" }]);
+
+      const result = await executeModelTool("bash", {
+        command: "echo ok",
+        fileSystemAccessType: "read",
+      });
+
+      assert.deepStrictEqual(result, {
+        content: '{"stdout":"ok","stderr":""}',
+        isError: false,
+      });
+      assert.deepStrictEqual([...testFs._files.keys()], []);
+    });
+
+    it("keeps the bounded window when the spill file cannot be written", async () => {
+      mock.method(fsDeps, "writeFile", () =>
+        Promise.reject(new Error("write failed")),
+      );
+      mockExecaCalls([{ stdout: "a".repeat(40_000) }]);
+
+      const result = await executeModelTool("bash", {
+        command: "cat big.txt",
+        fileSystemAccessType: "read",
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        content: `{"stdout":"[Truncated: showing the last 30000 of 40000 characters. Full output could not be saved: write failed.]\\n${"a".repeat(30_000)}","stderr":""}`,
+      });
+    });
+
+    it("bounds an error result over budget", async () => {
+      mockExecaCalls([
+        { error: fakeExecaError({ message: "a".repeat(40_000) }) },
+      ]);
+
+      const result = await executeModelTool("bash", {
+        command: "cat missing.txt",
+        fileSystemAccessType: "read",
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: true,
+        content: `[Truncated: showing the first 30000 of 40000 characters. Full output at /fake-home/.local/state/lasso/webpages/bash-0.txt — read it with bash.]
+${"a".repeat(30_000)}`,
+      });
+    });
+
+    it("bounds a listing result over budget", async () => {
+      setMcpClients({
+        clients: {
+          first: makeFakeMcpClient({
+            listResources: () =>
+              Promise.resolve({
+                resources: [
+                  {
+                    uri: "file:///a",
+                    name: "a",
+                    description: "a".repeat(40_000),
+                  },
+                ],
+              }),
+          }),
+        },
+      });
+
+      const result = await executeModelTool("mcp_list_resources", {
+        server: "first",
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        content: `[Truncated: showing lines 1-5 of 10. Full output at /fake-home/.local/state/lasso/webpages/mcp_list_resources-0.json — read it with bash.]
+{
+  "resources": [
+    {
+      "uri": "file:///a",
+      "name": "a",`,
+      });
+      assert.strictEqual(
+        testFs._files.get(
+          "/fake-home/.local/state/lasso/webpages/mcp_list_resources-0.json",
+        ),
+        `{
+  "resources": [
+    {
+      "uri": "file:///a",
+      "name": "a",
+      "description": "${"a".repeat(40_000)}"
+    }
+  ],
+  "nextCursor": null
+}`,
+      );
+    });
+
+    it("spills a bounded result in a read-only session", async () => {
+      actions.terminal.setIsReadOnly(true);
+      mockExecaCalls([{ stdout: "a".repeat(40_000) }]);
+
+      const result = await executeModelTool("bash", {
+        command: "cat big.txt",
+        fileSystemAccessType: "read",
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        content: `{"stdout":"[Truncated: showing the last 30000 of 40000 characters. Full output at /fake-home/.local/state/lasso/webpages/bash-stdout-0.txt — read it with bash.]\\n${"a".repeat(30_000)}","stderr":""}`,
+      });
+    });
+
+    it("bounds a read_process_output result from the tail", async () => {
+      const { children } = mockBackgroundSpawn();
+      harnessTools.run_in_background.execute({ command: "cat big.txt" });
+      children[0]?.stdout.emit(
+        "data",
+        Buffer.from(`${"a".repeat(10_000)}
+${"b".repeat(10_000)}
+${"c".repeat(10_000)}
+${"d".repeat(10_000)}`),
+      );
+
+      const result = await executeModelTool("read_process_output", {
+        pid: 4_242,
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        content: `{"stdout":"[Truncated: showing lines 3-4 of 4. Full output at /fake-home/.local/state/lasso/webpages/read_process_output-stdout-0.txt — read it with bash.]\\n${"c".repeat(10_000)}\\n${"d".repeat(10_000)}","stderr":"","isRunning":true,"exitCode":null,"signal":null}`,
+      });
+      assert.strictEqual(
+        testFs._files.get(
+          "/fake-home/.local/state/lasso/webpages/read_process_output-stdout-0.txt",
+        ),
+        `${"a".repeat(10_000)}
+${"b".repeat(10_000)}
+${"c".repeat(10_000)}
+${"d".repeat(10_000)}`,
+      );
+    });
+
+    it("bounds an mcp tool result", async () => {
+      setMcpClients({
+        clients: { first: makeFakeMcpClient() },
+        toolSets: {
+          first: {
+            mcp_tool__first: {
+              inputSchema: z.object({}),
+              execute: () => ({
+                content: [{ type: "text", text: "a".repeat(40_000) }],
+              }),
+            },
+          },
+        },
+      });
+
+      const result = await executeModelTool("mcp_tool__first", {});
+
+      assert.deepStrictEqual(result, {
+        content: [
+          {
+            type: "text",
+            text: `[Truncated: showing the first 30000 of 40000 characters. Full output at /fake-home/.local/state/lasso/webpages/mcp_tool__first-0-0.txt — read it with bash.]
+${"a".repeat(30_000)}`,
+          },
+        ],
+      });
+    });
+
+    it("leaves read_image's binary result unbounded", async () => {
+      testFs.writeFile("/test/cwd/image.png", "a".repeat(40_000));
+
+      const result = await executeModelTool("read_image", {
+        filePath: "/test/cwd/image.png",
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        base64Data: Buffer.from("a".repeat(40_000)).toString("base64"),
+        mediaType: "image/png",
+      });
+      assert.deepStrictEqual(
+        [...testFs._files.keys()],
+        ["/test/cwd/image.png"],
+      );
+    });
+    it("bounds web_fetch_html's markdown from the head and spills the whole page", async () => {
+      const html = `<p>${"a".repeat(10_000)}</p><p>${"b".repeat(10_000)}</p><p>${"c".repeat(10_000)}</p><p>${"d".repeat(10_000)}</p>`;
+      mock.method(globalThis, "fetch", makeFakeFetch({ text: html }));
+
+      const result = await executeModelTool("web_fetch_html", {
+        href: "https://example.com/large",
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        content: `[Truncated: showing lines 1-4 of 7. Full output at /fake-home/.local/state/lasso/webpages/web_fetch_html-0.md — read it with bash.]\n${"a".repeat(10_000)}\n\n${"b".repeat(10_000)}\n`,
+      });
+      assert.deepStrictEqual(
+        testFs._files.get(
+          "/fake-home/.local/state/lasso/webpages/web_fetch_html-0.md",
+        ),
+        `${"a".repeat(10_000)}\n\n${"b".repeat(10_000)}\n\n${"c".repeat(10_000)}\n\n${"d".repeat(10_000)}`,
+      );
+    });
+
+    it("returns a web_fetch_html page at the budget as it was", async () => {
+      const html = `<p>${"x".repeat(30_000)}</p>`;
+      mock.method(globalThis, "fetch", makeFakeFetch({ text: html }));
+
+      const result = await executeModelTool("web_fetch_html", {
+        href: "https://example.com/large",
+      });
+
+      assert.deepStrictEqual(result, {
+        isError: false,
+        content: "x".repeat(30_000),
+      });
+      assert.deepStrictEqual([...testFs._files.keys()], []);
     });
   });
 
@@ -2539,50 +2841,5 @@ describe("diffAndCleanup error and empty output", () => {
       assert.deepStrictEqual(getWrites(), []);
       assert.deepStrictEqual(getState().conversation.toolEditDiffs, []);
     });
-  });
-});
-
-describe("deleteExpiredWebpageFiles", () => {
-  beforeEach(() => {
-    mock.restoreAll();
-    setupTestContext({ now: 1_000_000_000_000 });
-  });
-
-  it("returns early when the webpages directory does not exist", async () => {
-    await deleteExpiredWebpageFiles();
-    assert.strictEqual(testFs._dirs.has(getWebpagesDir()), false);
-  });
-
-  it("logs and returns when reading the webpages directory fails", async () => {
-    const webpagesDir = getWebpagesDir();
-    testFs._dirs.add(webpagesDir);
-    mock.method(fsDeps, "readdir", () => Promise.reject(new Error("EACCES")));
-    const writes = mockStdoutWrites();
-
-    await deleteExpiredWebpageFiles();
-
-    assert.deepStrictEqual(writes(), [
-      `${RED}‼ Failed to read ${webpagesDir}. Error: EACCES${RESET}\n`,
-    ]);
-  });
-
-  it("deletes expired markdown and keeps recent or non-markdown files", async () => {
-    const webpagesDir = getWebpagesDir();
-    testFs._dirs.add(webpagesDir);
-    const expiredPath = join(webpagesDir, "article-999900000000.md");
-    const recentPath = join(webpagesDir, "article-999990000000.md");
-    const otherExtensionPath = join(webpagesDir, "article-999900000000.html");
-    const invalidTimestampPath = join(webpagesDir, "article-not-a-time.md");
-    testFs._files.set(expiredPath, "expired");
-    testFs._files.set(recentPath, "recent");
-    testFs._files.set(otherExtensionPath, "html");
-    testFs._files.set(invalidTimestampPath, "invalid");
-
-    await deleteExpiredWebpageFiles();
-
-    assert.deepStrictEqual(
-      [...testFs._files.keys()],
-      [recentPath, otherExtensionPath, invalidTimestampPath],
-    );
   });
 });

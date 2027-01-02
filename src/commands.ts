@@ -5,6 +5,7 @@ import { once } from "node:events";
 import { emitKeypressEvents } from "node:readline";
 import { stdin } from "node:process";
 import { type AssistantContent, type Tool } from "ai";
+import { z } from "zod";
 import {
   isAbortError,
   tryCatchAsync,
@@ -1219,14 +1220,17 @@ ${diffStdout}`,
   });
 }
 
+const toolDescriptionSchema = z.string();
+
+function toolDescriptionFor(tool: Tool) {
+  const descriptionResult = toolDescriptionSchema.safeParse(tool.description);
+  if (descriptionResult.success) return descriptionResult.data;
+  return "[no description available]";
+}
+
 export async function pageTools() {
   function formatTool([name, tool]: [name: string, tool: Tool]) {
-    const description =
-      typeof tool.description === "string"
-        ? tool.description
-        : "[no description available]";
-
-    return `- **${name}** ${formatTokenCountAside(stringify(tool, { space: 0 }))}: ${description}`;
+    return `- **${name}** ${formatTokenCountAside(stringify(tool, { space: 0 }))}: ${toolDescriptionFor(tool)}`;
   }
 
   const formattedHarnessTools = Object.entries(getActiveHarnessTools()).map(

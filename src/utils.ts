@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { dirname, isAbsolute } from "node:path";
 import * as YAML from "yaml";
+import { z } from "zod";
 import { processDeps, fsDeps, execaDeps } from "./deps.ts";
 import { assertAtRuntime } from "./asserts.ts";
 
@@ -14,25 +15,20 @@ interface OptionError {
 }
 export type Option<T> = OptionSuccess<T> | OptionError;
 
+const mediaPartSchema = z.looseObject({
+  type: z.enum(["image", "file", "image-data", "file-data"]),
+});
+
+const reasoningPartSchema = z.looseObject({
+  type: z.enum(["reasoning", "reasoning-file"]),
+});
+
 function isMediaPart(value: unknown) {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "type" in value &&
-    (value.type === "image" ||
-      value.type === "file" ||
-      value.type === "image-data" ||
-      value.type === "file-data")
-  );
+  return mediaPartSchema.safeParse(value).success;
 }
 
 function isReasoningPart(value: unknown) {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "type" in value &&
-    (value.type === "reasoning" || value.type === "reasoning-file")
-  );
+  return reasoningPartSchema.safeParse(value).success;
 }
 
 export function removeMediaReplacer(_key: string, value: unknown) {

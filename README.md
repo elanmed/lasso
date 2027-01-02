@@ -6,7 +6,7 @@ _A minimal agent harness to rein in your llm_
 
 ## Features
 
-- **Minimal**: ~12,100 lines of source code, ~29,400 lines of tests
+- **Minimal**: ~12,300 lines of source code, ~30,200 lines of tests
 - **Simple architecture**:
   - Responses are piped through `bat` to render markdown
   - Multi-line input is supported by spawning a non-blocking editor of your choice
@@ -398,7 +398,7 @@ $XDG_CONFIG_HOME/lasso/skills/  # global lasso skills
 
 - `bash` — run bash commands. All filesystem operations are performed via this tool
 - `read_image` — read an image file from disk so the model can look at it
-- `web_fetch_html` — fetch a webpage and convert it to Markdown, saving large pages to a local file
+- `web_fetch_html` — fetch a webpage and convert it to Markdown
 - `web_fetch_json` — fetch a JSON API endpoint and return parsed data
 - `load_skill` — load a skill to get specialized instructions
 - `send_mail` — send mail to one or more sessions on this machine

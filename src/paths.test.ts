@@ -9,6 +9,7 @@ import {
   getGlobalContextDir,
   getStateDir,
   getDatabasePath,
+  getSpillDir,
 } from "./paths.ts";
 import { setupTestContext, testProcessEnv } from "./test-helpers.ts";
 
@@ -51,6 +52,7 @@ describe("paths", () => {
       assert.equal(getStateDir(), join("/xdg-state", "lasso"));
       assert.equal(getDebugLogDir(), join("/xdg-state", "lasso", "debug"));
       assert.equal(getDatabasePath(), join("/xdg-state", "lasso", "lasso.db"));
+      assert.equal(getSpillDir(), join("/xdg-state", "lasso", "webpages"));
     });
   });
 

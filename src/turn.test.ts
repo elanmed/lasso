@@ -368,9 +368,11 @@ describe("turn", () => {
 
         await runTurn("hello");
 
-        assert.strictEqual(
-          getCapturedTool(capturedOptions, "mcp_tool"),
-          mcpTool,
+        const capturedMcpTool = getCapturedTool(capturedOptions, "mcp_tool");
+        assert.strictEqual(capturedMcpTool.inputSchema, mcpTool.inputSchema);
+        assert.deepStrictEqual(
+          await executeTurnTool(capturedOptions ?? {}, "mcp_tool", {}),
+          { content: [] },
         );
         assert.deepStrictEqual(getCapturedToolNames(capturedOptions), [
           "web_fetch_html",

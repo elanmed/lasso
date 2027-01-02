@@ -14,6 +14,7 @@ import {
 } from "./schemas.ts";
 import { print } from "./printing.ts";
 import { getActiveHarnessTools, stringifyTools } from "./tools.ts";
+import { approxTokensToCharLen } from "./spill.ts";
 
 function charLenToApproxTokens(charLen: number) {
   const { requestInputTokens } = getState().usage;
@@ -40,10 +41,6 @@ export function formatTokenCountAside(str: string) {
 
 export function formatTokenRangeAside(start: string, end: string) {
   return `_(${strToApproxTokens(start).toLocaleString()}-${strToApproxTokens(end).toLocaleString()} tokens)_`;
-}
-
-export function approxTokensToCharLen(tokenCount: number) {
-  return 3 * tokenCount;
 }
 
 export function orApproxTokens(value: number | undefined, text: string) {

@@ -91,7 +91,7 @@ export function getGlobalSlashCommandDir() {
   return join(getGlobalConfigDir(), "commands");
 }
 
-export function getWebpagesDir() {
+export function getSpillDir() {
   return join(getStateDir(), "webpages");
 }
 

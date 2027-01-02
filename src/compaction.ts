@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { aiDeps } from "./deps.ts";
 import { actions, getState } from "./state.ts";
 import {
@@ -299,16 +300,14 @@ function stringifyMessage(message: ModelMessage) {
   return stringify(message, { replacer: removeMediaReplacer, space: 0 });
 }
 
+const toolCallPartSchema = z.looseObject({ type: z.literal("tool-call") });
+
 function isToolCallMessage(message: ModelMessage) {
   return (
     message.role === "assistant" &&
     Array.isArray(message.content) &&
     message.content.some(
-      (part: unknown) =>
-        typeof part === "object" &&
-        part !== null &&
-        "type" in part &&
-        part.type === "tool-call",
+      (part: unknown) => toolCallPartSchema.safeParse(part).success,
     )
   );
 }
